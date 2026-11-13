@@ -1,0 +1,41 @@
+:root { color-scheme: light; color: var(--gcds-text-primary); background: var(--gcds-bg-white); }
+* { box-sizing: border-box; }
+body { margin: 0; font: var(--gcds-font-text); }
+a { color: var(--gcds-link-default, #284162); text-underline-offset: .15em; }
+a:hover { color: var(--gcds-link-hover, #0535d2); }
+:focus-visible { outline: 3px solid var(--gcds-focus-border, #303fc5); outline-offset: 4px; }
+[hidden] { display: none !important; }
+.admin-shell { display: flex; flex-direction: column; min-height: 100vh; }
+.admin-main { flex: 1; padding-block: var(--gcds-spacing-200) var(--gcds-spacing-800); }
+.admin-main:focus { outline: 0; }
+.admin-shell gcds-top-nav { background: var(--gcds-bg-light); }
+
+h1 { font: var(--gcds-heading-h1-desktop); margin-block: 0 1.5rem; }
+h2 { font: var(--gcds-heading-h3-desktop); margin-block: 2rem 1rem; }
+h3 { font: var(--gcds-heading-h5-desktop); margin-block: 1.5rem .75rem; }
+p { line-height: 1.6; }
+button, input, select, textarea { font: inherit; }
+.reset-feedback { padding-top: 1.5rem; }
+.reset-feedback p { max-width: 65ch; }
+.demo-strip { background: #f1f2f3; border-block: 1px solid #d6d9dc; font: var(--gcds-font-text-small); }
+.demo-strip-inner { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: 1.5rem; }
+.demo-strip p { margin: .25rem 0 0; max-width: 65ch; }
+dialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border: 0; padding: 2rem; color: var(--gcds-text-primary); background: white; box-shadow: 0 1rem 5rem #0005; }
+dialog::backdrop { background: #15243899; }
+dialog h2 { margin-top: 0; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; }
+
+@media (width < 48em) {
+  body { font: var(--gcds-font-text-mobile); }
+  h1 { font: var(--gcds-heading-h1-mobile); }
+  h2 { font: var(--gcds-heading-h3-mobile); }
+  h3 { font: var(--gcds-heading-h5-mobile); }
+  .demo-strip { font: var(--gcds-font-text-small-mobile); }
+  .demo-strip-inner { align-items: flex-start; flex-direction: column; }
+  dialog { padding: 1.5rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  a { transition: color .12s ease; }
+  dialog[open] { animation: dialog-in .14s ease-out; }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(.4rem); } to { opacity: 1; transform: translateY(0); } }
+}

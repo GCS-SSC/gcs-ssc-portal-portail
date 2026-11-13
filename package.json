@@ -1,0 +1,26 @@
+{
+  "name": "gcs-ssc-portal-portail",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.3.13",
+  "workspaces": ["admin", "portal"],
+  "scripts": {
+    "dev": "bun run dev:portal",
+    "dev:admin": "bun run --cwd admin dev",
+    "dev:portal": "bun run --cwd portal dev",
+    "postinstall": "bun run --cwd admin prepare && bun run --cwd portal prepare",
+    "build": "bun run build:admin && bun run build:portal",
+    "build:admin": "bun run --cwd admin build",
+    "build:portal": "bun run --cwd portal build",
+    "typecheck": "bun run --cwd admin typecheck && bun run --cwd portal typecheck",
+    "preview:admin": "bun run --cwd admin preview",
+    "preview:portal": "bun run --cwd portal preview"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "bun": ">=1.3.13"
+  },
+  "devDependencies": {
+    "vue-router": "^5.5.0"
+  }
+}

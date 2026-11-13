@@ -1,0 +1,28 @@
+# Portal lifecycle and state
+
+## Lifecycle
+
+The approved lifecycle is Draft → Submitted → Under review ↔ Information requested → Completed. Withdrawn is terminal.
+
+- Contributors can save or delete drafts. Draft deletion removes the draft and differs from withdrawal.
+- Managers submit after validation and review. New submissions remain Submitted; no background processing or automatic approval runs.
+- Managers can withdraw only from Submitted, before review starts. Confirmation names the record and consequence. Withdrawal retains submitted answers, attachment metadata, outcome, and history.
+- Review states are seeded fixtures. The Portal exposes no reviewer controls.
+- Information requests contain a message and response area. Contributors prepare a response; Managers send it. Sending returns the bundle to Under review and appends response history without changing the original submitted answers.
+- Outcomes are optional and independent of lifecycle. An assigned outcome always displays its bilingual label and `successful`, `unsuccessful`, or `undecided` classification. No visibility flag or inferred outcome exists.
+
+## Local state
+
+- `portal/app/domain/` owns browser-safe models for organizations, people, memberships, grants, agreements, opportunities, forms, bundles, lifecycle events, requests, and outcomes.
+- `usePortal()` owns shared reactive state and permission-checked commands. Components hold unsaved edits and invoke commands; they do not write storage directly.
+- Deterministic fixtures start the demo. Browser-created records use stable identifiers and remain within their organization.
+- Local persistence supports draft/resume, simulated membership changes, and organization switching. Locale changes preserve organization and record identity. Unsaved ordinary and financial answers and prepared responses survive the header language toggle; workspace drafts reinitialize only when the watched record, organization, persona, or saved-record timestamp changes.
+- Persisted input is untrusted. Schema validation checks version, structures, identifiers, and relationships before restoring state.
+- Identity models persist only IDs and fictional names. Generated login aliases are derived at runtime and are not serialized. Invitations reference a person ID and local link, never an address. Names cannot be email addresses. Form answers and submitted snapshots remain their separate recipient-authored records; this identity rule does not rewrite their content.
+- Stored dates must be valid ISO calendar dates or timestamps with an offset. Committed funding amounts use nonnegative decimal strings with at most two fractional digits.
+- Financial draft answers remain strings. Blank and invalid draft amounts remain saveable so recipients can resume incomplete work; submission validation rejects incomplete or invalid amounts.
+- Unavailable storage allows temporary in-memory use with a clear notice. Corrupt storage presents explicit recovery rather than silently overwriting the stored value.
+- Persistence envelope version 2 reuses the owned `gcs-ssc-portal-demo-v1` key. Valid previous identity records migrate immediately to names and IDs; invitation addresses map to recipient IDs and previously unregistered recipients become named demo people. The result must pass the authoritative current schema before replacing the same key. Business records and submitted snapshots remain unchanged; no second key hides the earlier value.
+- If a migration cannot write storage, a bilingual notice explains that older addresses may remain until storage is available and the demo is reloaded or reset. Truly corrupt records keep explicit Reset recovery. Reset restores fictional seed state and replaces only the owned key, leaving unrelated browser storage intact.
+
+Unit verification covers lifecycle restrictions, outcome independence, snapshot preservation, follow-up history, storage corruption, and unavailable storage. Browser verification must also exercise recovery and reload against generated static output.

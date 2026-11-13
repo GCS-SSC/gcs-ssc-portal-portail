@@ -1,0 +1,53 @@
+# Portal navigation
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Simulated sign-in using the approved GCS login composition. |
+| `/register` | Simulated account registration. |
+| `/home` | Current organization's tasks, drafts, and activity. |
+| `/agreements` and `/agreements/:id` | Search and agreement overview with subject sections. |
+| `/funding` and `/funding/:id` | Opportunity catalogue, requirements, and application history. |
+| `/submissions/:id` | Ordered forms, review, receipt, requests, and read-only history. |
+| `/organizations` and `/organizations/new` | Organization selection and creation. |
+| `/organizations/:organizationId/settings` | Profile, people, invitations, and scoped grants. |
+| `/invitations/:id` | Local invitation acceptance. |
+
+- Business links carry `?organization=<id>` so direct entry can restore an authorized organization. The shell restores only a current persona's membership context.
+- `lang=en` or `lang=fr` selects the interface language. Locale links preserve the current path, organization query, unrelated query values, and hash.
+
+## Approved navigation contract
+
+- Sign-in uses the approved sibling GCS login composition. The account flow identifies all sign-in and registration as simulated.
+- Signed-in navigation separates Home, Agreements, Funding, and Organizations. Agreement sections group available forms and history by assigned subject.
+- Agreement details retain the full reference, title, description and financial values before granted subject groups. The context bar carries the complete active organization name; agreement metadata does not repeat it. Each subject keeps its access level, available templates and Create actions, then nested submission history. History record titles use H5 beneath the H4 history heading; ungranted subjects remain hidden and Viewer access remains read only.
+- Funding opens with an Opportunities section, catalogue search and availability filtering. An early Your applications link targets `#applications-heading` below the catalogue; the empty history links back to `#opportunities-heading`. These in-page links retain query context and focus their headings. Application rows lead with the opportunity name; localized updated dates precede secondary full record IDs. IDs and record routes remain unchanged.
+- Opportunity details lead with the translated title and availability. Deadline and the existing Start or Continue application action precede secondary maximum funding in the narrow layout; eligibility, ordered form requirements and application history remain visible. Closed opportunities explain why submission is unavailable.
+- Closed opportunity details describe historical application requirements. Existing drafts use View draft rather than a preparation action; submitted answers and history stay readable.
+- The shared shell identifies the organization. Submission headers retain the linked agreement/opportunity name, agreement reference when present, bundle title, subject, and access level. Status sits beside the official GCDS Details disclosure, which holds the full record ID, full grant scope, and saved time. Receipts label the same stable record ID.
+- Ordered form navigation keeps every configured title and its readiness visible, followed by Review. Narrow layouts wrap these links with a 44px minimum height and omit the duplicate aggregate readiness count. The selected form and Review retain their native form boundaries and heading focus targets.
+- Review's ordered Summary keeps its real mounted H3 destinations before opening the selected editor. Edit/Previous/Continue still focus the editor H2. The editor's local correction links use safe mounted destinations associated with full question/row/budget/period identity, then focus their current invalid control or honest group/H2 fallback. Only explicit link activation starts bounded focus; correction, locale updates and cancelled attempts do not steal focus or change form order.
+- Information requests precede immutable original answers. Respond links include `#requests-heading`; after the requested record renders, focus moves to that named heading. Respond and the visible request/answer/history section links have a 44px minimum clickable height. Original answers and status history retain their own in-page links.
+- Organization settings keep the active organization in the shell, with brief local-save guidance before the profile. Early People and Permissions links target `#people-heading` and `#permissions-heading`, retain query/locale context and focus their mounted H2s. Permissions is visible only to owners/admins with the matching management section; People remains available to members. Both links wrap naturally with a 44px minimum clickable height. Profile edits and grant selections survive same-record hash/locale changes. The membership/business-access distinction sits beside Person, followed by scope/role facts at those controls. Person, scope, and subject selections expose their complete localized option labels through official Select hints without saving the selection.
+- Organization context survives navigation and locale changes. Record identity belongs in the URL; browser Back and Forward restore the selected record and section.
+- Route changes reset record-specific selection and validation. Same-record language changes retain draft answers. Ordinary internal header clicks use Vue Router so the submission's unsaved-change confirmation also covers header navigation; hrefs and native modified-click behavior remain available.
+- Dirty submission answers, attachment selections, and follow-up response edits prompt before leaving. Cancelling keeps the persona and edits. Sign-out commits only after successful navigation to sign-in. Confirmed Reset restores the examples and returns to sign-in without a second stale discard prompt.
+- Native reload and external navigation use a browser-controlled `beforeunload` warning only while the workspace is dirty. Save and unmount remove that listener. Browser wording and warning availability follow browser rules; this is not autosave.
+- Mobile navigation closes through the official component's focus-out behavior: internal navigation and sign-out hand focus to the main landmark before changing the route or account. Escape retains the component's menu-button focus behavior; the shell and page are not remounted to close the menu.
+
+## Section-link behavior
+
+- An early Forms and submissions link follows the accessible agreement H1 and targets the subject-collection H2 at `#forms-heading`. It retains path/query context and wraps with a 44px minimum clickable height. Financial context remains before granted subject groups; the unavailable-agreement branch has no link or target.
+- Agreement, Funding, and Settings retain mounted-H2 hash/direct-entry/Back/Forward handling. Local capture-phase guards request heading focus for ordinary repeated activation when the selected hash is unchanged. Modified/non-primary, download, and non-self-targeted activations retain native handling; an already-cancelled activation remains cancelled. The guard neither cancels navigation nor changes the URL, and makes no claim about a future later-bubble cancellation handler.
+- Existing locale/query handling, first activation, permissions, record identity, profile drafts, and grant selections remain. Settings keeps Permissions conditional on its management section. Both Funding section links, Your applications and the empty-history Find funding return, use the scoped 44px minimum-height treatment. Built verification must measure both clickable rectangles, wrapping, and the added H1-to-search/search-position geometry.
+
+## Static entry
+
+- Portal uses `ssr: false` and `nuxt generate`. No application server or API is required after generation.
+- `portal/nuxt.config.ts` derives prerender entries from `createSeedState()`. Its entries cover the fixed business pages and seeded agreement, opportunity, submission, organization-settings, and invitation routes. Nuxt also generates the root entry.
+- Browser-created records cannot have generated HTML ahead of time. The static host must serve existing files first and fall back to the generated SPA entry for application routes.
+- A reload on a browser-created record restores it from local state after the SPA loads. Missing, reset, or inaccessible records need an explicit recovery view.
+- Administration and Portal each publish their own `.output/public/` directory at an independent origin root. Directory names do not imply URL prefixes.
+
+The route table matches the implemented page tree. Browser verification must cover direct entry and reload on both seeded and locally created records; generated entries alone do not prove host fallback behavior.
