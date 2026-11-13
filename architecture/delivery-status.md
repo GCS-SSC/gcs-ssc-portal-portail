@@ -1,12 +1,16 @@
 # Delivery status
 
-Last verified application evidence: 2026-11-11. Work stopped at the user's request to wrap up.
+Last configured-check verification: 2026-11-13. Earlier browser evidence retains the limits below.
 
 ## Repository publication checks
 
 The initial private-repository publication check reran all eight configured commands: tests, GCDS checks, typechecks, and static generation independently for both apps. Portal passed 156 tests; Administration passed 51. Static file hosts passed Portal's 128 checks and Administration's 178 checks. The selected circle logo matched its source, public asset, generated asset, and HTTP response bytes.
 
 This publication pass did not repeat the full browser journeys. The browser-coverage limits below remain in effect. Generated output, `dist` symlinks, dependencies, local audit/report files, caches, and environment files are excluded from the repository.
+
+## Official logo update
+
+The official Portal logo and favicon now use the GCDS red palette. The original blue logo is retained as a named public variant. Both apps passed typechecks and static generation for this asset change; their static-host scripts passed 128 Portal checks and 178 Administration checks. Both logo variants matched source, public, generated, and HTTP bytes. A built-static browser check confirmed the default favicon href, successful SVG parsing and image decoding for both variants, and no failed resources or console entries during that targeted check. Full application journeys were not rerun for this asset change.
 
 ## Implemented scope
 

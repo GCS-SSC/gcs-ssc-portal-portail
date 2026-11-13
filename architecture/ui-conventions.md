@@ -14,8 +14,8 @@ Before feature implementation/review, record in task notes or the feature archit
 
 ## Composition and navigation
 
-- The [selected Portal logo](assets/portal-logo-options/README.md) is the original GCS–SSC SVG with a blue O added inside the final C. The user selected the larger-opening circle; other logo drafts and their judging artifacts were removed.
-- Portal's `public/images/gcs-ssc-portal-logo.svg` owns the app favicon through the existing href. It is an exact byte copy of the selected circle variant. Preserve the approved Government of Canada header, spacing and page branding. Each app owns its assets independently.
+- The [official Portal logo](assets/portal-logo-options/README.md) uses the GCDS red palette, with the original blue artwork retained as a blue variant. Both preserve the original GCS–SSC geometry and the user-selected larger-opening O inside the final C; other drafts and judging artifacts were removed.
+- Portal's `public/images/gcs-ssc-portal-logo.svg` is the official red logo and favicon through the existing href. `public/images/gcs-ssc-portal-logo-blue.svg` provides the blue variant. Both are exact byte copies of their artwork sources. Preserve the approved Government of Canada header, spacing and page branding. Each app owns its assets independently.
 
 - App layouts own shared structure/defaults; pages/components own domain content and variations through props/slots. Keep headings, spacing, widths, actions, and notices with their owner; avoid route-specific presentation registries and implicit heading detection.
 - Use one selected-view heading with logical nested headings; child details identify parent and child. Layout changes preserve fields, drafts, validation, and recovery.
