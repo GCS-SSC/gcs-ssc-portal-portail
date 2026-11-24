@@ -1,5 +1,7 @@
 # Portal lifecycle and state
 
+The rebuilt Portal shares the selected demo identity across page navigation in memory. Reloading starts a new session. Reset demo restores the default alias. Agreement records are read-only fixtures owned by the Agreements page. The storage rules below describe the previous implementation and the approved requirements for future journeys.
+
 ## Lifecycle
 
 The approved lifecycle is Draft → Submitted → Under review ↔ Information requested → Completed. Withdrawn is terminal.

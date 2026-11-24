@@ -1,59 +1,145 @@
 <script setup lang="ts">
-const portal = usePortal()
-const { locale, localize, localePath } = useLocale()
-const requests = computed(() => portal.bundles.value.filter(bundle => bundle.status === 'information-requested'))
-const drafts = computed(() => portal.bundles.value.filter(bundle => bundle.status === 'draft'))
-const recent = computed(() => [...portal.bundles.value].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5))
-function path(destination: string) { return localePath(`${destination}?organization=${portal.organization.value?.id ?? ''}`) }
+const { locale, portalPath } = usePortalLocale()
+const copy = computed(() => locale.value === 'fr' ? {
+  title: 'Accueil',
+  tasks: 'Que souhaitez-vous faire?',
+  agreements: 'Ententes',
+  agreementsHint: 'Formulaires et soumissions par sujet.',
+  funding: 'Financement',
+  fundingHint: 'Occasions de financement et historique des demandes.',
+  profile: 'Profil et personnes',
+  profileHint: 'Gérez votre profil et les personnes de votre organisation.',
+  action: 'Action requise',
+  drafts: 'Reprendre un brouillon',
+  activity: 'Activité récente',
+  report: 'Rapport d’étape',
+  context: 'Liens communautaires · Exécution du projet',
+  requested: 'Renseignements demandés',
+  draft: 'Brouillon',
+  submitted: 'Soumis',
+  note: 'Veuillez préciser comment les coûts d’animation des ateliers ont été calculés.',
+  updated: 'Mis à jour le',
+  unsaved: 'Pas encore enregistré',
+  recordId: 'Identifiant du dossier'
+} : {
+  title: 'Home',
+  tasks: 'What would you like to do?',
+  agreements: 'Agreements',
+  agreementsHint: 'Forms and submissions by subject.',
+  funding: 'Funding',
+  fundingHint: 'Opportunities and application history.',
+  profile: 'Profile and people',
+  profileHint: 'Manage your profile and people.',
+  action: 'Action needed',
+  drafts: 'Continue a draft',
+  activity: 'Recent activity',
+  report: 'Progress report',
+  context: 'Community connections · Project delivery',
+  requested: 'Information requested',
+  draft: 'Draft',
+  submitted: 'Submitted',
+  note: 'Please clarify how workshop facilitator costs were calculated.',
+  updated: 'Updated',
+  unsaved: 'Not saved yet',
+  recordId: 'Record ID'
+})
+
+const records = {
+  request: { id: 'submission-followup', date: '2026-11-04' },
+  draft: { id: 'claim-table-source-v2' },
+  submitted: { id: 'submission-submitted', date: '2026-11-02' }
+}
+const dates = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
+  dateStyle: 'long',
+  timeZone: 'UTC'
+}))
+
+function recordMetadata(record: { id: string; date?: string }) {
+  const update = record.date
+    ? `${copy.value.updated} ${dates.value.format(new Date(record.date))}`
+    : copy.value.unsaved
+  return `${update} · ${copy.value.recordId}: ${record.id}`
+}
+
+useHead(() => ({ title: copy.value.title }))
 </script>
 
 <template>
-  <div>
-    <h1 class="page-heading">{{ locale === 'fr' ? 'Accueil' : 'Home' }}</h1>
-    <template v-if="portal.person.value && portal.organization.value">
-      <div class="home-layout"><div class="home-main">
-      <section aria-labelledby="requests-heading" class="home-section">
-        <h2 id="requests-heading" class="home-section-heading">{{ locale === 'fr' ? 'Renseignements à fournir' : 'Information to provide' }}</h2>
-        <DiscoveryBundleList v-if="requests.length" :bundles="requests" />
-        <p v-else class="empty-state">{{ locale === 'fr' ? 'Aucun renseignement demandé pour vos dossiers accessibles.' : 'No information requests for your accessible records.' }}</p>
-      </section>
-      <section aria-labelledby="drafts-heading" class="home-section">
-        <h2 id="drafts-heading" class="home-section-heading">{{ locale === 'fr' ? 'Reprendre un brouillon' : 'Resume a draft' }}</h2>
-        <DiscoveryBundleList v-if="drafts.length" :bundles="drafts" />
-        <p v-else class="empty-state">{{ locale === 'fr' ? 'Vous n’avez aucun brouillon accessible. Choisissez une entente ou une occasion de financement pour commencer.' : 'You have no accessible drafts. Choose an agreement or funding opportunity to begin.' }}</p>
-      </section>
-      <section aria-labelledby="recent-heading" class="home-section">
-        <h2 id="recent-heading" class="home-section-heading">{{ locale === 'fr' ? 'Activité récente' : 'Recent activity' }}</h2>
-        <DiscoveryBundleList v-if="recent.length" :bundles="recent" />
-        <p v-else class="empty-state">{{ locale === 'fr' ? 'Aucune activité pour vos dossiers accessibles.' : 'No activity for your accessible records.' }}</p>
-      </section>
+  <PortalPageHeading :title="copy.title" />
+
+  <section class="home-section">
+    <gcds-heading tag="h2">{{ copy.tasks }}</gcds-heading>
+    <div class="task-panel">
+      <div>
+        <NuxtLink class="task-title" :to="portalPath('/agreements')">{{ copy.agreements }}</NuxtLink>
+        <gcds-text margin-bottom="0" size="small">{{ copy.agreementsHint }}</gcds-text>
       </div>
-      <aside class="journey-links" :aria-label="locale === 'fr' ? 'Vos activités' : 'Your activities'">
-        <section>
-          <h2><NuxtLink :to="path('/agreements')">{{ locale === 'fr' ? 'Ententes' : 'Agreements' }}</NuxtLink></h2>
-          <p>{{ locale === 'fr' ? 'Formulaires et soumissions par sujet.' : 'Forms and submissions by subject.' }}</p>
-        </section>
-        <section>
-          <h2><NuxtLink :to="path('/funding')">{{ locale === 'fr' ? 'Financement' : 'Funding' }}</NuxtLink></h2>
-          <p>{{ locale === 'fr' ? 'Occasions et historique des demandes.' : 'Opportunities and application history.' }}</p>
-        </section>
-      </aside>
+      <div>
+        <strong class="task-title">{{ copy.funding }}</strong>
+        <gcds-text margin-bottom="0" size="small">{{ copy.fundingHint }}</gcds-text>
       </div>
-    </template>
-    <p v-else class="empty-state">{{ locale === 'fr' ? 'Connectez-vous et choisissez une organisation pour commencer.' : 'Sign in and choose an organization to begin.' }} <NuxtLink :to="localePath('/')">{{ locale === 'fr' ? 'Connexion simulée' : 'Simulated sign in' }}</NuxtLink></p>
+      <div>
+        <strong class="task-title">{{ copy.profile }}</strong>
+        <gcds-text margin-bottom="0" size="small">{{ copy.profileHint }}</gcds-text>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-section">
+    <gcds-heading tag="h2">{{ copy.action }}</gcds-heading>
+    <PortalHomeRecord
+      :title="copy.report"
+      :context="copy.context"
+      :status="{ label: copy.requested, tone: 'attention' }"
+      :metadata="recordMetadata(records.request)"
+      :note="copy.note"
+    />
+  </section>
+
+  <div class="home-columns">
+    <section>
+      <gcds-heading tag="h2">{{ copy.drafts }}</gcds-heading>
+      <PortalHomeRecord
+        :title="copy.report"
+        :context="copy.context"
+        :status="{ label: copy.draft, tone: 'draft' }"
+        :metadata="recordMetadata(records.draft)"
+      />
+    </section>
+    <section>
+      <gcds-heading tag="h2">{{ copy.activity }}</gcds-heading>
+      <PortalHomeRecord
+        :title="copy.report"
+        :context="copy.context"
+        :status="{ label: copy.submitted, tone: 'submitted' }"
+        :metadata="recordMetadata(records.submitted)"
+      />
+    </section>
   </div>
 </template>
 
 <style scoped>
-.home-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); gap: 3rem; }
-.home-main { min-width: 0; }
-.home-section { margin-block: 0 2.5rem; }
-.home-section-heading { font: var(--gcds-heading-h3-desktop); }
-h2 { margin-bottom: .8rem; }
-.home-section:first-child h2 { margin-top: 0; }
-.journey-links { border-top: 4px solid #26374a; padding-top: 1rem; }
-.journey-links h2 { font-size: 1.5rem; margin-top: 1rem; }
-.journey-links section + section { margin-top: 2rem; border-top: 1px solid #d6d9dc; padding-top: 1rem; }
-@media (max-width: 56rem) { .home-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
-@media (width < 48em) { .home-section-heading { font: var(--gcds-heading-h3-mobile); } }
+.home-section { margin-block: var(--gcds-spacing-400); }
+
+.task-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gcds-spacing-300);
+  padding: var(--gcds-spacing-300);
+  border-top: 3px solid #26374a;
+  background: var(--gcds-bg-light);
+}
+
+.task-title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.home-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--gcds-spacing-400);
+}
 </style>

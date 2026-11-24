@@ -1,5 +1,9 @@
 # UI conventions
 
+Agreement detail uses a reusable work navigation and claim-history row. Profile uses the GCDS Table for fiscal-year totals. The Work panel aligns its navigation and content headings and uses compact headings and link-style buttons for simulated actions. GCDS Button 1.7.0 lacks a link-style button role. These native buttons keep keyboard activation and open a labelled dialog. The primary Start a claim action uses GCDS Button.
+
+The Portal uses a default Nuxt layout for its GCDS header, language toggle, footer and Reset demo dialog. Login, Home and Agreements reuse the page heading. Home and Agreements show the organization and demo person in a shared context bar. Home uses a task panel and reusable record rows with page-owned request, draft, and submission fixtures. Portal uses GCDS Breadcrumbs in the shared layout. Follow the [breadcrumb convention](portal-navigation.md#breadcrumbs) for parent links and Figma placement. Agreements uses GCDS Input and Table with a slotted Vue link for each record. The [Agreements empty state](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-35451) uses GCDS Notice and a Clear search button. GCDS Table 1.7.0 provides a built-in empty row with fixed copy, so the mockup’s desktop column labels are rendered as visual text when there are no records. The Figma [Home](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3232-471) and [Agreements list](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-30945) are the visual references for these views.
+
 - Rules for Portal and Administration features. Sibling component APIs, helpers, and route contracts remain references rather than dependencies.
 
 ## Interaction plan

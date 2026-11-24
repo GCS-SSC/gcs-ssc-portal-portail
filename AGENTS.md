@@ -2,7 +2,7 @@
 
 ## Scope and boundaries
 
-- Static GCS–SSC UX demo; independent Nuxt 4/Vue 3 Bun workspaces: Administration in `admin/`, Portal in `portal/`.
+- Static GCS–SSC UX demo. Administration in `admin/` and Portal in `portal/` are independent Nuxt 4 and Vue 3 Bun workspaces. The Portal rebuild includes simulated sign-in, Home, and Agreements mockups.
 - Each app owns its config, shell, routes, components, state, fixtures, and static output. No cross-app imports or calls; directory names do not impose URL prefixes.
 - Use deterministic, fictional, app-owned fixtures and local reactive state. Label simulated sign-in, permissions, saves, and submissions. Browser persistence requires an explicit UX need and a reset path.
 - Generate static sites; no server routes, APIs, databases, authentication services, or external integrations during this phase.
@@ -31,7 +31,7 @@
 
 ## Verification and delivery
 
-- Implementation/config changes: run configured type checks and static generation independently for both apps; confirm output works on a static host without an application server/API.
+- Implementation/config changes: run configured type checks and static generation independently for each active app; confirm output works on a static host without an application server/API.
 - Changed journeys: exercise the built app's controls and recovery paths, keyboard/focus, narrow layouts, and both languages when implemented. Inspect console errors and failed requests; add meaningful behavior tests as interactions appear.
 - Documentation-only changes: check references and consistency; no app rebuild required. Do not claim unconfigured checks exist.
 - Before delivery, review app separation, accessibility, fictional data, architecture accuracy, and scope. Report changes, verification, and skipped/unavailable checks.

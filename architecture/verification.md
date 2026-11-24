@@ -1,15 +1,19 @@
 # Verification
 
-## Configured checks
+Administration and the Portal rebuild are active. Historical Portal commands and checks remain below with their verification requirements.
+
+## Current commands
+
+- On generated Portal, open each seeded agreement from the list and by direct URL. Exercise the eight Agreement detail previews, Work and Profile navigation, and simulated dialogs in English and French. Check keyboard focus, 320px layout, and the independent list preview.
+
+- On generated Portal, exercise all four Agreements list preview options, direct preview links, return to the list from an unknown agreement link, Clear search, and the switcher’s absence on Home. Check locale preservation, keyboard selection, and that preview context does not change the demo identity on other pages.
+
+- Portal type check and static generation use `bun run --cwd portal typecheck` and `bun run build:portal`. Serve `portal/.output/public/` on a static file host to exercise the English and French sign-in, unknown alias, keyboard submission, sign-out, and reset. Verify direct entry to Home and Agreements, filtering by title and reference, the empty result, and opening an agreement overview in both languages.
 
 - Administration type check: `bun run --cwd admin typecheck`.
 - Administration behavior tests: `bun run --cwd admin test`.
 - Administration GCDS component contract check: `bun run --cwd admin check:gcds`.
-- Portal type check: `bun run --cwd portal typecheck`.
-- Portal GCDS component contract check: `bun run --cwd portal check:gcds`.
 - Administration static generation: `bun run --cwd admin build`.
-- Portal static generation: `bun run --cwd portal build`.
-- Portal behavior tests: `bun run --cwd portal test`. The configured script uses Bun's native runner against `portal/tests/`.
 - No general lint script is configured. Nuxt preview alone does not prove that a deployment works without an application server.
 
 The GCDS check validates static component tags, custom event names, and literal enum values against installed metadata, accepting kebab attributes and camel properties. Dynamic components, event bindings, and enum bindings are counted as unverified. Only expanded, unescaped string unions are checked; aliases, mixed or numeric types, other props, and handler behavior remain unchecked. Built-static browser checks remain required.
@@ -25,7 +29,12 @@ The GCDS check validates static component tags, custom event names, and literal 
 - Run `bun admin/scripts/check-static.ts` separately. It checks seeded form/organization entries, assets, browser-created route fallback, missing assets and rejected application writes.
 - `ADMIN_STATIC_PORT` changes the server port; set the checker's `ADMIN_STATIC_ORIGIN` to the matching origin. Keep both apps' outputs and host proof independent.
 
-## Portal static-host checks
+## Previous Portal commands and static-host checks
+
+- Portal type check: `bun run --cwd portal typecheck`.
+- Portal GCDS component contract check: `bun run --cwd portal check:gcds`.
+- Portal static generation: `bun run --cwd portal build`.
+- Portal behavior tests: `bun run --cwd portal test`. The configured script uses Bun's native runner against `portal/tests/`.
 
 - Generate Portal with `bun run --cwd portal build`.
 - In one terminal, run `bun portal/scripts/serve-static.ts` from the repository root. It serves only static files at `http://127.0.0.1:4173`, with `200.html` as the application-route fallback.

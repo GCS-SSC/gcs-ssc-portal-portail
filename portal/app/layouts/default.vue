@@ -1,0 +1,123 @@
+<script setup lang="ts">
+const route = useRoute()
+const router = useRouter()
+const { locale, alternate, portalPath } = usePortalLocale()
+const { person, resetDemo } = usePortalDemo()
+const { selected: preview } = usePortalPreview()
+const main = useTemplateRef('main')
+const resetDialog = useTemplateRef('resetDialog')
+const isLogin = computed(() => route.name === 'index')
+const copy = computed(() => locale.value === 'fr' ? {
+  portal: 'Portail GCS–SSC',
+  home: 'Accueil',
+  agreements: 'Ententes',
+  signIn: 'Se connecter',
+  signOut: 'Se déconnecter',
+  organization: 'Collectif communautaire Maple',
+  context: 'Organisation et personne fictive',
+  demo: 'Démo UX · Données fictives',
+  demoHint: 'La connexion est simulée. La session prend fin lorsque vous rechargez la page.',
+  reset: 'Réinitialiser la démo',
+  resetTitle: 'Réinitialiser cette démo?',
+  resetHint: 'La personne actuelle sera déconnectée et l’identifiant de démo par défaut sera rétabli.',
+  cancel: 'Annuler'
+} : {
+  portal: 'GCS–SSC portal',
+  home: 'Home',
+  agreements: 'Agreements',
+  signIn: 'Sign in',
+  signOut: 'Sign out',
+  organization: 'Maple Community Collective',
+  context: 'Organization and demo person',
+  demo: 'UX demo · Fictional data',
+  demoHint: 'Sign-in is simulated. This session ends when you reload.',
+  reset: 'Reset demo',
+  resetTitle: 'Reset this demo?',
+  resetHint: 'This signs out the current person and restores the default demo alias.',
+  cancel: 'Cancel'
+})
+const navigation = computed(() => [
+  { name: 'home', path: '/home', label: copy.value.home },
+  { name: 'agreements', path: '/agreements', label: copy.value.agreements }
+])
+const languageHref = computed(() => router.resolve(alternate.value).href)
+
+useHead(() => ({ htmlAttrs: { lang: locale.value } }))
+watch([() => route.path, () => route.query.agreement], async () => {
+  await nextTick()
+  main.value?.focus()
+}, { flush: 'post' })
+
+function follow(event: MouseEvent, destination: ReturnType<typeof portalPath>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  void navigateTo(destination)
+}
+
+async function confirmReset() {
+  resetDialog.value?.close()
+  resetDemo()
+  if (isLogin.value) {
+    await nextTick()
+    main.value?.focus()
+  } else {
+    await navigateTo(portalPath('/'))
+  }
+}
+</script>
+
+<template>
+  <div class="gc-shell">
+    <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
+      <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click.prevent="navigateTo(alternate)" />
+      <gcds-top-nav slot="menu" :label="copy.portal" alignment="end" :lang="locale">
+        <gcds-nav-link slot="home" :href="router.resolve(portalPath(isLogin ? '/' : '/home')).href" @click="follow($event, portalPath(isLogin ? '/' : '/home'))">
+          {{ copy.portal }}
+        </gcds-nav-link>
+        <template v-if="!isLogin">
+          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && route.name === 'agreements-id')" @click="follow($event, portalPath(item.path))">
+            {{ item.label }}
+          </gcds-nav-link>
+          <gcds-button size="small" class="gc-nav-account" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
+        </template>
+        <gcds-button v-else type="link" size="small" class="gc-nav-account" href="#main-content">{{ copy.signIn }}</gcds-button>
+      </gcds-top-nav>
+    </gcds-header>
+
+    <div class="gc-main">
+      <gcds-container layout="page">
+        <PortalContextBar v-if="!isLogin" :label="copy.context" :compact="route.name === 'agreements-id'" :organization="preview?.organization?.[locale] ?? copy.organization" :person="preview?.person ?? person.name" />
+        <PortalBreadcrumbs
+          v-if="route.name === 'agreements' || route.name === 'agreements-id'"
+          :lang="locale"
+          :items="route.name === 'agreements'
+            ? [{ label: copy.home, to: portalPath('/home') }]
+            : [{ label: copy.home, to: portalPath('/home') }, { label: copy.agreements, to: portalPath('/agreements') }]"
+        />
+        <main id="main-content" ref="main" tabindex="-1">
+          <slot />
+        </main>
+      </gcds-container>
+    </div>
+
+    <aside class="demo-strip" :aria-label="copy.demo">
+      <gcds-container layout="page">
+        <div class="demo-strip-inner">
+          <p><strong>{{ copy.demo }}</strong><br>{{ copy.demoHint }}</p>
+          <gcds-button size="small" button-role="secondary" @gcdsClick="resetDialog?.showModal()">{{ copy.reset }}</gcds-button>
+        </div>
+      </gcds-container>
+    </aside>
+    <gcds-footer :lang="locale" display="compact" />
+    <PortalPreviewSwitcher />
+
+    <dialog ref="resetDialog" aria-labelledby="reset-title">
+      <gcds-heading id="reset-title" tag="h2">{{ copy.resetTitle }}</gcds-heading>
+      <gcds-text>{{ copy.resetHint }}</gcds-text>
+      <div class="reset-actions">
+        <gcds-button button-role="secondary" @gcdsClick="resetDialog?.close()">{{ copy.cancel }}</gcds-button>
+        <gcds-button button-role="danger" @gcdsClick="confirmReset">{{ copy.reset }}</gcds-button>
+      </div>
+    </dialog>
+  </div>
+</template>

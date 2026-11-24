@@ -7,15 +7,12 @@
     "build": "nuxt generate",
     "preview": "nuxt preview --port 3000",
     "prepare": "nuxt prepare",
-    "typecheck": "nuxt typecheck",
-    "check:gcds": "bun scripts/check-gcds.ts",
-    "test": "bun test tests"
+    "typecheck": "nuxt typecheck"
   },
   "dependencies": {
     "@gcds-core/components": "1.7.0",
     "nuxt": "^4.6.3",
-    "vue": "^3.5.44",
-    "zod": "^4.6.7"
+    "vue": "^3.5.44"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

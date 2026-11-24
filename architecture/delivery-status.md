@@ -1,6 +1,8 @@
 # Delivery status
 
-Last configured-check verification: 2026-11-13. Earlier browser evidence retains the limits below.
+The Portal rebuild implements bilingual simulated sign-in, Home, and Agreements, including agreement search and separate Agreement Work and Profile mock views with access and empty-state previews. Home and Agreements use fictional page data. Session state stays in memory. The previous Portal journeys and checks are recorded below for reference.
+
+Last historical configured-check verification: 2026-11-13. Earlier browser evidence retains the limits below.
 
 ## Repository publication checks
 

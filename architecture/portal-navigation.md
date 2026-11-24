@@ -1,5 +1,21 @@
 # Portal navigation
 
+The rebuild serves `/`, `/home`, `/agreements`, and seeded `/agreements/:id` pages as static files. Sign-in opens Home, and direct entry uses the default fictional identity. Legacy agreement query links redirect to the corresponding record page. The following table describes the approved routes for the full Portal.
+
+## Design preview
+
+- The shared layout shows a floating **Preview state** control only when a page declares `designPreview` in Nuxt page metadata. The page owns its choices and fixture overrides. The selector preserves language and writes the selected fixture to `?preview=`; it never changes the signed-in demo identity.
+- Agreements offers the populated list, no search results, none assigned, and subject access required. An unknown agreement link returns to the list. The detail route has its own preview options and retains the current record when switching. Clear search returns the no-results fixture to the populated list. Assignment and access notices are simulated. The recovery links use the implemented Home and Agreements routes.
+- Agreement detail previews Work, Profile, Viewer read only, Contributor limited actions, Partial subject access, No items need your attention, No claims yet, and Inaccessible agreement. Work and Profile share the same record route. The inaccessible view shows the access notice and uses the shared breadcrumb for navigation. Claim and response actions open simulated dialogs. Forecasts, Budget Submissions, and Other Forms are visual labels for future destinations. [Figma Agreement states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-38222)
+- To remove the review tool, remove the layout switcher and preview context bindings, page metadata and fixture overrides, and the preview modules. Keep the underlying list, search, notice, and overview views. [Figma Agreements states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-39271)
+
+## Breadcrumbs
+
+- Use the shared `PortalBreadcrumbs` SFC in the Portal layout for views with a parent. Place the trail below organization context and before the main landmark so the skip link bypasses it.
+- Start at Portal Home and link to each parent in order. Exclude the current page and preserve the active language in each link. Home and sign-in have no trail.
+- Keep the trail consistent across list, empty, and error states at the same level. Agreements shows Home. An agreement overview shows Home › Agreements.
+- Include the same trail in new or updated Figma frames. Use the [Agreements list](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-30945), [empty results](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-35451), and [agreement overview](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-34657) as references.
+
 ## Routes
 
 | Route | Purpose |
@@ -38,7 +54,7 @@
 
 ## Section-link behavior
 
-- An early Forms and submissions link follows the accessible agreement H1 and targets the subject-collection H2 at `#forms-heading`. It retains path/query context and wraps with a 44px minimum clickable height. Financial context remains before granted subject groups; the unavailable-agreement branch has no link or target.
+- An early Forms and submissions link follows the accessible agreement H1 and targets the subject-collection H2 at `#forms-heading`. It retains path/query context and wraps with a 44px minimum clickable height. Financial context remains before granted subject groups.
 - Agreement, Funding, and Settings retain mounted-H2 hash/direct-entry/Back/Forward handling. Local capture-phase guards request heading focus for ordinary repeated activation when the selected hash is unchanged. Modified/non-primary, download, and non-self-targeted activations retain native handling; an already-cancelled activation remains cancelled. The guard neither cancels navigation nor changes the URL, and makes no claim about a future later-bubble cancellation handler.
 - Existing locale/query handling, first activation, permissions, record identity, profile drafts, and grant selections remain. Settings keeps Permissions conditional on its management section. Both Funding section links, Your applications and the empty-history Find funding return, use the scoped 44px minimum-height treatment. Built verification must measure both clickable rectangles, wrapping, and the added H1-to-search/search-position geometry.
 

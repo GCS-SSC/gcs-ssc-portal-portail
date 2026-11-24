@@ -2,16 +2,16 @@
 
 ## Apps
 
-- `admin/`: internal Administration; `portal/`: external Portal. Each owns its Nuxt config, Vue entry point, dev port, generated types, and `.output/public/` artifact.
+- `admin/` and `portal/` each own their Nuxt config, Vue entry point, dev port, generated types, and `.output/public/` artifact.
 - Each starts at `/` on its own origin; no implied route prefix, cross-app imports/calls, or shared runtime package.
 - The root `vue-router` development dependency supports Nuxt's workspace type-check tooling. It adds no shared domain code or runtime calls between apps.
 
 ## Runtime and state
 
-- Both use `ssr: false` and `nuxt generate`; root build generates both sites. Visitors need only static hosting; Nuxt generation runs at build time.
+- Both apps use `ssr: false` and `nuxt generate`. The root build generates both sites. Visitors need only static hosting; Nuxt generation runs at build time.
 - Portal scope is approved for local account, organization, agreement, funding, and submission journeys. The later [Administration scope](admin-scope.md) adds form development and Portal-organization/internal-GCS-organization linking and owns its delivery status. No application server routes, databases, auth services, or integrations.
 - [Portal navigation](portal-navigation.md) owns route and direct-entry rules. Dynamic routes require explicit generation entries or a static-host SPA fallback.
-- Fixtures and persistence are app-owned. Portal browser persistence supports draft/resume and local organization changes, with explicit reset and recovery in [Portal state](portal-state.md). Administration forms and organization links use their own local persistence keys, Reset demo, and corrupt/unavailable-storage recovery as recorded in [Administration state](admin-state.md).
+- Fixtures and persistence are app-owned. The previous Portal implementation used browser persistence for draft/resume and local organization changes, with explicit reset and recovery in [Portal state](portal-state.md). Administration forms and organization links use their own local persistence keys, Reset demo, and corrupt/unavailable-storage recovery as recorded in [Administration state](admin-state.md).
 - Backend ownership, real access controls, integration contracts, and production hosting remain undecided. Demo navigation/role selection provides no security guarantee.
 
 ## Simulated upstream GCS relationship

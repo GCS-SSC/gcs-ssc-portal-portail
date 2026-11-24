@@ -2,12 +2,12 @@
 
 The red GCDS-palette logo is the user-selected official logo. The original blue artwork is retained as the blue variant. Both use the larger-opening O inside the final C and have transparent backgrounds.
 
-| Version | Artwork source | App-owned public asset |
-| --- | --- | --- |
-| Official red | [Red SVG](13-circle-portal-red.svg) | [Default logo and favicon](../../../portal/public/images/gcs-ssc-portal-logo.svg) |
-| Blue variant | [Blue SVG](12-circle-portal-open.svg) | [Blue logo](../../../portal/public/images/gcs-ssc-portal-logo-blue.svg) |
+| Version | Artwork source |
+| --- | --- |
+| Official red | [Red SVG](13-circle-portal-red.svg) |
+| Blue variant | [Blue SVG](12-circle-portal-open.svg) |
 
-The public assets are exact byte copies of their artwork sources. The existing favicon href selects the official red logo. Government of Canada page branding is owned separately; see [UI conventions](../../ui-conventions.md).
+The previous Portal app used the red artwork as its default logo and favicon. Government of Canada page branding is covered in the [UI conventions](../../ui-conventions.md).
 
 ## Construction
 
