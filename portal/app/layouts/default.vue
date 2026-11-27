@@ -4,8 +4,7 @@ import { agreements } from '~/fixtures/agreements'
 const route = useRoute()
 const router = useRouter()
 const { locale, alternate, portalPath } = usePortalLocale()
-const { person, resetDemo } = usePortalDemo()
-const { selected: preview } = usePortalPreview()
+const { resetDemo } = usePortalDemo()
 const main = useTemplateRef('main')
 const resetDialog = useTemplateRef('resetDialog')
 const isLogin = computed(() => route.name === 'index')
@@ -15,8 +14,6 @@ const copy = computed(() => locale.value === 'fr' ? {
   agreements: 'Ententes',
   signIn: 'Se connecter',
   signOut: 'Se déconnecter',
-  organization: 'Collectif communautaire Maple',
-  context: 'Organisation et personne fictive',
   demo: 'Démo UX · Données fictives',
   demoHint: 'La connexion est simulée. La session prend fin lorsque vous rechargez la page.',
   reset: 'Réinitialiser la démo',
@@ -29,8 +26,6 @@ const copy = computed(() => locale.value === 'fr' ? {
   agreements: 'Agreements',
   signIn: 'Sign in',
   signOut: 'Sign out',
-  organization: 'Maple Community Collective',
-  context: 'Organization and demo person',
   demo: 'UX demo · Fictional data',
   demoHint: 'Sign-in is simulated. This session ends when you reload.',
   reset: 'Reset demo',
@@ -54,6 +49,7 @@ const breadcrumbs = computed(() => {
   }
   return items
 })
+const hasBreadcrumbs = computed(() => breadcrumbs.value.length > 0)
 const languageHref = computed(() => router.resolve(alternate.value).href)
 
 useHead(() => ({ htmlAttrs: { lang: locale.value } }))
@@ -92,16 +88,20 @@ async function confirmReset() {
           <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
             {{ item.label }}
           </gcds-nav-link>
-          <gcds-button size="small" class="gc-nav-account" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
+          <gcds-button size="small" class="gc-nav-account gc-nav-signout" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
         </template>
         <gcds-button v-else type="link" size="small" class="gc-nav-account" href="#main-content">{{ copy.signIn }}</gcds-button>
       </gcds-top-nav>
+      <PortalBreadcrumbs
+        v-show="hasBreadcrumbs"
+        slot="breadcrumb"
+        :lang="locale"
+        :items="breadcrumbs"
+      />
     </gcds-header>
 
-    <div class="gc-main">
+    <div class="gc-main" :class="{ 'gc-main-with-breadcrumbs': hasBreadcrumbs }">
       <gcds-container layout="page">
-        <PortalContextBar v-if="!isLogin" :label="copy.context" :compact="agreementRoute" :organization="preview?.organization?.[locale] ?? copy.organization" :person="preview?.person ?? person.name" />
-        <PortalBreadcrumbs v-if="breadcrumbs.length" :lang="locale" :items="breadcrumbs" />
         <main id="main-content" ref="main" tabindex="-1">
           <slot />
         </main>
