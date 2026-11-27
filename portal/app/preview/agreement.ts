@@ -1,8 +1,8 @@
 import type { PreviewOption } from './options'
 
 export const agreementDetailPreview = [
-  { id: 'work', label: { en: 'Work', fr: 'Travail' } },
   { id: 'profile', label: { en: 'Profile', fr: 'Profil' } },
+  { id: 'work', label: { en: 'Work', fr: 'Travail' } },
   { id: 'viewer', label: { en: 'Viewer read only', fr: 'Lecture seule' } },
   { id: 'contributor', label: { en: 'Contributor limited actions', fr: 'Actions limitées du contributeur' } },
   { id: 'partial', label: { en: 'Partial subject access', fr: 'Accès partiel aux sujets' } },

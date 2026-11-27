@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { claimTitle, homeClaimRecords as records } from '~/preview/claim'
 const { locale, portalPath } = usePortalLocale()
 const copy = computed(() => locale.value === 'fr' ? {
   title: 'Accueil',
@@ -12,7 +13,6 @@ const copy = computed(() => locale.value === 'fr' ? {
   action: 'Action requise',
   drafts: 'Reprendre un brouillon',
   activity: 'Activité récente',
-  report: 'Rapport d’étape',
   context: 'Liens communautaires · Exécution du projet',
   requested: 'Renseignements demandés',
   draft: 'Brouillon',
@@ -33,7 +33,6 @@ const copy = computed(() => locale.value === 'fr' ? {
   action: 'Action needed',
   drafts: 'Continue a draft',
   activity: 'Recent activity',
-  report: 'Progress report',
   context: 'Community connections · Project delivery',
   requested: 'Information requested',
   draft: 'Draft',
@@ -44,10 +43,8 @@ const copy = computed(() => locale.value === 'fr' ? {
   recordId: 'Record ID'
 })
 
-const records = {
-  request: { id: 'submission-followup', date: '2026-11-04' },
-  draft: { id: 'claim-table-source-v2' },
-  submitted: { id: 'submission-submitted', date: '2026-11-02' }
+function claimPath(record: { id: string; preview: string }) {
+  return portalPath('/agreements/community-connections/claims', { claim: record.id, preview: record.preview })
 }
 const dates = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
   dateStyle: 'long',
@@ -88,10 +85,11 @@ useHead(() => ({ title: copy.value.title }))
   <section class="home-section">
     <gcds-heading tag="h2">{{ copy.action }}</gcds-heading>
     <PortalHomeRecord
-      :title="copy.report"
+      :title="claimTitle[locale]"
       :context="copy.context"
       :status="{ label: copy.requested, tone: 'attention' }"
       :metadata="recordMetadata(records.request)"
+      :to="claimPath(records.request)"
       :note="copy.note"
     />
   </section>
@@ -100,19 +98,21 @@ useHead(() => ({ title: copy.value.title }))
     <section>
       <gcds-heading tag="h2">{{ copy.drafts }}</gcds-heading>
       <PortalHomeRecord
-        :title="copy.report"
+        :title="claimTitle[locale]"
         :context="copy.context"
         :status="{ label: copy.draft, tone: 'draft' }"
         :metadata="recordMetadata(records.draft)"
+        :to="claimPath(records.draft)"
       />
     </section>
     <section>
       <gcds-heading tag="h2">{{ copy.activity }}</gcds-heading>
       <PortalHomeRecord
-        :title="copy.report"
+        :title="claimTitle[locale]"
         :context="copy.context"
         :status="{ label: copy.submitted, tone: 'submitted' }"
         :metadata="recordMetadata(records.submitted)"
+        :to="claimPath(records.submitted)"
       />
     </section>
   </div>

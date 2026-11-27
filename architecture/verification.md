@@ -4,9 +4,15 @@ Administration and the Portal rebuild are active. Historical Portal commands and
 
 ## Current commands
 
+- Open the Claim and Forecast withdrawal confirmations by direct URL and from the receipt. Verify that the dialog opens, Escape returns to the receipt, and confirmation displays the withdrawn status.
+
+- On generated Portal, open Forecasts from the agreement sidebar and the journey map. Exercise quarterly amounts, correction focus, project details, read-only access, resuming drafts with saved budget options, messages, revision, and withdrawal. Verify that the journey map retains agreement and language, links to Claim and Forecast states, and fits at 320px.
+
+- On generated Portal, enter Claims from each seeded agreement and by direct URL. Exercise the floating selector, draft steps and review, read-only cases, request save/send/correction, cancel and confirm withdrawal, revision editing and comparison. Verify edited values, focus, locale switching, and 320px layout.
+
 - On generated Portal, open each seeded agreement from the list and by direct URL. Exercise the eight Agreement detail previews, Work and Profile navigation, and simulated dialogs in English and French. Check keyboard focus, 320px layout, and the independent list preview.
 
-- On generated Portal, exercise all four Agreements list preview options, direct preview links, return to the list from an unknown agreement link, Clear search, and the switcher’s absence on Home. Check locale preservation, keyboard selection, and that preview context does not change the demo identity on other pages.
+- On generated Portal, exercise all four Agreements list preview options, direct preview links, return to the list from an unknown agreement link, Clear search, and the map link on Home and the absence of page-specific state choices there. Check locale preservation, keyboard selection, and that preview context does not change the demo identity on other pages.
 
 - Portal type check and static generation use `bun run --cwd portal typecheck` and `bun run build:portal`. Serve `portal/.output/public/` on a static file host to exercise the English and French sign-in, unknown alias, keyboard submission, sign-out, and reset. Verify direct entry to Home and Agreements, filtering by title and reference, the empty result, and opening an agreement overview in both languages.
 

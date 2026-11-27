@@ -1,13 +1,17 @@
 # Portal navigation
 
-The rebuild serves `/`, `/home`, `/agreements`, and seeded `/agreements/:id` pages as static files. Sign-in opens Home, and direct entry uses the default fictional identity. Legacy agreement query links redirect to the corresponding record page. The following table describes the approved routes for the full Portal.
+The rebuild serves `/`, `/home`, `/agreements`, and seeded agreement, claim, and forecast pages as static files. It also generates the preview index at `/preview/journey`. Sign-in opens Home, and direct entry uses the default fictional identity. Legacy agreement query links redirect to the corresponding record page. The following table describes the approved routes for the full Portal.
 
 ## Design preview
 
-- The shared layout shows a floating **Preview state** control only when a page declares `designPreview` in Nuxt page metadata. The page owns its choices and fixture overrides. The selector preserves language and writes the selected fixture to `?preview=`; it never changes the signed-in demo identity.
+- The shared layout shows a floating **Preview state** control with a Journey map link. On pages declaring `designPreview` in Nuxt page metadata, the control also shows the state selector. The page owns its choices and fixture overrides. The selector preserves language and writes the selected fixture to `?preview=`; it never changes the signed-in demo identity.
 - Agreements offers the populated list, no search results, none assigned, and subject access required. An unknown agreement link returns to the list. The detail route has its own preview options and retains the current record when switching. Clear search returns the no-results fixture to the populated list. Assignment and access notices are simulated. The recovery links use the implemented Home and Agreements routes.
-- Agreement detail previews Work, Profile, Viewer read only, Contributor limited actions, Partial subject access, No items need your attention, No claims yet, and Inaccessible agreement. Work and Profile share the same record route. The inaccessible view shows the access notice and uses the shared breadcrumb for navigation. Claim and response actions open simulated dialogs. Forecasts, Budget Submissions, and Other Forms are visual labels for future destinations. [Figma Agreement states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-38222)
-- To remove the review tool, remove the layout switcher and preview context bindings, page metadata and fixture overrides, and the preview modules. Keep the underlying list, search, notice, and overview views. [Figma Agreements states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-39271)
+- Agreement detail previews Work, Profile, Viewer read only, Contributor limited actions, Partial subject access, No items need your attention, No claims yet, and Inaccessible agreement. The agreement route opens Profile by default. Select Claims to open the Work view on the same record route. The inaccessible view shows the access notice and uses the shared breadcrumb for navigation. Claim actions open the claim workspace. Other request actions open simulated dialogs. Forecasts opens the forecast workspace. Budget Submissions and Other Forms are visual labels for future destinations. [Figma Agreement states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-38222)
+- The [Figma Claim page](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3502-50068) has an agreement-scoped workspace at `/agreements/:id/claims`. Start a claim opens Progress, the first step of a blank draft. Home records, claim history, and the claim request link to the corresponding preview with the record ID in `?claim=`. Claim preview options cover draft, correction, review, receipt, read-only answers, information requests, withdrawal, and versioned review and resubmission. The primary Claim and Forecast receipts show the simulated confirmation followed by Status history and withdrawal controls. Captured additional questions and status history are sections reused across record previews. The shell adds the parent agreement to the breadcrumb trail.
+- Claim fixture selection and sample identities live in `portal/app/preview/claim.ts`. In-workspace controls carry local edits between mock steps. Choosing a preview or reopening the route restores its fixture. Saves, attachments, submission and withdrawals are simulated in memory. Open Claim and Forecast conversations accept additional simulated replies after sending. Withdrawal previews open a native confirmation dialog with cancel, Escape, and a simulated withdrawn outcome.
+- The [Forecast designs](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3502-50067) use the agreement-scoped workspace at `/agreements/:id/forecasts`. Preview states cover the main design flow with quarterly amounts, project details, validation, review, receipts, submitted answers, resuming drafts with their original budget options and amounts, messages, withdrawal, and versioned revisions. The agreement sidebar opens the matching Manager, Contributor, or read-only example. Editing, saves, attachments, and submissions are simulated in memory.
+- The journey map links the entry pages to the primary Claim and Forecast paths, including representative branches and an expandable index of all preview states. Links preserve interface language and use the agreement selected on the map or carried from the originating page.
+- To remove the review tool, remove the layout switcher, journey map route and preview context bindings, page metadata and fixture overrides, and the preview modules. Keep the underlying list, search, notice, and overview views. [Figma Agreements states](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3470-39271)
 
 ## Breadcrumbs
 
@@ -24,6 +28,9 @@ The rebuild serves `/`, `/home`, `/agreements`, and seeded `/agreements/:id` pag
 | `/register` | Simulated account registration. |
 | `/home` | Current organization's tasks, drafts, and activity. |
 | `/agreements` and `/agreements/:id` | Search and agreement overview with subject sections. |
+| `/agreements/:id/claims` | Static Claim workspace mockups for the selected agreement. |
+| `/agreements/:id/forecasts` | Static Forecast workspace mockups for the selected agreement. |
+| `/preview/journey` | Preview index with links to Portal journeys and individual mock states. |
 | `/funding` and `/funding/:id` | Opportunity catalogue, requirements, and application history. |
 | `/submissions/:id` | Ordered forms, review, receipt, requests, and read-only history. |
 | `/organizations` and `/organizations/new` | Organization selection and creation. |
@@ -61,7 +68,7 @@ The rebuild serves `/`, `/home`, `/agreements`, and seeded `/agreements/:id` pag
 ## Static entry
 
 - Portal uses `ssr: false` and `nuxt generate`. No application server or API is required after generation.
-- `portal/nuxt.config.ts` derives prerender entries from `createSeedState()`. Its entries cover the fixed business pages and seeded agreement, opportunity, submission, organization-settings, and invitation routes. Nuxt also generates the root entry.
+- `portal/nuxt.config.ts` derives agreement and claim prerender entries from the fictional agreement fixtures. The current rebuild generates Home, Agreements, each seeded agreement overview and its Claim and Forecast workspaces, plus the journey map. Nuxt also generates the root entry.
 - Browser-created records cannot have generated HTML ahead of time. The static host must serve existing files first and fall back to the generated SPA entry for application routes.
 - A reload on a browser-created record restores it from local state after the SPA loads. Missing, reset, or inaccessible records need an explicit recovery view.
 - Administration and Portal each publish their own `.output/public/` directory at an independent origin root. Directory names do not imply URL prefixes.

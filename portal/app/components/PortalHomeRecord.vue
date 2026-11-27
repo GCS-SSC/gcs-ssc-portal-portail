@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
+
 defineProps<{
   title: string
   context: string
   metadata: string
   status: { label: string; tone: 'attention' | 'draft' | 'submitted' }
   note?: string
+  to: RouteLocationRaw
 }>()
 </script>
 
 <template>
   <article class="home-record">
     <div class="record-heading">
-      <gcds-heading tag="h3" margin-bottom="0">{{ title }}</gcds-heading>
+      <gcds-heading tag="h3" margin-bottom="0"><NuxtLink :to="to">{{ title }}</NuxtLink></gcds-heading>
       <span class="record-status" :class="status.tone">{{ status.label }}</span>
     </div>
     <p class="secondary">{{ context }}</p>

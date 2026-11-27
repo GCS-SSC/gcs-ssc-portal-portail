@@ -12,6 +12,6 @@ export default defineNuxtConfig({
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/images/gcs-ssc-portal-logo.svg' }]
     }
   },
-  nitro: { prerender: { routes: ['/home', '/agreements', ...agreements.map(record => `/agreements/${record.id}`)] } },
+  nitro: { prerender: { routes: ['/home', '/agreements', '/preview/journey', ...agreements.flatMap(record => [`/agreements/${record.id}`, `/agreements/${record.id}/claims`, `/agreements/${record.id}/forecasts`])] } },
   typescript: { strict: true }
 })

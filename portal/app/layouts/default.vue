@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { agreements } from '~/fixtures/agreements'
+
 const route = useRoute()
 const router = useRouter()
 const { locale, alternate, portalPath } = usePortalLocale()
@@ -40,6 +42,18 @@ const navigation = computed(() => [
   { name: 'home', path: '/home', label: copy.value.home },
   { name: 'agreements', path: '/agreements', label: copy.value.agreements }
 ])
+const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts'].includes(String(route.name)))
+const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
+const breadcrumbs = computed(() => {
+  if (!agreementRoute.value && route.name !== 'agreements') return []
+  const items = [{ label: copy.value.home, to: portalPath('/home') }]
+  if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
+  const agreement = agreements.find(item => item.id === route.params.id)
+  if (agreementWorkspace.value && agreement) {
+    items.push({ label: agreement.title[locale.value], to: portalPath(`/agreements/${agreement.id}`) })
+  }
+  return items
+})
 const languageHref = computed(() => router.resolve(alternate.value).href)
 
 useHead(() => ({ htmlAttrs: { lang: locale.value } }))
@@ -75,7 +89,7 @@ async function confirmReset() {
           {{ copy.portal }}
         </gcds-nav-link>
         <template v-if="!isLogin">
-          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && route.name === 'agreements-id')" @click="follow($event, portalPath(item.path))">
+          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
             {{ item.label }}
           </gcds-nav-link>
           <gcds-button size="small" class="gc-nav-account" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
@@ -86,14 +100,8 @@ async function confirmReset() {
 
     <div class="gc-main">
       <gcds-container layout="page">
-        <PortalContextBar v-if="!isLogin" :label="copy.context" :compact="route.name === 'agreements-id'" :organization="preview?.organization?.[locale] ?? copy.organization" :person="preview?.person ?? person.name" />
-        <PortalBreadcrumbs
-          v-if="route.name === 'agreements' || route.name === 'agreements-id'"
-          :lang="locale"
-          :items="route.name === 'agreements'
-            ? [{ label: copy.home, to: portalPath('/home') }]
-            : [{ label: copy.home, to: portalPath('/home') }, { label: copy.agreements, to: portalPath('/agreements') }]"
-        />
+        <PortalContextBar v-if="!isLogin" :label="copy.context" :compact="agreementRoute" :organization="preview?.organization?.[locale] ?? copy.organization" :person="preview?.person ?? person.name" />
+        <PortalBreadcrumbs v-if="breadcrumbs.length" :lang="locale" :items="breadcrumbs" />
         <main id="main-content" ref="main" tabindex="-1">
           <slot />
         </main>

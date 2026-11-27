@@ -1,7 +1,10 @@
 <script setup lang="ts">
-const { locale } = usePortalLocale()
+const route = useRoute()
+const { locale, portalPath } = usePortalLocale()
 const { options, active, select } = usePortalPreview()
 const label = computed(() => locale.value === 'fr' ? 'État de l’aperçu' : 'Preview state')
+const journeyLabel = computed(() => locale.value === 'fr' ? 'Carte du parcours' : 'Journey map')
+const journeyPath = computed(() => portalPath('/preview/journey', typeof route.params.id === 'string' ? { agreement: route.params.id } : {}))
 const panel = useTemplateRef('panel')
 const toggle = useTemplateRef('toggle')
 
@@ -19,11 +22,12 @@ function close() {
 </script>
 
 <template>
-  <details v-if="active" ref="panel" class="preview-switcher" @keydown.esc.stop="close">
+  <details v-if="route.name !== 'preview-journey'" ref="panel" class="preview-switcher" @keydown.esc.stop="close">
     <summary ref="toggle">{{ label }}</summary>
-    <select id="portal-page-state" :aria-label="label" :value="active.id" @change="change">
+    <select v-if="active" id="portal-page-state" :aria-label="label" :value="active.id" @change="change">
       <option v-for="option in options" :key="option.id" :value="option.id">{{ option.label[locale] }}</option>
     </select>
+    <NuxtLink class="journey-link" :to="journeyPath" @click="close">{{ journeyLabel }}</NuxtLink>
   </details>
 </template>
 
@@ -42,6 +46,7 @@ function close() {
 }
 
 summary { cursor: pointer; }
+.journey-link { display: block; color: #fff; padding-block: .5rem .125rem; }
 
 select {
   display: block;

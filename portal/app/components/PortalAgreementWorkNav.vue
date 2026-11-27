@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
+
 defineProps<{
   label: string
-  items: { label: string; current?: boolean; to?: Record<string, string | undefined> }[]
+  items: { label: string; current?: boolean; to?: RouteLocationRaw }[]
 }>()
 </script>
 
@@ -10,7 +12,7 @@ defineProps<{
     <strong>{{ label }}</strong>
     <ul>
       <li v-for="item in items" :key="item.label">
-        <NuxtLink v-if="item.to" :to="{ query: item.to }" custom v-slot="{ href, navigate }">
+        <NuxtLink v-if="item.to" :to="item.to" custom v-slot="{ href, navigate }">
           <a :href="href ?? undefined" :aria-current="item.current ? 'page' : undefined" @click="navigate">{{ item.label }}</a>
         </NuxtLink>
         <span v-else class="pending-link">{{ item.label }}</span>

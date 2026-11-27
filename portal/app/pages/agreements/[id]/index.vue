@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { agreements } from '~/fixtures/agreements'
 import { agreementDetailPreview } from '~/preview/agreement'
+import { linkedClaims } from '~/preview/claim'
+import { forecastTitle } from '~/preview/forecast'
 
 definePageMeta({ designPreview: { options: agreementDetailPreview, resetQuery: ['section'] } })
 
@@ -13,7 +15,7 @@ watch(record, value => {
   if (!value) void router.replace(portalPath('/agreements'))
 }, { immediate: true })
 
-const state = computed(() => active.value?.id ?? 'work')
+const state = computed(() => active.value?.id ?? 'profile')
 const profile = computed(() => route.query.section === 'profile' || (state.value === 'profile' && route.query.section !== 'claims'))
 const restricted = computed(() => state.value === 'viewer' || state.value === 'partial')
 const contributor = computed(() => state.value === 'contributor')
@@ -45,7 +47,6 @@ const c = computed(() => locale.value === 'fr' ? {
   inaccessibleHint: 'Vérifiez que vous utilisez la bonne organisation. Si vous ne pouvez toujours pas ouvrir cette entente, demandez à votre administrateur de vérifier votre accès.',
   agreements: 'Ententes',
   view: 'Voir la soumission', demo: 'Aperçu simulé', close: 'Fermer', updated: 'Mis à jour le', recordId: 'Identifiant du dossier',
-  draftHint: 'Cette action représente le début d’un brouillon dans la maquette.'
 } : {
   workspace: 'Agreement work', profile: 'Profile', agreementProfile: 'Agreement profile',
   claims: 'Claims', forecasts: 'Forecasts', budgets: 'Budget Submissions', other: 'Other Forms',
@@ -63,18 +64,17 @@ const c = computed(() => locale.value === 'fr' ? {
   inaccessibleHint: 'Check that you’re using the right organization. If you still can’t open this agreement, ask your organization administrator to check your access.',
   agreements: 'Agreements',
   view: 'View submission', demo: 'Simulated preview', close: 'Close', updated: 'Updated', recordId: 'Record ID',
-  draftHint: 'This action represents starting a draft in the mockup.'
 })
 
 const workLinks = computed(() => {
   const lang = locale.value === 'fr' ? 'fr' : undefined
   const baseScenario = state.value === 'work' || state.value === 'profile'
-  const profileQuery = baseScenario ? { lang, preview: 'profile' } : { lang, preview: state.value, section: 'profile' }
-  const claimsQuery = baseScenario ? { lang } : { lang, preview: state.value, section: 'claims' }
+  const profileQuery = baseScenario ? { lang } : { lang, preview: state.value, section: 'profile' }
+  const claimsQuery = baseScenario ? { lang, preview: 'work' } : { lang, preview: state.value, section: 'claims' }
   return [
-    { label: c.value.profile, current: profile.value, to: profileQuery },
-    { label: c.value.claims, current: !profile.value, to: claimsQuery },
-    { label: c.value.forecasts },
+    { label: c.value.profile, current: profile.value, to: { query: profileQuery } },
+    { label: c.value.claims, current: !profile.value, to: { query: claimsQuery } },
+    { label: c.value.forecasts, to: forecastPath(contributor.value || state.value === 'partial' ? 'before-review' : restricted.value ? 'viewer-snapshot' : 'forecast') },
     ...state.value === 'partial' ? [] : [{ label: c.value.budgets }, { label: c.value.other }]
   ]
 })
@@ -102,15 +102,15 @@ const finances = computed(() => {
 })
 
 const requests = [
-  { id: 'october', title: { en: 'October expense claim', fr: 'Demande de remboursement d’octobre' }, context: { en: 'Claims · Nov 18', fr: 'Demandes · 18 nov.' }, note: { en: 'Back office requested a missing receipt.', fr: 'L’équipe de traitement a demandé un reçu manquant.' } },
+  { id: 'october', title: linkedClaims.october.title, context: { en: 'Claims · Nov 18', fr: 'Demandes · 18 nov.' }, note: { en: 'Back office requested a missing receipt.', fr: 'L’équipe de traitement a demandé un reçu manquant.' } },
   { id: 'progress', title: { en: 'Progress report', fr: 'Rapport d’étape' }, context: { en: 'Other Forms · Nov 15', fr: 'Autres formulaires · 15 nov.' }, note: { en: 'Back office requested the updated participant count.', fr: 'L’équipe de traitement a demandé le nombre à jour de participants.' } },
   { id: 'budget', title: { en: 'Project budget', fr: 'Budget du projet' }, context: { en: 'Budget Submissions · Nov 12', fr: 'Soumissions budgétaires · 12 nov.' }, note: { en: 'A revised estimate is requested.', fr: 'Une estimation révisée est demandée.' } },
-  { id: 'forecast', title: { en: 'Monthly planning update', fr: 'Mise à jour de planification mensuelle' }, context: { en: 'Forecasts · Nov 9', fr: 'Prévisions · 9 nov.' }, note: { en: 'Confirm expected spending for next month.', fr: 'Confirmez les dépenses prévues pour le mois prochain.' } }
+  { id: 'forecast', title: forecastTitle, context: { en: 'Forecasts · Nov 9', fr: 'Prévisions · 9 nov.' }, note: { en: 'Confirm expected spending for next month.', fr: 'Confirmez les dépenses prévues pour le mois prochain.' } }
 ]
 const visibleRequests = computed(() => requests.slice(0, contributor.value ? 1 : shownAll.value ? 4 : 2))
 const claimHistory = [
-  { id: 'CLM-1027', title: { en: 'September expense claim', fr: 'Demande de remboursement de septembre' }, status: { en: 'In review', fr: 'En cours d’examen' }, next: { en: 'Back office has the next action', fr: 'L’équipe de traitement doit agir' }, note: { en: 'Revision 2 received. No action is needed right now.', fr: 'Révision 2 reçue. Aucune action n’est requise.' }, date: '2026-11-14', accepted: false },
-  { id: 'CLM-1013', title: { en: 'August expense claim', fr: 'Demande de remboursement d’août' }, status: { en: 'Accepted', fr: 'Acceptée' }, next: { en: 'Complete', fr: 'Terminée' }, note: { en: 'Back office accepted the revised claim.', fr: 'L’équipe de traitement a accepté la demande révisée.' }, date: '2026-11-10', accepted: true }
+  { ...linkedClaims.september, status: { en: 'In review', fr: 'En cours d’examen' }, next: { en: 'Back office has the next action', fr: 'L’équipe de traitement doit agir' }, note: { en: 'Revision 2 received. No action is needed right now.', fr: 'Révision 2 reçue. Aucune action n’est requise.' }, date: '2026-11-14', accepted: false },
+  { ...linkedClaims.august, status: { en: 'Accepted', fr: 'Acceptée' }, next: { en: 'Complete', fr: 'Terminée' }, note: { en: 'Back office accepted the revised claim.', fr: 'L’équipe de traitement a accepté la demande révisée.' }, date: '2026-11-10', accepted: true }
 ]
 const dates = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { dateStyle: 'medium', timeZone: 'UTC' }))
 const heading = computed(() => state.value === 'inaccessible' ? c.value.inaccessible : record.value?.title[locale.value])
@@ -120,6 +120,14 @@ async function showAllRequests() {
   shownAll.value = true
   await nextTick()
   attentionHeading.value?.focus()
+}
+
+function forecastPath(preview: string) {
+  return portalPath(`/agreements/${record.value?.id}/forecasts`, { preview })
+}
+
+function claimPath(preview: string, claim?: string) {
+  return portalPath(`/agreements/${record.value?.id}/claims`, claim ? { preview, claim } : { preview })
 }
 
 function openMock(title: string, body: string) {
@@ -149,11 +157,17 @@ function openMock(title: string, body: string) {
         </div>
         <article v-for="request in visibleRequests" :key="request.id" class="attention-row">
           <div>
-            <h3><PortalTextAction @activate="openMock(request.title[locale], request.note[locale])">{{ request.title[locale] }}</PortalTextAction></h3>
+            <h3>
+              <NuxtLink v-if="request.id === 'october'" :to="claimPath('submitted-thread', linkedClaims.october.id)">{{ request.title[locale] }}</NuxtLink>
+              <NuxtLink v-else-if="request.id === 'forecast'" :to="forecastPath('respond')">{{ request.title[locale] }}</NuxtLink>
+              <PortalTextAction v-else @activate="openMock(request.title[locale], request.note[locale])">{{ request.title[locale] }}</PortalTextAction>
+            </h3>
             <p>{{ request.context[locale] }}</p>
             <p>{{ request.note[locale] }} <template v-if="contributor">{{ locale === 'fr' ? 'Un gestionnaire peut envoyer votre réponse.' : 'A Manager can send your response.' }}</template></p>
           </div>
-          <PortalTextAction @activate="openMock(request.title[locale], request.note[locale])">{{ contributor ? c.prepare : c.respond }}</PortalTextAction>
+          <NuxtLink v-if="request.id === 'october'" :to="claimPath(contributor ? 'contributor-response' : 'respond', linkedClaims.october.id)">{{ contributor ? c.prepare : c.respond }}</NuxtLink>
+          <NuxtLink v-else-if="request.id === 'forecast'" :to="forecastPath('respond')">{{ c.respond }}</NuxtLink>
+          <PortalTextAction v-else @activate="openMock(request.title[locale], request.note[locale])">{{ contributor ? c.prepare : c.respond }}</PortalTextAction>
         </article>
         <PortalTextAction v-if="!contributor && !shownAll" @activate="showAllRequests">{{ c.all }}</PortalTextAction>
       </section>
@@ -177,7 +191,9 @@ function openMock(title: string, body: string) {
           <div v-if="!restricted" class="agreement-panel">
             <gcds-heading tag="h3" margin-bottom="100" margin-top="0">{{ c.newClaim }}</gcds-heading>
             <gcds-text size="small" margin-bottom="100">{{ c.newHint }}</gcds-text>
-            <gcds-button size="small" @gcdsClick="openMock(c.newClaim, c.draftHint)">{{ c.start }}</gcds-button>
+            <NuxtLink v-slot="{ href, navigate }" :to="claimPath(contributor ? 'contributor-new' : 'new-progress')" custom>
+              <gcds-button size="small" type="link" :href="href" @click="navigate">{{ c.start }}</gcds-button>
+            </NuxtLink>
           </div>
           <gcds-heading tag="h3" margin-top="0">{{ c.history }}</gcds-heading>
           <gcds-notice v-if="state === 'no-claims'" :lang="locale" notice-role="info" notice-title-tag="h4" :notice-title="c.empty">
@@ -194,7 +210,7 @@ function openMock(title: string, body: string) {
               :note="claim.note[locale]"
               :metadata="`${c.updated} ${dates.format(new Date(claim.date))} · ${c.recordId}: ${claim.id}`"
               :view-label="c.view"
-              @view="openMock(claim.title[locale], claim.note[locale])"
+              :to="claimPath(restricted ? 'viewer-progress' : claim.accepted ? 'accepted' : 'reviewing', claim.id)"
             />
           </template>
         </section>
@@ -245,6 +261,7 @@ function openMock(title: string, body: string) {
   padding: var(--gcds-spacing-150) 0;
 }
 .attention-row:last-of-type { margin-bottom: var(--gcds-spacing-100); }
+.attention-row a { font-weight: 700; }
 .attention-row h3 { font: var(--gcds-font-text); margin: 0; }
 .attention-panel, .attention-panel p, .access-panel p { font: var(--gcds-font-text-small); }
 .attention-panel p, .access-panel p { margin: .125rem 0 0; color: var(--gcds-text-primary); }

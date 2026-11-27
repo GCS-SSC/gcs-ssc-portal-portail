@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
+
 defineProps<{
   title: string
   status: string
@@ -7,20 +9,20 @@ defineProps<{
   note: string
   metadata: string
   viewLabel: string
+  to: RouteLocationRaw
 }>()
-defineEmits<{ view: [] }>()
 </script>
 
 <template>
   <article class="work-record">
     <div class="record-header">
-      <h4><PortalTextAction @activate="$emit('view')">{{ title }}</PortalTextAction></h4>
+      <h4><NuxtLink :to="to">{{ title }}</NuxtLink></h4>
       <span class="status" :class="{ accepted }">{{ status }}</span>
     </div>
     <p>{{ next }}</p>
     <p>{{ note }}</p>
     <p>{{ metadata }}</p>
-    <PortalTextAction @activate="$emit('view')">{{ viewLabel }}</PortalTextAction>
+    <NuxtLink class="work-record-link" :to="to">{{ viewLabel }}</NuxtLink>
   </article>
 </template>
 
@@ -30,6 +32,7 @@ defineEmits<{ view: [] }>()
 .record-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .status { background: #dae6f5; color: #26374a; padding: .15rem .5rem; }
 .accepted { background: #d6f1df; color: #155735; }
+.work-record a { font-weight: 700; }
 h4 { margin: 0; font: var(--gcds-font-text); }
 p { margin: .25rem 0 .5rem; }
 </style>
