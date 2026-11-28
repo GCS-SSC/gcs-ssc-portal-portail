@@ -1,16 +1,20 @@
 # Verification
 
+- The Portal Vite dev server accepts forwarded hostnames. Use `bun run dev:portal --public --port 3002` to listen on the forwarded port.
+
 Administration and the Portal rebuild are active. Historical Portal commands and checks remain below with their verification requirements.
 
 ## Current commands
 
 - Open the Claim and Forecast withdrawal confirmations by direct URL and from the receipt. Verify that the dialog opens, Escape returns to the receipt, and confirmation displays the withdrawn status.
 
+- Open Notifications from the top navigation. Verify that the badge matches the list and that sending a simulated reply removes only its request. Check both languages and narrow navigation.
+
 - On generated Portal, open Forecasts from the agreement sidebar and the journey map. Exercise quarterly amounts, correction focus, project details, read-only access, resuming drafts with saved budget options, messages, revision, and withdrawal. Verify that the journey map retains agreement and language, links to Claim and Forecast states, and fits at 320px.
 
 - On generated Portal, enter Claims from each seeded agreement and by direct URL. Exercise the floating selector, draft steps and review, read-only cases, request save/send/correction, cancel and confirm withdrawal, revision editing and comparison. Verify edited values, focus, locale switching, and 320px layout.
 
-- On generated Portal, open each seeded agreement from the list and by direct URL. Exercise the eight Agreement detail previews, Work and Profile navigation, and simulated dialogs in English and French. Check keyboard focus, 320px layout, and the independent list preview.
+- On generated Portal, open each seeded agreement from the list and by direct URL. Exercise the seven Agreement detail previews, Work and Profile navigation, and simulated dialogs in English and French. Check keyboard focus, 320px layout, and the independent list preview.
 
 - On generated Portal, exercise all four Agreements list preview options, direct preview links, return to the list from an unknown agreement link, Clear search, and the map link on Home and the absence of page-specific state choices there. Check locale preservation, keyboard selection, and that preview context does not change the demo identity on other pages.
 

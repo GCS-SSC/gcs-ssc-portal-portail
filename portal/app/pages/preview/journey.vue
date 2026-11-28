@@ -21,6 +21,7 @@ const entry = computed(() => [
 const branches = computed(() => [
   {
     label: t('Claims', 'Demandes de remboursement'), path: `${base.value}/claims`, options: claimPreview,
+    list: { section: 'claims', label: t('View claims list', 'Voir la liste des demandes') },
     nodes: [
       ['new-progress', t('Start a claim', 'Commencer une demande')],
       ['expenses', t('Enter expenses', 'Saisir les dépenses')],
@@ -31,6 +32,7 @@ const branches = computed(() => [
   },
   {
     label: t('Forecasts', 'Prévisions'), path: `${base.value}/forecasts`, options: forecastPreview,
+    list: { section: 'forecasts', label: t('View forecasts list', 'Voir la liste des prévisions') },
     nodes: [
       ['forecast', t('Enter forecast amounts', 'Saisir les montants prévus')],
       ['project-details', t('Add project details', 'Ajouter les détails du projet')],
@@ -54,9 +56,27 @@ const branches = computed(() => [
         <li v-for="node in entry" :key="node.path"><NuxtLink :to="portalPath(node.path)">{{ node.label }}</NuxtLink></li>
       </ol>
       <div class="journey-branches">
+        <section class="journey-branch">
+          <h2>{{ t('People and Profile', 'Personnes et profil') }}</h2>
+          <ul class="journey-variations">
+            <li><NuxtLink :to="portalPath('/people-and-profile')">{{ t('Profile', 'Profil') }}</NuxtLink></li>
+            <li><NuxtLink :to="portalPath('/people-and-profile', { section: 'people', agreement: agreement?.id ?? '' })">{{ t('View people', 'Voir les personnes') }}</NuxtLink></li>
+            <li><NuxtLink :to="portalPath('/people-and-profile', { section: 'people', person: 'person-sam', agreement: agreement?.id ?? '' })">{{ t('Edit permissions as the demo owner', 'Modifier les permissions comme propriétaire fictif') }}</NuxtLink></li>
+            <li><NuxtLink :to="portalPath('/people-and-profile', { section: 'invitations' })">{{ t('Invitations', 'Invitations') }}</NuxtLink></li>
+            <li><NuxtLink :to="portalPath('/people-and-profile', { section: 'ownership' })">{{ t('Transfer ownership', 'Transférer la propriété') }}</NuxtLink></li>
+          </ul>
+        </section>
+        <section class="journey-branch">
+          <h2>{{ t('Other', 'Autres') }}</h2>
+          <ul class="journey-variations">
+            <li><NuxtLink :to="portalPath('/funding')">{{ t('Funding', 'Financement') }}</NuxtLink></li>
+            <li><NuxtLink :to="portalPath('/notifications')">Notifications</NuxtLink></li>
+          </ul>
+        </section>
         <section v-for="branch in branches" :key="branch.path" class="journey-branch">
           <h2>{{ branch.label }}</h2>
           <ol class="journey-chain">
+            <li><NuxtLink :to="portalPath(base, { section: branch.list.section })">{{ branch.list.label }}</NuxtLink></li>
             <li v-for="[id, label] in branch.nodes" :key="id"><NuxtLink :to="portalPath(branch.path, { preview: id })">{{ label }}</NuxtLink></li>
           </ol>
           <h3>{{ t('Other paths', 'Autres parcours') }}</h3>
@@ -73,6 +93,14 @@ const branches = computed(() => [
           </details>
         </section>
       </div>
+      <section class="journey-branch journey-destinations">
+        <h2>{{ t('More from this agreement', 'Autres sections de cette entente') }}</h2>
+        <ul class="journey-variations">
+          <li><NuxtLink :to="portalPath(base, { section: 'profile' })">{{ t('Agreement profile', 'Profil de l’entente') }}</NuxtLink></li>
+          <li><NuxtLink :to="portalPath(base, { section: 'communications' })">Communications</NuxtLink></li>
+          <li><NuxtLink :to="portalPath(base, { section: 'revisions' })">{{ t('Revisions', 'Révisions') }}</NuxtLink></li>
+        </ul>
+      </section>
       <details class="journey-index">
         <summary>{{ t('Agreements and agreement preview states', 'États des ententes et de l’entente sélectionnée') }}</summary>
         <ul>
@@ -96,20 +124,29 @@ const branches = computed(() => [
 .journey-chain li + li::before { width: 2px; height: 1.5rem; inset-block-start: -1.5rem; inset-inline-start: 50%; }
 .journey-entry a, .journey-chain a { display: grid; place-items: center; height: 100%; min-height: 3rem; padding: .65rem; text-align: center; border: 1px solid #97a9bc; background: #fff; border-radius: .25rem; font-weight: 700; }
 .journey-entry a:hover, .journey-chain a:hover { background: #e9f1fa; }
-.journey-branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-block: 2rem 1rem; position: relative; }
-.journey-branches::before { content: ''; position: absolute; inset: -1rem calc((100% - 4.5rem) / 8) auto calc((100% - 1.25rem) / 4); height: 2px; background: var(--connector); }
-.journey-branch::before { content: ''; position: absolute; inset: -1rem auto auto 50%; width: 2px; height: 1rem; background: var(--connector); }
-.journey-entry li:last-child::after { content: ''; position: absolute; top: 100%; inset-inline-end: 50%; height: 1rem; width: 2px; background: var(--connector); }
+.journey-branches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; margin-block: 2rem 1rem; position: relative; }
+.journey-branches::before, .journey-branches::after {
+  content: ''; position: absolute; top: -1rem; height: 2px;
+  width: calc((100% + 1.5rem) / 4); background: var(--connector);
+}
+.journey-branches::before { inset-inline-start: calc((100% - 4.5rem) / 8); }
+.journey-branches::after { inset-inline-end: calc((100% - 4.5rem) / 8); }
+.journey-branches > .journey-branch::before { content: ''; position: absolute; inset: -1rem auto auto 50%; width: 2px; height: 1rem; background: var(--connector); }
+.journey-entry li:nth-child(2)::after, .journey-entry li:last-child::after { content: ''; position: absolute; top: 100%; inset-inline-start: 50%; height: 1rem; width: 2px; background: var(--connector); }
 .journey-branch { position: relative; background: #eef2f7; padding: 1rem; border-top: 3px solid #26374a; }
+.journey-destinations { margin-block: 1rem; }
 .journey-branch h2 { margin: 0 0 1rem; font: var(--gcds-heading-h4-desktop); }
 .journey-branch h3 { margin: 1rem 0 .5rem; font: var(--gcds-heading-h6-desktop); }
 .journey-variations, .journey-index ul { margin: 0; padding-inline-start: 1.35rem; }
 .journey-variations a, .journey-index a { display: inline-block; padding-block: .35rem; }
 .journey-index { margin-top: 1rem; }
 .journey-index summary { cursor: pointer; font-weight: 700; padding-block: .5rem; }
+@media (width < 64rem) {
+  .journey-branches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journey-branches::before, .journey-branches::after, .journey-branches > .journey-branch::before, .journey-entry li::after { display: none; }
+}
 @media (width < 42rem) {
   .journey-entry, .journey-branches { grid-template-columns: minmax(0, 1fr); }
   .journey-entry li + li::before { width: 2px; height: 1.5rem; top: -1.5rem; inset-inline-start: 50%; }
-  .journey-branches::before, .journey-branch + .journey-branch::before { display: none; }
 }
 </style>

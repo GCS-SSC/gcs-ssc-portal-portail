@@ -5,6 +5,8 @@ const route = useRoute()
 const router = useRouter()
 const { locale, alternate, portalPath } = usePortalLocale()
 const { resetDemo } = usePortalDemo()
+const { resetPermissions } = usePortalPeoplePreview()
+const { pending, resetNotifications } = usePortalNotifications()
 const main = useTemplateRef('main')
 const resetDialog = useTemplateRef('resetDialog')
 const isLogin = computed(() => route.name === 'index')
@@ -12,6 +14,7 @@ const copy = computed(() => locale.value === 'fr' ? {
   portal: 'Portail GCS–SSC',
   home: 'Accueil',
   agreements: 'Ententes',
+  people: 'Personnes et profil',
   signIn: 'Se connecter',
   signOut: 'Se déconnecter',
   demo: 'Démo UX · Données fictives',
@@ -24,6 +27,7 @@ const copy = computed(() => locale.value === 'fr' ? {
   portal: 'GCS–SSC portal',
   home: 'Home',
   agreements: 'Agreements',
+  people: 'People and profile',
   signIn: 'Sign in',
   signOut: 'Sign out',
   demo: 'UX demo · Fictional data',
@@ -35,12 +39,14 @@ const copy = computed(() => locale.value === 'fr' ? {
 })
 const navigation = computed(() => [
   { name: 'home', path: '/home', label: copy.value.home },
-  { name: 'agreements', path: '/agreements', label: copy.value.agreements }
+  { name: 'agreements', path: '/agreements', label: copy.value.agreements },
+  { name: 'notifications', path: '/notifications', label: 'Notifications' },
+  { name: 'people-and-profile', path: '/people-and-profile', label: copy.value.people }
 ])
 const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts'].includes(String(route.name)))
 const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
 const breadcrumbs = computed(() => {
-  if (!agreementRoute.value && route.name !== 'agreements') return []
+  if (!agreementRoute.value && route.name !== 'agreements' && route.name !== 'notifications' && route.name !== 'people-and-profile' && route.name !== 'funding') return []
   const items = [{ label: copy.value.home, to: portalPath('/home') }]
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
   const agreement = agreements.find(item => item.id === route.params.id)
@@ -67,6 +73,8 @@ function follow(event: MouseEvent, destination: ReturnType<typeof portalPath>) {
 async function confirmReset() {
   resetDialog.value?.close()
   resetDemo()
+  resetNotifications()
+  resetPermissions()
   if (isLogin.value) {
     await nextTick()
     main.value?.focus()
@@ -87,6 +95,10 @@ async function confirmReset() {
         <template v-if="!isLogin">
           <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
             {{ item.label }}
+            <template v-if="item.name === 'notifications' && pending.length">
+              <span class="notification-badge" aria-hidden="true">{{ pending.length }}</span>
+              <span class="notification-sr-only"> {{ pending.length }} {{ locale === 'fr' ? 'en attente' : 'pending' }}</span>
+            </template>
           </gcds-nav-link>
           <gcds-button size="small" class="gc-nav-account gc-nav-signout" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
         </template>

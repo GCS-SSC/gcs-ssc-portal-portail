@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { agreements } from '~/fixtures/agreements'
+import { notificationAgreement } from '~/fixtures/notifications'
 import type { ClaimExpenseDraft } from '~/preview/claim'
-import { claimPreview, claimProgress, claimResponse, claimTitle, linkedClaims } from '~/preview/claim'
+import { claimPreview, claimProgress, claimResponse, claimTitle, formatClaimTitle, linkedClaims } from '~/preview/claim'
 
 definePageMeta({ designPreview: { options: claimPreview } })
 
 const route = useRoute()
 const router = useRouter()
 const { locale, portalPath } = usePortalLocale()
+const { resolve: resolveNotification } = usePortalNotifications()
 const { active, select } = usePortalPreview()
 const agreement = computed(() => agreements.find(item => item.id === route.params.id))
 const scenario = computed(() => claimPreview.find(item => item.id === active.value?.id))
@@ -17,13 +19,23 @@ const variant = computed(() => scenario.value?.variant ?? 'blank')
 const role = computed(() => scenario.value?.role ?? 'manager')
 const contributor = computed(() => role.value === 'contributor')
 const agreementPath = computed(() => portalPath(`/agreements/${agreement.value?.id ?? ''}`))
+const backToRevisions = computed(() => route.query.from === 'revisions')
+const agreementSectionPath = computed(() => portalPath(agreementPath.value.path, {
+  section: backToRevisions.value ? 'revisions' : 'communications',
+  ...(typeof route.query.access === 'string' ? { preview: route.query.access } : {})
+}))
 watch(agreement, record => {
   if (!record) void router.replace(portalPath('/agreements'))
 }, { immediate: true })
 
 function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
-const linkedClaim = computed(() => Object.values(linkedClaims).find(claim => claim.id === route.query.claim))
-const heading = computed(() => claimTitle[locale.value])
+const linkedClaim = computed(() => Object.values(linkedClaims).find(claim => claim.id === route.query.claim || ('legacyIds' in claim && claim.legacyIds.some(id => id === route.query.claim))
+))
+const linkedPeriod = computed(() => linkedClaim.value && 'period' in linkedClaim.value ? linkedClaim.value.period : undefined)
+const heading = computed(() => {
+  const claim = linkedClaim.value
+  return claim && 'period' in claim ? formatClaimTitle(claim, locale.value) : claimTitle[locale.value]
+})
 const recordId = computed(() => linkedClaim.value?.id ?? 'claim-table-source-v2')
 useHead(() => ({ title: heading.value }))
 
@@ -266,7 +278,7 @@ const history = computed(() => {
         </template>
       </form>
 
-      <PortalSubmissionConversation v-else-if="view === 'request'" v-model="response" v-model:sent-replies="sentReplies" :variant="variant" :contributor="contributor" @go="go" />
+      <PortalSubmissionConversation v-else-if="view === 'request'" v-model="response" v-model:sent-replies="sentReplies" :variant="variant" :contributor="contributor" @go="go" @sent="agreement.id === notificationAgreement && resolveNotification(recordId)" />
 
       <template v-else-if="reviewing">
         <h2>{{ t('Under review', 'En cours d’examen') }}</h2>
@@ -336,7 +348,7 @@ const history = computed(() => {
         <div class="claim-change">
           <strong>{{ t('Expense 2 · Accessible handouts', 'Dépense 2 · Documents accessibles') }}</strong>
           <p>{{ t('Program delivery / Materials and supplies', 'Prestation du programme / Matériel et fournitures') }}</p>
-          <gcds-table :lang="locale" :columns.prop="comparisonColumns" :data.prop="comparisonRows" />
+          <gcds-table filter :lang="locale" :columns.prop="comparisonColumns" :data.prop="comparisonRows" />
         </div>
         <p class="claim-small">{{ t('Document total (CAD)', 'Total du document (CAD)') }}: {{ earlier === 'return' ? '$1,575.00' : '$1,600.00' }} → $1,550.00</p>
         <h3>{{ t('Additional question changes', 'Modifications aux questions supplémentaires') }}</h3>
@@ -395,7 +407,7 @@ const history = computed(() => {
             <p class="claim-prose"><strong>{{ t('Describe progress this period', 'Décrivez les progrès réalisés pendant cette période') }}</strong><br>{{ progress || t('No answer', 'Aucune réponse') }}</p>
             <PortalTextAction v-if="view === 'review'" @activate="go(contributor ? 'grouped-budgets' : 'expenses')">{{ t('Edit Claim', 'Modifier la demande') }}</PortalTextAction>
           </section>
-          <PortalClaimExpenses v-if="!progressOnly && !questionsOnly" :key="`${agreement.id}-${state}`" :budget="agreement.value" :paid="agreement.paid" :variant="variant" :snapshot="expenseDraft" :compact="revised || state === 'resubmitted-items'" :revised="revised || resubmitted" />
+          <PortalClaimExpenses v-if="!progressOnly && !questionsOnly" :key="`${agreement.id}-${state}`" :budget="agreement.value" :paid="agreement.paid" :variant="variant" :snapshot="expenseDraft" :period="linkedPeriod" :compact="revised || state === 'resubmitted-items'" :revised="revised || resubmitted" />
         </template>
       </template>
 
@@ -435,7 +447,8 @@ const history = computed(() => {
       <div v-if="receipt && !withdrawal" class="claim-actions">
         <gcds-button ref="withdrawAction" size="small" button-role="danger" @gcdsClick="go(oldReceipt ? 'withdraw-confirmation-received' : 'withdraw-confirmation')">{{ t('Withdraw submission', 'Retirer la soumission') }}</gcds-button>
       </div>
-      <div v-if="view === 'request' || view === 'compare' || view === 'questions'" class="claim-back">
+      <p v-if="backToRevisions || route.query.from === 'communications'" class="claim-back"><NuxtLink :to="agreementSectionPath">{{ backToRevisions ? t('Back to Revisions', 'Retour aux révisions') : t('Back to Communications', 'Retour aux communications') }}</NuxtLink></p>
+      <div v-else-if="view === 'request' || view === 'compare' || view === 'questions'" class="claim-back">
         <PortalTextAction @activate="go(view === 'request' ? role === 'viewer' ? 'viewer-progress' : contributor ? 'contributor-progress' : 'submitted-thread' : view === 'compare' ? 'accepted' : state === 'supporting-information' ? 'returned' : 'revise-claim')">{{ view === 'compare' ? t('Back to accepted submission', 'Retour à la soumission acceptée') : t('Back to claim', 'Retour à la demande') }}</PortalTextAction>
       </div>
       <p v-else-if="!['progress', 'expenses'].includes(view) && !progressOnly" class="claim-back"><NuxtLink :to="agreementPath">{{ t('Back to agreement', 'Retour à l’entente') }}</NuxtLink></p>

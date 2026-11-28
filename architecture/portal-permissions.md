@@ -2,6 +2,10 @@
 
 These approved rules apply to both visible controls and local state commands. They demonstrate authorization behavior but provide no production security boundary.
 
+## Current People and profile preview
+
+The demo editor prototypes one access level per person, agreement, and subject for the agreement itself, its Claims, and its Forecasts. The fictional owner can assign or remove access. These in-memory selections drive the People table. In this session-only preview, the organization owner can invite a fictional person by name and simulate acceptance. Accepted members begin with No access for each agreement subject. The current owner can transfer ownership to an existing member after confirmation. This changes organization roles only. Record access and actions continue to use the independent workspace preview fixtures. Funding application permissions are deferred. The agreement-scoped grant rules below describe the existing full-Portal contract.
+
 ## Business grants
 
 | Level | Allowed actions |

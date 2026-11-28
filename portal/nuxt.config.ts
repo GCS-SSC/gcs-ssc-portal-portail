@@ -4,6 +4,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-09-19',
   ssr: false,
   devtools: { enabled: false },
+  vite: { server: { allowedHosts: true } },
   css: ['@gcds-core/components/dist/gcds/gcds.css', '~/assets/css/main.css'],
   vue: { compilerOptions: { isCustomElement: tag => tag.startsWith('gcds-') } },
   app: {
@@ -12,6 +13,6 @@ export default defineNuxtConfig({
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/images/gcs-ssc-portal-logo.svg' }]
     }
   },
-  nitro: { prerender: { routes: ['/home', '/agreements', '/preview/journey', ...agreements.flatMap(record => [`/agreements/${record.id}`, `/agreements/${record.id}/claims`, `/agreements/${record.id}/forecasts`])] } },
+  nitro: { prerender: { routes: ['/home', '/agreements', '/notifications', '/preview/journey', ...agreements.flatMap(record => [`/agreements/${record.id}`, `/agreements/${record.id}/claims`, `/agreements/${record.id}/forecasts`])] } },
   typescript: { strict: true }
 })

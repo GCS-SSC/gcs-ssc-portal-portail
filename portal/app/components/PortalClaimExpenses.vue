@@ -2,7 +2,7 @@
 import { claimExpenses } from '~/preview/claim'
 import type { ClaimExpenseDraft } from '~/preview/claim'
 
-const props = defineProps<{ variant: string; budget: number; paid: number; editable?: boolean; compact?: boolean; revised?: boolean; snapshot?: ClaimExpenseDraft }>()
+const props = defineProps<{ variant: string; budget: number; paid: number; editable?: boolean; compact?: boolean; revised?: boolean; snapshot?: ClaimExpenseDraft; period?: { start: string; end: string } }>()
 const emit = defineEmits<{ revise: [id: number] }>()
 const { locale } = usePortalLocale()
 function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
@@ -14,6 +14,16 @@ const money = computed(() => new Intl.NumberFormat(locale.value === 'fr' ? 'fr-C
 const correction = computed(() => ['expense-corrections', 'expense-three'].includes(props.variant))
 const grouped = computed(() => ['grouped-budgets', 'final-register'].includes(props.variant))
 const final = computed(() => props.variant === 'final-register')
+const supplies = computed(() => t('Supplies', 'Fournitures'))
+const lineItem = computed(() => final.value ? supplies.value : t('No line item', 'Aucun poste'))
+const emptyFilters = { keyword: '', category: '', subsection: '', lineItem: '' }
+const filters = ref({ ...emptyFilters })
+const filterOptions = computed(() => [
+  { key: 'keyword', label: t('Keyword', 'Mot-clé') },
+  { key: 'category', label: t('Category', 'Catégorie'), values: [category.value] },
+  { key: 'subsection', label: t('Subsection', 'Sous-section'), values: claimExpenses.slice(0, 2).map(expense => expense.subcategory[locale.value]) },
+  { key: 'lineItem', label: t('Line item', 'Poste'), values: [lineItem.value] }
+] satisfies { key: keyof typeof emptyFilters; label: string; values?: string[] }[])
 const columns = computed(() => [
   { field: 'category', header: t('Category', 'Catégorie') },
   { field: 'subcategory', header: t('Subsection / line item', 'Sous-section / poste') },
@@ -44,14 +54,24 @@ const available = computed(() => props.budget - props.paid)
 function cad(value: number) {
   return t(`CAD $${money.value.format(value)}`, `${money.value.format(value)} $ CA`)
 }
-const renderedRows = computed(() => rows.value.map(row => {
-  const amount = parseAmount(row.amount)
-  return {
-    ...row, category: category.value,
-    subcategory: claimExpenses[row.subcategory]?.subcategory[locale.value],
-    amount: amount === undefined ? '—' : money.value.format(amount / 100)
-  }
-}))
+const renderedRows = computed(() => {
+  const { keyword, category: selectedCategory, subsection, lineItem: selectedLine } = filters.value
+  const query = keyword.toLocaleLowerCase(locale.value)
+
+  return rows.value.flatMap(row => {
+    const subcategory = claimExpenses[row.subcategory]?.subcategory[locale.value] ?? ''
+    const amount = parseAmount(row.amount)
+    const displayAmount = amount === undefined ? '—' : money.value.format(amount / 100)
+    const displaySubsection = [subcategory, final.value ? lineItem.value : ''].filter(Boolean).join(' / ')
+    const matchesKeyword = [category.value, displaySubsection, row.description, displayAmount]
+      .some(value => value.toLocaleLowerCase(locale.value).includes(query))
+    if (!matchesKeyword || (selectedCategory && selectedCategory !== category.value) ||
+      (subsection && subsection !== subcategory) || (selectedLine && selectedLine !== lineItem.value)) return []
+
+    return [{ ...row, category: category.value, subcategory: displaySubsection, amount: displayAmount }]
+  })
+})
+const periodDates = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { dateStyle: 'medium', timeZone: 'UTC' }))
 const months = computed(() => Array.from({ length: 12 }, (_, index) => {
   const date = new Date(Date.UTC(2026, index + 3))
   return {
@@ -63,7 +83,9 @@ function month(label: string) {
   return months.value.find(option => option.value === label)?.label ?? label
 }
 
+watch(locale, () => { filters.value = { ...emptyFilters } })
 watch(() => props.variant, variant => {
+  filters.value = { ...emptyFilters }
   const count = variant === 'blank' ? 0 : correction.value ? 4 : grouped.value ? 3 : ['submitted-thread', 'submission-received', 'withdraw-confirmation-received'].includes(variant) ? 1 : 2
   rows.value = claimExpenses.slice(0, count).map((row, index) => ({
     id: row.id,
@@ -137,7 +159,7 @@ function removeFile() {
         <option value="no">{{ t('No', 'Non') }}</option><option value="yes">{{ t('Yes', 'Oui') }}</option>
       </gcds-select>
     </div>
-    <p v-else>{{ t('Starts', 'Début') }}: {{ month(start) }}<br>{{ t('Ends', 'Fin') }}: {{ month(end) }}<br>{{ t('Final claim', 'Demande finale') }}: {{ finalClaim === 'yes' ? t('Yes', 'Oui') : t('No', 'Non') }}</p>
+    <p v-else>{{ t('Starts', 'Début') }}: {{ period && !snapshot ? periodDates.format(new Date(period.start)) : month(start) }}<br>{{ t('Ends', 'Fin') }}: {{ period && !snapshot ? periodDates.format(new Date(period.end)) : month(end) }}<br>{{ t('Final claim', 'Demande finale') }}: {{ finalClaim === 'yes' ? t('Yes', 'Oui') : t('No', 'Non') }}</p>
   </section>
 
   <section class="claim-section">
@@ -148,7 +170,8 @@ function removeFile() {
     </template>
     <template v-if="!revisionEdit">
       <p><strong>{{ rows.length ? t(`Claim items · ${rows.length} expenses`, `Postes de la demande · ${rows.length} dépenses`) : t('Eligible expenditures (CAD)', 'Dépenses admissibles (CAD)') }}</strong></p>
-      <gcds-table v-if="rows.length" :lang="locale" :columns.prop="columns" :data.prop="renderedRows">
+      <PortalColumnFilters v-if="rows.length" v-model="filters" :options="filterOptions" :lang="locale" />
+      <gcds-table v-if="renderedRows.length" :lang="locale" :columns.prop="columns" :data.prop="renderedRows">
         <template v-for="(row, index) in renderedRows" :key="row.id">
           <div :slot="`cell-${index}-actions`" class="claim-row-actions">
             <gcds-button size="small" button-role="secondary" @gcdsClick="edit(row.id)">{{ editable ? t('Edit', 'Modifier') : t('View', 'Voir') }}<span class="claim-sr-only"> {{ t('expense', 'la dépense') }} {{ row.id }}</span></gcds-button>
@@ -156,6 +179,7 @@ function removeFile() {
           </div>
         </template>
       </gcds-table>
+      <p v-else-if="rows.length" class="claim-empty claim-small" role="status">{{ t('No expenses match your filters.', 'Aucune dépense ne correspond à vos filtres.') }}</p>
       <template v-else>
         <div class="claim-empty-columns" aria-hidden="true">
           <span v-for="column in columns" :key="column.field">{{ column.header }}</span>
@@ -178,7 +202,7 @@ function removeFile() {
         <gcds-select :lang="locale" select-id="expense-subcategory" name="expense-subcategory" :label="t('Subsection', 'Sous-section')" required validate-on="other" :value="String(current.subcategory)" @gcdsChange="current.subcategory = $event.detail === '1' ? 1 : 0">
           <option value="0">{{ t('Staff costs', 'Coûts de personnel') }}</option><option value="1">{{ t('Materials and supplies', 'Matériel et fournitures') }}</option>
         </gcds-select>
-        <gcds-select v-if="final" :lang="locale" select-id="expense-line" name="expense-line" :label="t('Line item', 'Poste')" required validate-on="other" value="supplies"><option value="supplies">{{ t('Supplies', 'Fournitures') }}</option></gcds-select>
+        <gcds-select v-if="final" :lang="locale" select-id="expense-line" name="expense-line" :label="t('Line item', 'Poste')" required validate-on="other" value="supplies"><option value="supplies">{{ supplies }}</option></gcds-select>
         <gcds-textarea class="claim-wide-field" :lang="locale" textarea-id="expense-description" name="expense-description" :label="t('Description', 'Description')" required :maxlength="2000" :rows="3" validate-on="other" :value.prop="current.description" :error-message="correction && current.id === 2 && !current.description ? t('Enter a description.', 'Entrez une description.') : ''" @gcdsInput="current.description = $event.detail" />
         <div v-if="revisionEdit && current.id === 2" class="claim-change claim-wide-field">
           <strong>{{ t('Amount changed during review', 'Montant modifié pendant l’examen') }}</strong>

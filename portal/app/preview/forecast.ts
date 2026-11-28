@@ -12,6 +12,7 @@ function add(view: ForecastView, entries: [string, string, string, boolean?][]) 
 
 add('amounts', [
   ['forecast', 'Prepare · Forecast', 'Préparer · Prévisions'],
+  ['contributor-forecast', 'Prepare · Forecast · Contributor', 'Préparer · Prévisions · Contributeur', true],
   ['resume-draft', 'Resume draft · Contributor', 'Reprendre le brouillon · Contributeur', true],
   ['amount-corrections', 'Amount corrections', 'Correction des montants', true],
   ['revise', 'Revise returned forecast', 'Réviser les prévisions retournées'],
@@ -41,6 +42,10 @@ add('submitted', [
 ])
 add('messages', [
   ['respond', 'Forecast messages · Prepare response', 'Messages sur les prévisions · Préparer une réponse'],
+  ['viewer-messages', 'Forecast messages · Read-only history', 'Messages sur les prévisions · Historique en lecture seule'],
+  ['contributor-response', 'Forecast messages · Contributor response', 'Messages sur les prévisions · Réponse du contributeur', true],
+  ['contributor-saved', 'Forecast messages · Contributor draft saved', 'Messages sur les prévisions · Brouillon du contributeur enregistré', true],
+  ['response-correction', 'Forecast messages · Correct response', 'Messages sur les prévisions · Corriger la réponse', true],
   ['response-saved', 'Forecast messages · Draft saved', 'Messages sur les prévisions · Brouillon enregistré'],
   ['response-sent', 'Forecast messages · Response sent', 'Messages sur les prévisions · Réponse envoyée']
 ])
@@ -57,6 +62,14 @@ add('questions', [
 add('compare', [['compare', 'Compare versions', 'Comparer les versions']])
 
 export const forecastTitle = { en: 'Forecast', fr: 'Prévisions' }
+export const forecastRecords = {
+  draft: { id: '1-XYC3H9', fiscalYear: '2026-2027', version: 1 },
+  submitted: { id: '1-VBTDOM', fiscalYear: '2026-2027', version: 1 }
+}
+
+export function formatForecastTitle(record: { id: string; fiscalYear: string; version: number }) {
+  return `${record.id}: ${record.fiscalYear} (Version ${record.version})`
+}
 export const forecastLines = [
   { id: 'staff', category: { en: 'Staff costs', fr: 'Coûts de personnel' }, label: { en: 'Project staff CAD', fr: 'Personnel du projet CAD' }, monthly: 4000, budget: 75000 },
   { id: 'materials', category: { en: 'Materials and supplies', fr: 'Matériel et fournitures' }, label: { en: 'Workshop materials', fr: 'Matériel d’atelier' }, monthly: 500, budget: 35000 },

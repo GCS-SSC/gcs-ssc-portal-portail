@@ -8,6 +8,7 @@ const travel = defineModel<string>('travel', { required: true })
 const { locale } = usePortalLocale()
 function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
 const quarter = ref(2)
+const quarterly = ref(false)
 const lineId = ref(props.revisionEdit ? 'travel' : 'staff')
 const editor = useTemplateRef('editor')
 const monthlyDate = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }))
@@ -19,6 +20,16 @@ const quarterLabels = computed(() => [
   t('Q3 · Oct–Dec', 'T3 · oct.–déc.'), t('Q4 · Jan–Mar', 'T4 · janv.–mars')
 ])
 const visibleLines = computed(() => forecastLines.filter(line => props.revised || line.id !== 'travel'))
+const category = computed(() => t('Program delivery', 'Prestation du programme'))
+const emptyFilters = { keyword: '', category: '', subsection: '', lineItem: '' }
+const filters = ref({ ...emptyFilters })
+watch(locale, () => { filters.value = { ...emptyFilters } })
+const filterOptions = computed(() => [
+  { key: 'keyword', label: t('Keyword', 'Mot-clé') },
+  { key: 'category', label: t('Category', 'Catégorie'), values: [category.value] },
+  { key: 'subsection', label: t('Subsection', 'Sous-section'), values: [...new Set(visibleLines.value.map(line => line.category[locale.value]))] },
+  { key: 'lineItem', label: t('Line item', 'Poste'), values: [...new Set(visibleLines.value.map(line => line.label[locale.value]))] }
+] satisfies { key: keyof typeof emptyFilters; label: string; values?: string[] }[])
 const current = computed(() => visibleLines.value.find(line => line.id === lineId.value) ?? visibleLines.value[0])
 
 function cents(value: string | undefined) {
@@ -35,21 +46,36 @@ const forecastTotal = computed(() => visibleLines.value.reduce((sum, line) => su
 const columns = computed(() => [
   { field: 'category', header: t('Category', 'Catégorie') },
   { field: 'subcategory', header: t('Subsection / line item', 'Sous-section / poste') },
-  ...quarterLabels.value.slice(0, quarter.value).map((_, i) => ({ field: `total${i}`, header: `${t('Q', 'T')}${i + 1} ${t('total', 'total')}` })),
-  ...monthIndexes.value.map((index, i) => ({ field: `month${i}`, header: months.value[index]?.split(' ')[0] ?? '' })),
-  { field: 'quarter', header: `${t('Q', 'T')}${quarter.value + 1} total` },
+  ...quarterLabels.value.slice(0, quarterly.value ? 4 : quarter.value).map((_, i) => ({ field: `total${i}`, header: `${t('Q', 'T')}${i + 1}` })),
+  ...quarterly.value ? [] : [
+    ...monthIndexes.value.map((index, i) => ({ field: `month${i}`, header: months.value[index]?.split(' ')[0] ?? '' })),
+    { field: `total${quarter.value}`, header: `${t('Q', 'T')}${quarter.value + 1}` }
+  ],
   { field: 'actions', header: t('Actions', 'Actions'), slotted: true }
 ])
-const rows = computed(() => visibleLines.value.map(line => ({
-  category: t('Program delivery', 'Prestation du programme'),
+const rows = computed(() => visibleLines.value.map<Record<string, string> & { id: string; lineItem: string }>(line => ({
+  id: line.id,
+  subsection: line.category[locale.value],
+  lineItem: line.label[locale.value],
+  category: category.value,
   subcategory: [...new Set([line.category[locale.value], line.label[locale.value]])].join(' / '),
-  ...Object.fromEntries(quarterLabels.value.map((_, i) => [`total${i}`, format(total(line.id, i * 3, (i + 1) * 3))])),
-  ...Object.fromEntries(monthIndexes.value.map((index, i) => {
+  ...Object.fromEntries<string>(quarterLabels.value.map((_, i) => [`total${i}`, format(total(line.id, i * 3, (i + 1) * 3))])),
+  ...Object.fromEntries<string>(monthIndexes.value.map((index, i) => {
     const amount = cents(amounts.value[line.id]?.[index])
     return [`month${i}`, amount === undefined ? '—' : format(amount)]
-  })),
-  quarter: format(total(line.id, quarter.value * 3, (quarter.value + 1) * 3))
+  }))
 })))
+const filteredRows = computed(() => {
+  const { keyword, category, subsection, lineItem } = filters.value
+  const query = keyword.toLocaleLowerCase(locale.value)
+  return rows.value.filter(row =>
+    (!category || row.category === category) &&
+    (!subsection || row.subsection === subsection) &&
+    (!lineItem || row.lineItem === lineItem) &&
+    columns.value.some(({ field }) => field !== 'actions' &&
+      String(row[field] ?? '').toLocaleLowerCase(locale.value).includes(query))
+  )
+})
 const periods = Array.from({ length: 12 }, (_, index) => index)
 const issues = computed(() => visibleLines.value.flatMap(line =>
   periods.filter(index => cents(amounts.value[line.id]?.[index]) === undefined).map(index => ({ line, index }))
@@ -66,6 +92,7 @@ async function openLine(id: string, month?: number) {
     if (id === 'travel' && props.editable) emit('editTravel')
     return
   }
+  quarterly.value = false
   lineId.value = id
   if (month !== undefined) quarter.value = Math.floor(month / 3)
   await nextTick()
@@ -97,29 +124,32 @@ async function openLine(id: string, month?: number) {
       </section>
       <section class="claim-section">
         <h3>{{ t('Forecast breakdown', 'Ventilation des prévisions') }}</h3>
-        <div class="claim-actions" role="group" :aria-label="t('Fiscal quarter', 'Trimestre financier')">
-          <gcds-button v-for="(label, index) in quarterLabels" :key="index" size="small" :button-role="index === quarter ? 'primary' : 'secondary'" :aria-pressed="index === quarter" @gcdsClick="quarter = index">{{ label }}</gcds-button>
+        <div class="claim-actions" role="group" :aria-label="t('Forecast periods', 'Périodes de prévision')">
+          <gcds-button size="small" :button-role="quarterly ? 'primary' : 'secondary'" :aria-pressed="quarterly" @gcdsClick="quarterly = true">{{ t('Quarterly', 'Trimestriel') }}</gcds-button>
+          <gcds-button v-for="(label, index) in quarterLabels" :key="index" size="small" :button-role="!quarterly && index === quarter ? 'primary' : 'secondary'" :aria-pressed="!quarterly && index === quarter" @gcdsClick="quarter = index; quarterly = false">{{ label }}</gcds-button>
         </div>
-        <p v-if="!revised" class="claim-small">{{ t('Monthly forecast · April 2026–March 2027 · All amounts in CAD', 'Prévisions mensuelles · Avril 2026 à mars 2027 · Montants en dollars canadiens') }}</p>
-        <gcds-table :lang="locale" :columns.prop="columns" :data.prop="rows">
-          <div v-for="(line, index) in visibleLines" :key="line.id" :slot="`cell-${index}-actions`">
+        <p v-if="!revised" class="claim-small">{{ quarterly ? t('Quarterly totals · April 2026–March 2027 · All amounts in CAD', 'Totaux trimestriels · Avril 2026 à mars 2027 · Montants en dollars canadiens') : t('Monthly forecast · April 2026–March 2027 · All amounts in CAD', 'Prévisions mensuelles · Avril 2026 à mars 2027 · Montants en dollars canadiens') }}</p>
+        <PortalColumnFilters v-model="filters" :options="filterOptions" :lang="locale" />
+        <gcds-table v-if="filteredRows.length" :lang="locale" :columns.prop="columns" :data.prop="filteredRows">
+          <div v-for="(line, index) in filteredRows" :key="line.id" :slot="`cell-${index}-actions`">
             <gcds-button v-if="!revised || (line.id === 'travel' && editable)" size="small" button-role="secondary" @gcdsClick="openLine(line.id)">
-              {{ editable ? t('Edit', 'Modifier') : t('View', 'Voir') }}<span class="claim-sr-only"> {{ line.label[locale] }}</span>
+              {{ editable ? t('Edit', 'Modifier') : t('View', 'Voir') }}<span class="claim-sr-only"> {{ line.lineItem }}</span>
             </gcds-button>
             <span v-else>—</span>
           </div>
         </gcds-table>
+        <p v-else class="claim-empty claim-small" role="status">{{ t('No forecast lines match your filters.', 'Aucun poste de prévision ne correspond à vos filtres.') }}</p>
       </section>
-      <section v-if="!editable && !revised" class="claim-section">
+      <section v-if="!quarterly && !editable && !revised" class="claim-section">
         <h3>{{ t('Captured monthly amounts · CAD', 'Montants mensuels enregistrés · CAD') }}</h3>
-        <gcds-table :lang="locale" :columns.prop="[{ field: 'month', header: t('Month', 'Mois'), rowHeader: true }, ...visibleLines.map(line => ({ field: line.id, header: line.label[locale] }))]" :data.prop="months.map((month, index) => ({ month, ...Object.fromEntries(visibleLines.map(line => [line.id, format(cents(amounts[line.id]?.[index]) ?? 0)])) }))" />
+        <gcds-table filter :lang="locale" :columns.prop="[{ field: 'month', header: t('Month', 'Mois'), rowHeader: true }, ...visibleLines.map(line => ({ field: line.id, header: line.label[locale] }))]" :data.prop="months.map((month, index) => ({ month, ...Object.fromEntries(visibleLines.map(line => [line.id, format(cents(amounts[line.id]?.[index]) ?? 0)])) }))" />
       </section>
     </template>
 
-    <section v-if="current && (!revised || revisionEdit)" class="forecast-line" :class="{ 'claim-change': revisionEdit }">
+    <section v-if="current && !quarterly && (!revised || revisionEdit)" class="forecast-line" :class="{ 'claim-change': revisionEdit }">
       <h4 id="forecast-line" ref="editor" tabindex="-1">{{ revisionEdit ? t('Edit forecast line · Travel', 'Modifier le poste de prévision · Déplacements') : corrections ? `${t('Edit amounts', 'Modifier les montants')}: ${current.category[locale]}` : current.label[locale] }}</h4>
       <dl class="claim-facts">
-        <dt>{{ t('Cost category', 'Catégorie de coûts') }}</dt><dd>{{ t('Program delivery', 'Prestation du programme') }}</dd>
+        <dt>{{ t('Cost category', 'Catégorie de coûts') }}</dt><dd>{{ category }}</dd>
         <dt>{{ t('Cost subsection', 'Sous-section des coûts') }}</dt><dd>{{ current.category[locale] }}</dd>
         <dt>{{ t('Line', 'Poste') }}</dt><dd>{{ current.label[locale] }}</dd>
       </dl>

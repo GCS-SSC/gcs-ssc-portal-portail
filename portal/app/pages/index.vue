@@ -28,6 +28,7 @@ const fr: Record<keyof typeof en, string> = {
 
 const { locale, portalPath } = usePortalLocale()
 const { person, selectedId, resetVersion } = usePortalDemo()
+const { members } = usePortalPeoplePreview()
 const copy = computed(() => locale.value === 'fr' ? fr : en)
 const email = ref(demoLoginAlias(selectedId.value))
 const error = ref(false)
@@ -41,7 +42,7 @@ watch(resetVersion, () => {
 
 function selectPerson(event: Event) {
   if (!(event instanceof CustomEvent)) return
-  const selected = demoPeople.find(option => option.id === event.detail)
+  const selected = members.value.find(option => option.id === event.detail)
   if (!selected) return
   selectedId.value = selected.id
   email.value = demoLoginAlias(selected.id)
@@ -57,7 +58,7 @@ function updateEmail(event: Event) {
 
 async function signIn() {
   const alias = email.value.trim().toLowerCase()
-  const selected = demoPeople.find(option => demoLoginAlias(option.id) === alias)
+  const selected = members.value.find(option => demoLoginAlias(option.id) === alias)
   if (!selected) {
     error.value = true
     return
@@ -82,7 +83,7 @@ async function signIn() {
     </form>
     <gcds-details class="login-demo-options" open :details-title="copy.options" :lang="locale">
       <gcds-select select-id="login-person" name="login-person" :label="copy.persona" :value="selectedId" :lang="locale" @gcdsChange="selectPerson">
-        <option v-for="option in demoPeople" :key="option.id" :value="option.id">{{ option.name }} · {{ demoLoginAlias(option.id) }}</option>
+        <option v-for="option in members" :key="option.id" :value="option.id">{{ option.name }} · {{ demoLoginAlias(option.id) }}</option>
       </gcds-select>
     </gcds-details>
   </div>

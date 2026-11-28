@@ -98,8 +98,18 @@ export const homeClaimRecords = {
 export const linkedClaims = {
   ...homeClaimRecords,
   october: { id: 'CLM-1029', title: { en: 'October expense claim', fr: 'Demande de remboursement d’octobre' } },
-  september: { id: 'CLM-1027', title: { en: 'September expense claim', fr: 'Demande de remboursement de septembre' } },
-  august: { id: 'CLM-1013', title: { en: 'August expense claim', fr: 'Demande de remboursement d’août' } }
+  september: { id: '1-H58TU3', legacyIds: ['CLM-1027', 'auWtNvLS'], fiscalYear: '2026-2027', period: { start: '2026-09-01', end: '2026-09-30' } },
+  august: { id: '1-T5H6LG', legacyIds: ['CLM-1013', 'ChgSrJgp'], fiscalYear: '2026-2027', period: { start: '2026-08-01', end: '2026-08-31' } }
+}
+
+export function formatClaimTitle(
+  claim: { id: string; fiscalYear: string; period: { start: string; end: string } },
+  locale: 'en' | 'fr'
+) {
+  const months = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-CA' : 'en-CA', { month: 'short', timeZone: 'UTC' })
+  const start = months.format(new Date(claim.period.start)).replace(/\.$/, '').toLocaleUpperCase(locale)
+  const end = months.format(new Date(claim.period.end)).replace(/\.$/, '').toLocaleUpperCase(locale)
+  return `${claim.id}: ${start}-${end} (${claim.fiscalYear})`
 }
 
 export interface ClaimExpenseDraft {

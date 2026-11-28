@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { agreements } from '~/fixtures/agreements'
-import { forecastLines, forecastPreview, forecastTitle } from '~/preview/forecast'
+import { notificationAgreement } from '~/fixtures/notifications'
+import { forecastLines, forecastPreview, forecastRecords, forecastTitle, formatForecastTitle } from '~/preview/forecast'
 
 definePageMeta({
   designPreview: { options: forecastPreview },
@@ -13,6 +14,7 @@ definePageMeta({
 
 const route = useRoute()
 const { locale, portalPath } = usePortalLocale()
+const { resolve: resolveNotification } = usePortalNotifications()
 const { active, select } = usePortalPreview()
 const record = computed(() => agreements.find(record => record.id === route.params.id))
 watch(record, value => {
@@ -31,7 +33,18 @@ const submittedProject = computed(() => ['submitted-project', 'viewer-project'].
 const showProject = computed(() => view.value === 'review' && !revised.value || state.value === 'withdrawn' || submittedProject.value)
 const showAmounts = computed(() => view.value === 'review' || ['withdrawn', 'submitted-snapshot', 'viewer-snapshot', 'resubmitted-breakdown'].includes(state.value))
 const agreementPath = computed(() => portalPath(`/agreements/${record.value?.id ?? ''}`))
-const title = computed(() => forecastTitle[locale.value])
+const backToRevisions = computed(() => route.query.from === 'revisions')
+const agreementSectionPath = computed(() => portalPath(agreementPath.value.path, {
+  section: backToRevisions.value ? 'revisions' : 'communications',
+  ...(typeof route.query.access === 'string' ? { preview: route.query.access } : {})
+}))
+const linkedForecast = computed(() => Object.values(forecastRecords).find(item => item.id === route.query.forecast))
+const title = computed(() => {
+  const forecast = linkedForecast.value
+  if (!forecast) return forecastTitle[locale.value]
+  const version = state.value === 'accepted' || view.value === 'compare' ? 3 : revised.value || resubmitted.value ? 2 : forecast.version
+  return formatForecastTitle({ ...forecast, version })
+})
 useHead(() => ({ title: title.value }))
 function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
 
@@ -72,7 +85,7 @@ const project = ref({
 })
 let followingJourney = false
 
-watch([state, () => route.params.id], ([id]) => {
+watch([state, () => route.params.id, linkedForecast], ([id]) => {
   saved.value = false
   attempted.value = false
   if (followingJourney) return
@@ -94,8 +107,8 @@ watch([state, () => route.params.id], ([id]) => {
   earlier.value = 'returned'
   later.value = 'revised'
   const exampleReply = t('Three visits at $300.00 each account for the $900.00 estimate.', 'Trois visites à 300,00 $ chacune représentent l’estimation de 900,00 $.')
-  sentReplies.value = id === 'response-sent' ? [exampleReply] : []
-  reply.value = id === 'response-sent' ? '' : exampleReply
+  sentReplies.value = ['response-sent', 'viewer-messages'].includes(id) ? [exampleReply] : []
+  reply.value = ['response-sent', 'viewer-messages', 'response-correction'].includes(id) ? '' : exampleReply
   travel.value = t('Fewer site visits are planned this month.', 'Moins de visites sont prévues ce mois-ci.')
   hours.value = '24'
   quantity.value = '7'
@@ -178,7 +191,7 @@ const comparison = computed(() => [
     <div class="claim-identity">
       <p><NuxtLink :to="agreementPath">{{ record.title[locale] }}</NuxtLink> <span>{{ record.reference }}</span></p>
       <p>{{ t('Planning and outlook', 'Planification et perspectives') }} · {{ viewer ? t('Viewer', 'Lecture seule') : contributor ? t('Contributor', 'Contributeur') : t('Manager', 'Gestionnaire') }}</p>
-      <p v-if="revised || view === 'record' || view === 'compare'">{{ t('Record ID', 'Identifiant du dossier') }}: forecast-v2-01</p>
+      <p v-if="revised || view === 'record' || view === 'compare'">{{ t('Record ID', 'Identifiant du dossier') }}: {{ linkedForecast?.id ?? 'forecast-v2-01' }}</p>
       <div class="claim-status-line">
         <span class="claim-status" :class="status.tone">{{ status.text }}</span>
         <strong v-if="revised">{{ t('Version 2 draft', 'Brouillon de la version 2') }}</strong>
@@ -221,8 +234,8 @@ const comparison = computed(() => [
       </form>
 
       <template v-else-if="view === 'messages'">
-        <PortalSubmissionConversation v-model="reply" v-model:sent-replies="sentReplies" :variant="state === 'response-saved' ? 'manager-saved' : state" :contributor="false" forecast @go="go($event === 'manager-saved' ? 'response-saved' : $event)" />
-        <PortalTextAction @activate="go('receipt')">{{ t('Back to forecast', 'Retour aux prévisions') }}</PortalTextAction>
+        <PortalSubmissionConversation v-model="reply" v-model:sent-replies="sentReplies" :variant="viewer ? 'request-history' : state === 'response-saved' ? 'manager-saved' : state" :contributor="contributor" forecast @sent="record.id === notificationAgreement && resolveNotification('forecast')" @go="go($event === 'manager-saved' ? 'response-saved' : $event)" />
+        <PortalTextAction v-if="route.query.from !== 'communications'" @activate="go(viewer ? 'viewer-snapshot' : contributor ? 'submitted-snapshot' : 'receipt')">{{ t('Back to forecast', 'Retour aux prévisions') }}</PortalTextAction>
       </template>
 
       <template v-else-if="view === 'questions'">
@@ -272,7 +285,7 @@ const comparison = computed(() => [
         <h3>{{ t('Line-item changes', 'Modifications des postes') }}</h3>
         <section class="claim-change">
           <h4>{{ t('Travel · December 2026', 'Déplacements · Décembre 2026') }}</h4>
-          <gcds-table :lang="locale" :columns.prop="[{ field: 'label', header: t('Changed field', 'Champ modifié'), rowHeader: true }, { field: 'before', header: earlier === 'returned' ? t('Before · Return snapshot 1', 'Avant · Instantané du retour 1') : t('Before · Version 1', 'Avant · Version 1') }, { field: 'after', header: later === 'revised' ? t('After · Version 2', 'Après · Version 2') : t('After · Version 3', 'Après · Version 3') }]" :data.prop="comparison" />
+          <gcds-table filter :lang="locale" :columns.prop="[{ field: 'label', header: t('Changed field', 'Champ modifié'), rowHeader: true }, { field: 'before', header: earlier === 'returned' ? t('Before · Return snapshot 1', 'Avant · Instantané du retour 1') : t('Before · Version 1', 'Avant · Version 1') }, { field: 'after', header: later === 'revised' ? t('After · Version 2', 'Après · Version 2') : t('After · Version 3', 'Après · Version 3') }]" :data.prop="comparison" />
         </section>
         <h3>{{ t('Additional question changes', 'Modifications aux questions supplémentaires') }}</h3>
         <p class="claim-change">{{ t('Volunteer hours', 'Heures de bénévolat') }} · {{ earlier === 'returned' ? '19' : '18' }} → 24</p>
@@ -344,12 +357,13 @@ const comparison = computed(() => [
         <gcds-button ref="withdrawAction" size="small" button-role="danger" @gcdsClick="go('withdraw-confirmation')">{{ t('Withdraw submission', 'Retirer la soumission') }}</gcds-button>
       </div>
       <p v-if="saved" role="status" class="claim-save">{{ t('Draft saved (simulated).', 'Brouillon enregistré (simulation).') }}</p>
-      <p class="claim-back"><NuxtLink :to="agreementPath">{{ t('Back to agreement', 'Retour à l’entente') }}</NuxtLink></p>
+      <p v-if="backToRevisions || route.query.from === 'communications'" class="claim-back"><NuxtLink :to="agreementSectionPath">{{ backToRevisions ? t('Back to Revisions', 'Retour aux révisions') : t('Back to Communications', 'Retour aux communications') }}</NuxtLink></p>
+      <p v-else class="claim-back"><NuxtLink :to="agreementPath">{{ t('Back to agreement', 'Retour à l’entente') }}</NuxtLink></p>
     </div>
 
     <dialog ref="withdrawDialog" aria-labelledby="forecast-withdraw-title" @cancel.prevent="cancelWithdrawal">
       <h2 id="forecast-withdraw-title">{{ t('Withdraw submission?', 'Retirer la soumission?') }}</h2>
-      <p><strong>{{ forecastTitle[locale] }} · forecast-v2-01</strong></p>
+      <p><strong>{{ linkedForecast ? title : `${forecastTitle[locale]} · forecast-v2-01` }}</strong></p>
       <p>{{ t('The original submitted answers and status history will be retained. This change is simulated.', 'Les réponses soumises initialement et l’historique seront conservés. Ce changement est simulé.') }}</p>
       <div class="claim-actions">
         <gcds-button size="small" button-role="secondary" autofocus @gcdsClick="cancelWithdrawal">{{ t('Cancel', 'Annuler') }}</gcds-button>

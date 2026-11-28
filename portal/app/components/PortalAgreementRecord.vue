@@ -5,6 +5,7 @@ defineProps<{
   title: string
   status: string
   accepted?: boolean
+  draft?: boolean
   next: string
   note: string
   metadata: string
@@ -17,7 +18,7 @@ defineProps<{
   <article class="work-record">
     <div class="record-header">
       <h4><NuxtLink :to="to">{{ title }}</NuxtLink></h4>
-      <span class="status" :class="{ accepted }">{{ status }}</span>
+      <span class="status" :class="{ accepted, draft }">{{ status }}</span>
     </div>
     <p>{{ next }}</p>
     <p>{{ note }}</p>
@@ -31,6 +32,7 @@ defineProps<{
 .work-record + .work-record { padding-top: 2.5rem; }
 .record-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .status { background: #dae6f5; color: #26374a; padding: .15rem .5rem; }
+.draft { background: #eee; color: var(--gcds-text-primary); }
 .accepted { background: #d6f1df; color: #155735; }
 .work-record a { font-weight: 700; }
 h4 { margin: 0; font: var(--gcds-font-text); }

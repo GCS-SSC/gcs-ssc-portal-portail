@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ variant: string; contributor: boolean; forecast?: boolean }>()
-const emit = defineEmits<{ go: [state: string] }>()
+const emit = defineEmits<{ go: [state: string]; sent: [] }>()
 const response = defineModel<string>({ required: true })
 const sentReplies = defineModel<string[]>('sentReplies', { required: true })
 const { locale } = usePortalLocale()
@@ -45,6 +45,7 @@ async function finish(send: boolean) {
     sentReplies.value = [...sentReplies.value, response.value.trim()]
     response.value = ''
     attempted.value = false
+    emit('sent')
     if (openAfterSend.value) await nextTick().then(() => field.value?.focus())
     else emit('go', 'response-sent')
     return
