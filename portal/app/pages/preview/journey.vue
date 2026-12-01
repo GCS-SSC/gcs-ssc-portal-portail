@@ -4,6 +4,19 @@ import { agreementDetailPreview } from '~/preview/agreement'
 import { agreementPreview } from '~/preview/agreements'
 import { claimPreview } from '~/preview/claim'
 import { forecastPreview } from '~/preview/forecast'
+import { applicationListPreview, applicationPreview, opportunityListPreview, opportunityPreview } from '~/preview/funding'
+
+const openOpportunity = '/funding/inclusive-communities'
+const closedOpportunity = '/funding/community-innovation'
+const applicationPath = `${openOpportunity}/apply`
+const fundingStates = [
+  { path: '/funding', options: opportunityListPreview },
+  { path: openOpportunity, options: opportunityPreview.filter(option => option.id !== 'closed-no-application') },
+  { path: closedOpportunity, options: opportunityPreview.filter(option => option.id === 'closed-no-application') },
+  { path: '/funding/applications', options: applicationListPreview },
+  { path: applicationPath, options: applicationPreview.filter(option => option.id !== 'closed-draft') },
+  { path: `${closedOpportunity}/apply`, options: applicationPreview.filter(option => option.id === 'closed-draft') }
+]
 
 const route = useRoute()
 const { locale, portalPath } = usePortalLocale()
@@ -69,7 +82,6 @@ const branches = computed(() => [
         <section class="journey-branch">
           <h2>{{ t('Other', 'Autres') }}</h2>
           <ul class="journey-variations">
-            <li><NuxtLink :to="portalPath('/funding')">{{ t('Funding', 'Financement') }}</NuxtLink></li>
             <li><NuxtLink :to="portalPath('/notifications')">Notifications</NuxtLink></li>
           </ul>
         </section>
@@ -93,6 +105,44 @@ const branches = computed(() => [
           </details>
         </section>
       </div>
+      <section class="journey-branch funding-journey">
+        <h2>{{ t('Funding', 'Financement') }}</h2>
+        <div class="funding-journey-paths">
+          <div>
+            <h3>{{ t('Find an opportunity', 'Trouver une occasion') }}</h3>
+            <ol class="journey-chain">
+              <li><NuxtLink :to="portalPath('/funding')">{{ t('Browse funding opportunities', 'Parcourir les occasions de financement') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(openOpportunity)">{{ t('View opportunity details', 'Consulter les détails de l’occasion') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(openOpportunity, { section: 'eligibility' })">{{ t('Check eligibility', 'Vérifier l’admissibilité') }}</NuxtLink></li>
+            </ol>
+          </div>
+          <div>
+            <h3>{{ t('Apply for funding', 'Demander du financement') }}</h3>
+            <ol class="journey-chain">
+              <li><NuxtLink :to="portalPath(applicationPath, { preview: 'start' })">{{ t('Start a new application', 'Commencer une demande') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(applicationPath, { preview: 'draft' })">{{ t('Resume a saved draft', 'Reprendre un brouillon') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(applicationPath, { preview: 'review' })">{{ t('Review and submit', 'Vérifier et soumettre') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(applicationPath, { preview: 'receipt' })">{{ t('Read the receipt', 'Consulter le reçu') }}</NuxtLink></li>
+            </ol>
+          </div>
+          <div>
+            <h3>{{ t('Return to an application', 'Retourner à une demande') }}</h3>
+            <ol class="journey-chain">
+              <li><NuxtLink :to="portalPath('/funding/applications')">{{ t('View your applications', 'Voir vos demandes') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath('/funding/digital-access/apply')">{{ t('Open an existing draft', 'Ouvrir un brouillon existant') }}</NuxtLink></li>
+              <li><NuxtLink :to="portalPath(`${closedOpportunity}/apply`)">{{ t('View a submission after closing', 'Consulter une demande après la clôture') }}</NuxtLink></li>
+            </ol>
+          </div>
+        </div>
+        <details class="journey-index">
+          <summary>{{ t('All funding preview states', 'Tous les états de l’aperçu du financement') }}</summary>
+          <ul>
+            <template v-for="group in fundingStates" :key="group.path">
+              <li v-for="option in group.options" :key="option.id"><NuxtLink :to="portalPath(group.path, { preview: option.id })">{{ option.label[locale] }}</NuxtLink></li>
+            </template>
+          </ul>
+        </details>
+      </section>
       <section class="journey-branch journey-destinations">
         <h2>{{ t('More from this agreement', 'Autres sections de cette entente') }}</h2>
         <ul class="journey-variations">
@@ -134,6 +184,9 @@ const branches = computed(() => [
 .journey-branches > .journey-branch::before { content: ''; position: absolute; inset: -1rem auto auto 50%; width: 2px; height: 1rem; background: var(--connector); }
 .journey-entry li:nth-child(2)::after, .journey-entry li:last-child::after { content: ''; position: absolute; top: 100%; inset-inline-start: 50%; height: 1rem; width: 2px; background: var(--connector); }
 .journey-branch { position: relative; background: #eef2f7; padding: 1rem; border-top: 3px solid #26374a; }
+.funding-journey { margin-block: 1rem; }
+.funding-journey-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+.funding-journey-paths h3 { margin-block-start: 0; }
 .journey-destinations { margin-block: 1rem; }
 .journey-branch h2 { margin: 0 0 1rem; font: var(--gcds-heading-h4-desktop); }
 .journey-branch h3 { margin: 1rem 0 .5rem; font: var(--gcds-heading-h6-desktop); }
@@ -146,7 +199,7 @@ const branches = computed(() => [
   .journey-branches::before, .journey-branches::after, .journey-branches > .journey-branch::before, .journey-entry li::after { display: none; }
 }
 @media (width < 42rem) {
-  .journey-entry, .journey-branches { grid-template-columns: minmax(0, 1fr); }
+  .journey-entry, .journey-branches, .funding-journey-paths { grid-template-columns: minmax(0, 1fr); }
   .journey-entry li + li::before { width: 2px; height: 1.5rem; top: -1.5rem; inset-inline-start: 50%; }
 }
 </style>

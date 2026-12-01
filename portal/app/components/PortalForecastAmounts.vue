@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { invalidCurrencyInput } from '~/domain/money'
 import { forecastLines } from '~/preview/forecast'
 
 const props = defineProps<{ editable?: boolean; corrections?: boolean; revised?: boolean; revisionEdit?: boolean; budget: number; paid: number }>()
@@ -96,7 +97,12 @@ async function openLine(id: string, month?: number) {
   lineId.value = id
   if (month !== undefined) quarter.value = Math.floor(month / 3)
   await nextTick()
-  if (month !== undefined) document.getElementById(`forecast-field-${month}`)?.focus()
+  if (month !== undefined) {
+    const host = document.getElementById(`forecast-field-${month}`)
+    const focusInput = () => host?.shadowRoot?.querySelector('input')?.focus()
+    if (host?.shadowRoot?.querySelector('input')) focusInput()
+    else requestAnimationFrame(focusInput)
+  }
   else editor.value?.focus()
 }
 </script>
@@ -160,7 +166,7 @@ async function openLine(id: string, month?: number) {
           <p>{{ t('Reviewer’s suggestion', 'Suggestion de l’équipe de traitement') }}<br>$600.00</p>
           <gcds-button size="small" button-role="secondary" @gcdsClick="update('travel', 8, '600.00')">{{ t('Use suggestion', 'Utiliser la suggestion') }}</gcds-button>
         </div>
-        <gcds-input v-if="editable" :id="`forecast-field-${index}`" class="claim-wide-field" :lang="locale" :input-id="`forecast-month-${index}`" :name="`forecast-month-${index}`" :label="months[index]" :value="amounts[current.id]?.[index]" required validate-on="other" :error-message="corrections && cents(amounts[current.id]?.[index]) === undefined ? t('Enter an amount. Enter 0 for no expenditure.', 'Entrez un montant. Entrez 0 si aucune dépense n’est prévue.') : ''" @gcdsInput="update(current.id, index, $event.detail)" />
+        <SurveyCurrencyInput v-if="editable" :key="`${current.id}-${index}`" :id="`forecast-field-${index}`" class="claim-wide-field" :locale="locale" :field-id="`forecast-month-${index}`" :label="months[index] ?? ''" :value="amounts[current.id]?.[index] ?? ''" required :error="corrections && !invalidCurrencyInput(amounts[current.id]?.[index] ?? '') && cents(amounts[current.id]?.[index]) === undefined ? t('Enter an amount. Enter 0 for no expenditure.', 'Entrez un montant. Entrez 0 si aucune dépense n’est prévue.') : ''" @change="update(current.id, index, $event)" />
         <p v-else>{{ months[index] }} · {{ format(cents(amounts[current.id]?.[index]) ?? 0) }}</p>
       </template>
       <gcds-textarea v-if="revisionEdit" class="claim-wide-field" :lang="locale" textarea-id="travel-explanation" name="travel-explanation" :label="t('Travel explanation', 'Explication des déplacements')" :value.prop="travel" :rows="4" required validate-on="other" @gcdsInput="travel = $event.detail" />

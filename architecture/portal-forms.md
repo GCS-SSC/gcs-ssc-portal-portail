@@ -1,5 +1,13 @@
 # Portal forms
 
+## Funding mockup
+
+- Portal restores its schema-v6 renderer and validates its fictional published definitions with the local Zod schema. The application uses the Admin-compatible JSON format. Admin's current editor exposes a subset of the runtime field types.
+- The inclusive communities proposal demonstrates dates, repeating contacts and a single requested-funding amount. The digital access proposal adds choices, a table, activities and budget. Claim and Forecast are supported by the restored renderer as configurable fields.
+- Funding requests, Claim and Forecast amounts, and budget money inputs use `SurveyCurrencyInput.vue`. CAD is the default. The schema renderer also passes through the configured currency for existing financial definitions. It interprets separators using the selected language, rounds valid input to cents, and formats it on blur. English repairs a single comma followed by four or more grouping digits. Invalid drafts retain the original text and show a localized error. The Funding workspace omits the redundant summary from older definitions when rendering captured answers.
+- Computed text interpolates declared earlier answer references through the existing runtime. Date editing uses the installed GCDS Date Input in full format, with a localized month selector and ISO answer values. Checkboxes and multiple selection use its grouped Checkboxes control. Tables, activities and budgets compose existing GCDS controls with the survey runtime’s row models and validators.
+- The Funding editor allows unfinished drafts. Review validates the active definition and shows correction links. Review and receipts use the same renderer in read-only mode. The next lifecycle stages and organization-scoped grants remain part of the approved full Portal scope.
+
 ## Definitions and runtime
 
 - `portal/app/survey/` owns a locally adapted, browser-safe schema-v6 headless survey runtime. Source comes from the stakeholder sibling's survey runtime; `vendor/LICENSE` preserves its MIT license.
@@ -28,7 +36,6 @@
 
 - `useLocalErrorIndex` privately adapts the four installed official control types. Explicit links alone focus an actual ready native control, labelled group or H2. Registered-host/root removal, semantic rebinding, changed unsaved answers/definition or record/context/access, source identity changes, supersession, and user departure cancel the attempt without fallback, retry, or late focus, scroll, or status.
 - Only native-control unavailability under an unchanged registered host, root, semantic target, and current context may use a genuine existing group or current H2 with visible localized unavailable-control status. It never targets a stale native node or a healthy unrelated field. Reactive clearing/locale updates never request focus. Registrations and index publication are idempotent and transient.
-- Ordinary date editing is deferred to the existing unsupported-field message because installed GCDS Input does not support `type="date"`. Date schema/rules, raw string drafts and read-only ISO history remain compatible; no date widget or storage migration is added.
 
 ## Financial fields
 
@@ -36,7 +43,7 @@
 - Claim start/end period Selects and final-claim Radios bind public `lang` reactively without remounting or forced input/validation. This is distinct from the installed native-title cache limitation in [UI conventions](ui-conventions.md#language-and-finance).
 - Each Forecast field configures monthly or quarterly cadence. Monthly fields have 12 amounts per row; quarterly fields have four. Cadence changes schema validation, empty answers, periods, and rendering together.
 - Money uses exact minor-unit arithmetic. Blank, invalid, and valid zero are distinct draft states. Entering `0` is an explicit answer; empty input never silently becomes zero.
-- Claim and Forecast answers accept a period or comma as the decimal marker in either interface language, with at most two decimal places and no thousands separators. One answer parser supplies validation and totals while retaining raw answer strings through editing, Save, locale changes, and submitted snapshots. Canonical configuration, budget, and committed amounts retain dot-only parsing and their existing bounds.
+- Claim and Forecast entry follows the shared CAD input rules. Valid edits store a plain decimal. Invalid edits keep the entered text for correction. The answer parser still accepts decimal commas in existing drafts and submitted snapshots. Canonical configuration values retain their existing format and bounds.
 - Totals are unavailable while displayed amounts are blank or invalid. Currency and dates use the active interface locale.
 - Financial fields use responsive, labeled controls with per-row identity and keyboard access. Forecast inputs align at grid-row bottoms as labels and local errors wrap; narrow layouts retain natural single-column heights. They remain readable in submitted history.
 - One editable-only instruction explains accepted decimal syntax, currency, explicit zero, and unfinished blanks. The native financial fieldset describes that instruction and any composite error; local errors use reactive official `error-message` values and clear with an empty string after correction. Review timing, raw drafts, control identities, and read-only history remain unchanged.

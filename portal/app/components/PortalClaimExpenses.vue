@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { invalidCurrencyInput } from '~/domain/money'
 import { claimExpenses } from '~/preview/claim'
 import type { ClaimExpenseDraft } from '~/preview/claim'
 
@@ -209,7 +210,7 @@ function removeFile() {
           <p><del>{{ t('Originally submitted: $350.00', 'Montant soumis initialement : 350,00 $') }}</del><br>{{ t('Reviewer’s suggested amount: $325.00', 'Montant suggéré : 325,00 $') }}</p>
           <gcds-button size="small" button-role="secondary" @gcdsClick="current.amount = '325.00'">{{ t('Use suggestion', 'Utiliser la suggestion') }}</gcds-button>
         </div>
-        <gcds-input class="claim-amount" :lang="locale" input-id="expense-amount" name="expense-amount" :label="t('Amount (CAD)', 'Montant (CAD)')" :hint="t('Enter an amount with up to 2 decimal places.', 'Entrez un montant avec au plus deux décimales.')" required validate-on="other" :value="current.amount" :error-message="correction && current.id === 3 && parseAmount(current.amount) === undefined ? t('Enter a valid amount.', 'Entrez un montant valide.') : ''" @gcdsInput="current.amount = $event.detail" />
+        <SurveyCurrencyInput :key="current.id" class="claim-amount" :locale="locale" field-id="expense-amount" :label="t('Amount (CAD)', 'Montant (CAD)')" required :value="current.amount" :error="correction && current.id === 3 && !invalidCurrencyInput(current.amount) && parseAmount(current.amount) === undefined ? t('Enter a valid amount.', 'Entrez un montant valide.') : ''" @change="current.amount = $event" />
       </div>
       <p v-else>{{ category }}<br>{{ current.description }}<br>{{ cad((parseAmount(current.amount) ?? 0) / 100) }}</p>
     </div>

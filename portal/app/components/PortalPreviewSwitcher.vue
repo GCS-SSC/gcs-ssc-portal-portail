@@ -4,7 +4,7 @@ const { locale, portalPath } = usePortalLocale()
 const { options, active, select } = usePortalPreview()
 const label = computed(() => locale.value === 'fr' ? 'État de l’aperçu' : 'Preview state')
 const journeyLabel = computed(() => locale.value === 'fr' ? 'Carte du parcours' : 'Journey map')
-const journeyPath = computed(() => portalPath('/preview/journey', typeof route.params.id === 'string' ? { agreement: route.params.id } : {}))
+const journeyPath = computed(() => portalPath('/preview/journey', route.path.startsWith('/agreements/') && typeof route.params.id === 'string' ? { agreement: route.params.id } : {}))
 const panel = useTemplateRef('panel')
 const toggle = useTemplateRef('toggle')
 

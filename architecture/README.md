@@ -1,6 +1,6 @@
 # Architecture
 
-- Administration (`admin/`) and Portal (`portal/`) are independent static Nuxt 4 and Vue 3 Bun apps. The Portal rebuild includes simulated sign-in, Home, Agreements, Claim and Forecast workspace mockups, and a preview journey map. The Portal contracts below retain the approved scope and prior implementation details.
+- Administration (`admin/`) and Portal (`portal/`) are independent static Nuxt 4 and Vue 3 Bun apps. The Portal rebuild includes simulated sign-in, Home, Agreements, Funding applications, Claim and Forecast workspace mockups, and a preview journey map. The Portal contracts below retain the approved scope and prior implementation details.
 - Portal implementation follows the approved [Portal scope](portal-scope.md). The later [Administration scope](admin-scope.md) approves form development and explicit links between Portal organizations and internal GCS organizations, with read-only simulated GCS records. That document owns current delivery status.
 - Sibling server implementations and product specifications are outside this demo's scope.
 

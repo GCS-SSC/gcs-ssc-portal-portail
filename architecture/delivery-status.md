@@ -1,6 +1,12 @@
 # Delivery status
 
-The Portal rebuild implements bilingual simulated sign-in, Home, and Agreements, including agreement search and separate Agreement Work and Profile mock views with access and empty-state previews. Home and Agreements use fictional page data. Session state stays in memory. The previous Portal journeys and checks are recorded below for reference.
+The Portal rebuild implements bilingual simulated sign-in, Home, and Agreements, including agreement search and separate Agreement Work and Profile mock views with access and empty-state previews. Home and Agreements use fictional page data. The selected sign-in identity stays in memory. The previous Portal journeys and checks are recorded below for reference.
+
+## Funding mockup
+
+- The Portal Funding catalogue and seeded details link to a schema-v6 application editor, draft save, review, simulated receipt and read-only history. Saved funding applications persist in the browser and belong to the current demo person. Closed calls block new applications.
+- The browser check ran against the generated files. It covered English search, filtering, sorting, details, keyboard correction, calculated text, date and repeat input, attachment metadata, save and reload, submission, closed history, and French structured fields, recovery and reset at 320–375px. It recorded no console errors or failed resource loads.
+- Claim and Forecast remain configurable renderer fields. Their controls were outside this Funding browser run.
 
 Last historical configured-check verification: 2026-11-13. Earlier browser evidence retains the limits below.
 
@@ -14,7 +20,7 @@ This publication pass did not repeat the full browser journeys. The browser-cove
 
 The official Portal logo and favicon now use the GCDS red palette. The original blue logo is retained as a named public variant. Both apps passed typechecks and static generation for this asset change; their static-host scripts passed 128 Portal checks and 178 Administration checks. Both logo variants matched source, public, generated, and HTTP bytes. A built-static browser check confirmed the default favicon href, successful SVG parsing and image decoding for both variants, and no failed resources or console entries during that targeted check. Full application journeys were not rerun for this asset change.
 
-## Implemented scope
+## Previously implemented scope
 
 - Portal and Administration are independent static Nuxt/Vue apps with app-owned state, fixtures, runtimes, and output.
 - Portal implements bilingual organization access, agreements, funding, configurable forms, drafts, submission history, and follow-up workflows.

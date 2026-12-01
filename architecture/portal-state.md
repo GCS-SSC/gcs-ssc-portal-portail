@@ -1,6 +1,13 @@
 # Portal lifecycle and state
 
-The rebuilt Portal shares the selected demo identity across page navigation in memory. Reloading starts a new session. Reset demo restores the default alias. Agreement records are read-only fixtures owned by the Agreements page. The storage rules below describe the previous implementation and the approved requirements for future journeys.
+The rebuilt Portal shares the selected demo identity across page navigation in memory. Reloading starts a new session. Reset demo restores the default alias. Agreement records are read-only fixtures owned by the Agreements page. The Funding mockup uses the application state below. The lifecycle and local state sections retain the approved contract for the full Portal.
+
+## Funding mockup
+
+- `useFundingApplications` keys applications by demo person and opportunity. The mockup supports one application per pair and uses the default demo person on a fresh session.
+- Save draft stores the schema-v6 definition, answers and attachment metadata in Portal’s local storage. Submission validates the captured definition before saving the record with a receipt timestamp. Submitted records open read-only.
+- Closed opportunities block new drafts and submission. A fictional submitted record demonstrates read-only history after closing.
+- Invalid storage restores the seed records. When browser storage is unavailable, saves work for the current session and show a status message. **Reset demo** clears saved funding changes and restores the seed records.
 
 ## Lifecycle
 

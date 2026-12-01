@@ -7,12 +7,17 @@ const { locale, alternate, portalPath } = usePortalLocale()
 const { resetDemo } = usePortalDemo()
 const { resetPermissions } = usePortalPeoplePreview()
 const { pending, resetNotifications } = usePortalNotifications()
+const { resetApplications } = useFundingApplications()
 const main = useTemplateRef('main')
 const resetDialog = useTemplateRef('resetDialog')
 const isLogin = computed(() => route.name === 'index')
 const copy = computed(() => locale.value === 'fr' ? {
   portal: 'Portail GCS–SSC',
   home: 'Accueil',
+  funding: 'Financement',
+  fundingMenu: 'Sous-menu Financement',
+  fundingOpportunities: 'Occasions de financement',
+  fundingApplications: 'Vos demandes',
   agreements: 'Ententes',
   people: 'Personnes et profil',
   signIn: 'Se connecter',
@@ -21,11 +26,15 @@ const copy = computed(() => locale.value === 'fr' ? {
   demoHint: 'La connexion est simulée. La session prend fin lorsque vous rechargez la page.',
   reset: 'Réinitialiser la démo',
   resetTitle: 'Réinitialiser cette démo?',
-  resetHint: 'La personne actuelle sera déconnectée et l’identifiant de démo par défaut sera rétabli.',
+  resetHint: 'La personne actuelle sera déconnectée, l’identifiant par défaut sera rétabli et les changements apportés aux demandes seront effacés.',
   cancel: 'Annuler'
 } : {
   portal: 'GCS–SSC portal',
   home: 'Home',
+  funding: 'Funding',
+  fundingMenu: 'Funding submenu',
+  fundingOpportunities: 'Funding opportunities',
+  fundingApplications: 'Your applications',
   agreements: 'Agreements',
   people: 'People and profile',
   signIn: 'Sign in',
@@ -34,19 +43,22 @@ const copy = computed(() => locale.value === 'fr' ? {
   demoHint: 'Sign-in is simulated. This session ends when you reload.',
   reset: 'Reset demo',
   resetTitle: 'Reset this demo?',
-  resetHint: 'This signs out the current person and restores the default demo alias.',
+  resetHint: 'This signs out the current person, restores the default demo alias and clears changes to funding applications.',
   cancel: 'Cancel'
 })
 const navigation = computed(() => [
   { name: 'home', path: '/home', label: copy.value.home },
   { name: 'agreements', path: '/agreements', label: copy.value.agreements },
+  { name: 'funding', path: '/funding', label: copy.value.funding },
   { name: 'notifications', path: '/notifications', label: 'Notifications' },
   { name: 'people-and-profile', path: '/people-and-profile', label: copy.value.people }
 ])
 const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts'].includes(String(route.name)))
 const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
+const fundingRoute = computed(() => route.path === '/funding' || route.path.startsWith('/funding/'))
+const applicationRoute = computed(() => route.name === 'funding-applications' || route.name === 'funding-id-apply')
 const breadcrumbs = computed(() => {
-  if (!agreementRoute.value && route.name !== 'agreements' && route.name !== 'notifications' && route.name !== 'people-and-profile' && route.name !== 'funding') return []
+  if (!agreementRoute.value && route.name !== 'agreements' && route.name !== 'notifications' && route.name !== 'people-and-profile' && !fundingRoute.value) return []
   const items = [{ label: copy.value.home, to: portalPath('/home') }]
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
   const agreement = agreements.find(item => item.id === route.params.id)
@@ -75,6 +87,7 @@ async function confirmReset() {
   resetDemo()
   resetNotifications()
   resetPermissions()
+  resetApplications()
   if (isLogin.value) {
     await nextTick()
     main.value?.focus()
@@ -93,13 +106,19 @@ async function confirmReset() {
           {{ copy.portal }}
         </gcds-nav-link>
         <template v-if="!isLogin">
-          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
-            {{ item.label }}
-            <template v-if="item.name === 'notifications' && pending.length">
-              <span class="notification-badge" aria-hidden="true">{{ pending.length }}</span>
-              <span class="notification-sr-only"> {{ pending.length }} {{ locale === 'fr' ? 'en attente' : 'pending' }}</span>
-            </template>
-          </gcds-nav-link>
+          <template v-for="item in navigation" :key="item.path">
+            <gcds-nav-group v-if="item.name === 'funding'" :menu-label="copy.fundingMenu" :open-trigger="item.label" :lang="locale">
+              <gcds-nav-link :href="router.resolve(portalPath('/funding')).href" :current="fundingRoute && !applicationRoute" @click="follow($event, portalPath('/funding'))">{{ copy.fundingOpportunities }}</gcds-nav-link>
+              <gcds-nav-link :href="router.resolve(portalPath('/funding/applications')).href" :current="applicationRoute" @click="follow($event, portalPath('/funding/applications'))">{{ copy.fundingApplications }}</gcds-nav-link>
+            </gcds-nav-group>
+            <gcds-nav-link v-else :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
+              {{ item.label }}
+              <template v-if="item.name === 'notifications' && pending.length">
+                <span class="notification-badge" aria-hidden="true">{{ pending.length }}</span>
+                <span class="notification-sr-only"> {{ pending.length }} {{ locale === 'fr' ? 'en attente' : 'pending' }}</span>
+              </template>
+            </gcds-nav-link>
+          </template>
           <gcds-button size="small" class="gc-nav-account gc-nav-signout" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
         </template>
         <gcds-button v-else type="link" size="small" class="gc-nav-account" href="#main-content">{{ copy.signIn }}</gcds-button>

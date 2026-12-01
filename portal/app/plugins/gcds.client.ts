@@ -1,10 +1,15 @@
 import {
+  defineCustomElementGcdsFieldset,
+  defineCustomElementGcdsRadios,
+  defineCustomElementGcdsCheckboxes,
+  defineCustomElementGcdsDateInput,
   defineCustomElementGcdsHeader,
   defineCustomElementGcdsBreadcrumbs,
   defineCustomElementGcdsBreadcrumbsItem,
   defineCustomElementGcdsFooter,
   defineCustomElementGcdsLangToggle,
   defineCustomElementGcdsTopNav,
+  defineCustomElementGcdsNavGroup,
   defineCustomElementGcdsNavLink,
   defineCustomElementGcdsContainer,
   defineCustomElementGcdsButton,
@@ -23,12 +28,17 @@ import {
 
 export default defineNuxtPlugin(() => {
   for (const register of [
+    defineCustomElementGcdsFieldset,
+    defineCustomElementGcdsRadios,
+    defineCustomElementGcdsCheckboxes,
+    defineCustomElementGcdsDateInput,
     defineCustomElementGcdsHeader,
     defineCustomElementGcdsBreadcrumbs,
     defineCustomElementGcdsBreadcrumbsItem,
     defineCustomElementGcdsFooter,
     defineCustomElementGcdsLangToggle,
     defineCustomElementGcdsTopNav,
+    defineCustomElementGcdsNavGroup,
     defineCustomElementGcdsNavLink,
     defineCustomElementGcdsContainer,
     defineCustomElementGcdsButton,

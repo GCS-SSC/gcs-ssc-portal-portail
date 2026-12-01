@@ -11,7 +11,7 @@
 - Both apps use `ssr: false` and `nuxt generate`. The root build generates both sites. Visitors need only static hosting; Nuxt generation runs at build time.
 - Portal scope is approved for local account, organization, agreement, funding, and submission journeys. The later [Administration scope](admin-scope.md) adds form development and Portal-organization/internal-GCS-organization linking and owns its delivery status. No application server routes, databases, auth services, or integrations.
 - [Portal navigation](portal-navigation.md) owns route and direct-entry rules. Dynamic routes require explicit generation entries or a static-host SPA fallback.
-- Fixtures and persistence are app-owned. The previous Portal implementation used browser persistence for draft/resume and local organization changes, with explicit reset and recovery in [Portal state](portal-state.md). Administration forms and organization links use their own local persistence keys, Reset demo, and corrupt/unavailable-storage recovery as recorded in [Administration state](admin-state.md).
+- Fixtures and persistence are app-owned. Portal Funding persists application drafts and submitted snapshots in browser storage with explicit reset and recovery. See [Portal state](portal-state.md). Administration forms and organization links use their own local persistence keys, Reset demo, and corrupt/unavailable-storage recovery as recorded in [Administration state](admin-state.md).
 - Backend ownership, real access controls, integration contracts, and production hosting remain undecided. Demo navigation/role selection provides no security guarantee.
 
 ## Simulated upstream GCS relationship

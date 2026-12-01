@@ -5,6 +5,12 @@
 Administration and the Portal rebuild are active. Historical Portal commands and checks remain below with their verification requirements.
 
 ## Current commands
+- Open the Funding section of the journey map and follow its example paths and state links. Check that preview saves and submissions leave existing application records intact and that closed or denied states expose no editable controls.
+
+- Visually inspect changed interfaces in the rendered Portal at desktop and narrow widths. Check the full text of selected options, labels, and actions in both languages.
+
+- On generated Portal, open both pages from the Funding submenu in English and French. Check keyboard operation and the current section on desktop and mobile. Verify that typing or clearing the keyword updates results immediately. Exercise filters, sort, detail sections and the return link. Start an application, trigger review errors, use correction links, save and reload a draft, then review and submit it. Reopen submitted answers from history, check closed access, then exercise storage recovery and Reset demo.
+- Use `bun run --cwd portal test` for Funding fixtures and survey behavior. The historical Portal GCDS check and static-host scripts below are no longer present. Serve `portal/.output/public/` directly with a static file host.
 
 - Open the Claim and Forecast withdrawal confirmations by direct URL and from the receipt. Verify that the dialog opens, Escape returns to the receipt, and confirmation displays the withdrawn status.
 
@@ -24,7 +30,7 @@ Administration and the Portal rebuild are active. Historical Portal commands and
 - Administration behavior tests: `bun run --cwd admin test`.
 - Administration GCDS component contract check: `bun run --cwd admin check:gcds`.
 - Administration static generation: `bun run --cwd admin build`.
-- No general lint script is configured. Nuxt preview alone does not prove that a deployment works without an application server.
+- Run `bun run --cwd portal lint:currency` to check recognizable editable amount bindings and currency labels in Portal Vue templates. The Portal test command also runs the check. Ordinary numeric and percentage fields remain separate. No general lint script is configured. Nuxt preview alone does not prove that a deployment works without an application server.
 
 The GCDS check validates static component tags, custom event names, and literal enum values against installed metadata, accepting kebab attributes and camel properties. Dynamic components, event bindings, and enum bindings are counted as unverified. Only expanded, unescaped string unions are checked; aliases, mixed or numeric types, other props, and handler behavior remain unchecked. Built-static browser checks remain required.
 
@@ -64,7 +70,7 @@ The GCDS check validates static component tags, custom event names, and literal 
 - Exercise dirty, saved, Cancel, and Confirm cases for header navigation, sign-out, Reset, and native exits. Cancellation retains the active person and edits; explicit Reset confirmation must not be contradicted by a second discard prompt. Verify mobile menu closure and visible destination focus.
 - Inspect console errors and failed requests. Confirm that application operations do not call application APIs. Record expected canceled navigation separately from unexpected failures.
 - Check generated HTML and SPA fallback behavior under a static file host. Serve each app's output independently.
-- Pure survey tests cover feedback defaults/options/first-detail provenance, the healthy group owner, value-based financial source reconciliation, exact nested/Claim/Forecast identities, residual/aggregate fallbacks, multiple corrections on one Select, and 24 serialized blanks versus a raw empty answer. Currency presentation tests retain canonical limits, exact cents, raw drafts and snapshots; date model/rule compatibility remains tested while date editing is deferred.
+- Pure survey tests cover feedback defaults/options/first-detail provenance, the healthy group owner, value-based financial source reconciliation, exact nested/Claim/Forecast identities, residual/aggregate fallbacks, multiple corrections on one Select, and 24 serialized blanks versus a raw empty answer. Currency presentation tests retain canonical limits, exact cents, raw drafts and snapshots; date model and rule compatibility remains covered by historical tests.
 - Actual local-index journeys use Review's mounted form H3s and preserve normal Edit/Previous/Continue H2 focus. In both languages at desktop, 390px and 320px, activate specific ordinary/repeated/financial links, every blank period, and honest group/H2 fallbacks. Inspect same-tree link names, actual native focus, visible labels/errors, 44px anchor rectangles, natural clearing, native Enter and unchanged saves/snapshots.
 - Label public-DOM timing/cancellation instrumentation separately from user journeys. Probe delayed/disabled/disconnected native controls, timeout, supersession, unsaved definition/answer and context/access changes, user focus departure, and synchronous focus handlers. Observe beyond the deadline for late focus/scroll/status. Instrumentation adds no production fixture or private SDK call and does not establish full AT speech or completion rates. Registered-host/root removal and semantic/context loss must cancel without fallback. Only a native-unavailable condition under still-current semantic context may use the genuine group/H2 and localized status; stale native nodes and healthy fields are never fallback targets.
 - Compare the accepted logo source, public SVG, generated SVG and static HTTP response bytes in the same artifact phase. Keep independent logo-judging evidence separate from the Portal UX panel.
