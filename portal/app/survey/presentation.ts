@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { centsText } from './vendor/grants'
 import { readClaimAnswer, readForecastAnswer, financialAnswerCents, financialMessage } from './vendor/financial'
 import type { FinancialQuestion, FinancialIssue, FinancialConfig } from './vendor/financial'
@@ -33,11 +32,8 @@ export function presentOrdinaryMessage(input: {
   return ordinaryMessages[code][locale]
 }
 
-export const attachmentMetadataSchema = z.object({
-  id: z.string().min(1).max(100), name: z.string().min(1).max(255),
-  size: z.number().int().min(0), type: z.string().max(255)
-}).strict()
-export type AttachmentMetadata = z.infer<typeof attachmentMetadataSchema>
+export { attachmentMetadataSchema } from './vendor/designer-fields'
+export type { AttachmentMetadata } from './vendor/designer-fields'
 
 export type MoneyDraft = { kind: 'blank' } | { kind: 'invalid' } | { kind: 'valid'; cents: bigint }
 export function parseMoneyDraft(value: string): MoneyDraft {

@@ -26,7 +26,7 @@ Each stage must preserve independent static generation for both apps. The final 
 ## Boundaries
 
 - Portal owns its GCDS shell, English and French interface, fictional fixtures, browser-safe models, and local state.
-- The original Portal-only plan deferred Administration and form authoring. The later [Administration scope](admin-scope.md) supersedes that placeholder for local form development and organization linking. Reviewer controls, authentication services, server routes, APIs, database connections, and external integrations remain deferred.
+- The original Portal-only plan deferred Administration and form authoring. The [Administration scope](admin-scope.md) supersedes that placeholder and owns the approved Admin journey. Reviewer controls, authentication services, server routes, APIs, database connections, and external integrations remain deferred.
 - The approved login reference is the sibling `gcs-ssc-portal` page, including its top bar and spacing. Signed-in design combines suitable GCDS sibling patterns with GOV.UK funding discovery patterns.
 - Claims and forecasts are configurable field types within custom forms. They do not define form editors, permissions, or navigation.
-- The intended shared GCS database relationship is documented in [App boundaries](app-boundaries.md). No connector or browser database access belongs in this phase.
+- The sibling `gcs-ssc` is a future extension or API integration point. See [App boundaries](app-boundaries.md).

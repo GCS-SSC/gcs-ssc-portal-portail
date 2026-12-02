@@ -118,7 +118,7 @@ async function save() {
   <div class="people-layout">
     <PortalAgreementWorkNav :label="title" :items="sections" />
     <div class="people-content">
-      <PortalPageHeading :title="title" />
+      <DemoPageHeading :title="title" />
       <p class="organization-name">{{ organization }}</p>
       <h2 ref="sectionHeading" tabindex="-1">{{ sectionTitle }}</h2>
 

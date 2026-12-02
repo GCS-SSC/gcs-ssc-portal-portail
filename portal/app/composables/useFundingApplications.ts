@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { archivedApplicationExamples, fundingApplicationDefinition, fundingForm, fundingOpportunities } from '~/fixtures/funding'
-import { answersSchema, attachmentMetadataSchema, surveySchema, validateAnswers } from '~/survey'
+import { designedAgreementForm, designedApplicationExamples, designedFormDemoDate } from '~/fixtures/designed-forms'
+import { designedAvailability } from '~/domain/designed-funding'
+import { answersSchema, attachmentMetadataSchema, resolveSurvey, surveySchema, validateAnswers } from '~/survey'
 
 const storageKey = 'portal-funding-applications-v1'
 const recordSchema = z.object({
@@ -9,12 +11,13 @@ const recordSchema = z.object({
   definition: surveySchema,
   answers: answersSchema,
   attachments: z.array(attachmentMetadataSchema),
-  submittedAt: z.iso.datetime().nullable()
+  submittedAt: z.iso.datetime().nullable(),
+  pageId: z.string().optional()
 })
 type Application = z.infer<typeof recordSchema>
-type Responses = Pick<Application, 'answers' | 'attachments'>
+type Responses = Pick<Application, 'answers' | 'attachments' | 'pageId'>
 
-const initialRecords = (): Application[] => [{
+const initialRecords = (): Application[] => [...designedApplicationExamples, {
   personId: 'person-alex', opportunityId: 'community-innovation', definition: fundingForm('community-innovation'),
   answers: { projectName: 'Neighbourhood learning circles', projectSummary: 'Fictional workshops bringing neighbours together.', requestedAmount: '15000' },
   attachments: [], submittedAt: '2026-09-21T16:00:00.000Z'
@@ -73,11 +76,18 @@ export function useFundingApplications() {
     load()
     const opportunity = fundingOpportunities.find(item => item.id === opportunityId)
     const existing = applications.value.find(item => item.opportunityId === opportunityId)
-    if (!opportunity || opportunity.closed || existing?.submittedAt) return false
+    const agreementForm = designedAgreementForm(opportunityId)
+    if ((!opportunity && !agreementForm) || opportunity?.closed || existing?.submittedAt) return false
+    const definition = existing ? fundingApplicationDefinition(existing.definition) : agreementForm ?? fundingForm(opportunityId)
+    if (designedAvailability(definition, person.value.id) !== 'available' || (!submit && definition.designer?.saveAndResume === false)) return false
+    const route = resolveSurvey(definition, responses.answers)
+    if (submit && route.ending) return false
+    const submittedAt = definition.designer ? `${designedFormDemoDate}T16:00:00.000Z` : new Date().toISOString()
     const record = recordSchema.safeParse({
-      ...responses, opportunityId, personId: person.value.id,
-      definition: existing ? fundingApplicationDefinition(existing.definition) : fundingForm(opportunityId),
-      submittedAt: submit ? new Date().toISOString() : null
+      ...responses, opportunityId, personId: person.value.id, definition,
+      answers: submit && definition.designer ? route.answers : responses.answers,
+      pageId: !submit && route.pages.some(page => page.id === responses.pageId) ? responses.pageId : undefined,
+      submittedAt: submit ? submittedAt : null
     })
     if (!record.success || (submit && Object.keys(validateAnswers(record.data.definition, record.data.answers)).length)) return false
     records.value = [...records.value.filter(item => item !== existing), record.data]

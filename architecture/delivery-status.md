@@ -1,6 +1,27 @@
 # Delivery status
 
+## Simulated form designer and respondent journeys
+
+- Admin and Portal passed independent Nuxt type checks, configured tests, and static generation. Admin passed its GCDS and static-host checks.
+- On generated Admin files, Chromium covered page, section, and subsection editing, placing an upload in a repeat, compound branching, validation rules, bilingual preview, JSON transfer and reload, organization type persistence, editor handoff, and corrupt-storage recovery. Checks included keyboard activation, French, and a 390px viewport.
+- On generated Portal files, Chromium covered funding and agreement form entry, page validation, resume after reload, audience restrictions, closed and upcoming forms, early exits, conditional sections, localized input, nested upload metadata, attestation, review, confirmation, corrupt-storage recovery, and receipt snapshots. The browser journeys ran at 390px and recorded no console errors or failed resources.
+- [Designer test scenarios](admin-form-designer-proposals.md#try-the-simulation) identify the fixtures. The dedicated financial submission journeys were outside this browser run.
+
+## Admin workflow and shared design update
+
+- Admin sign-in, program and stream setup, agreement context, opportunity forms, and bilingual stream sections were exercised on the generated static app. The browser check covered activity-to-outcome links and reload, both sign-in languages, the French journey at 320px, and the demo persona in the footer.
+- Both generated sign-in screens use the shared form, menu, and account action. Chromium compared computed fonts and horizontal alignment at 1280px and 320px, and vertical alignment at 1280px. Both apps passed type checking, tests, and static generation.
+
 The Portal rebuild implements bilingual simulated sign-in, Home, and Agreements, including agreement search and separate Agreement Work and Profile mock views with access and empty-state previews. Home and Agreements use fictional page data. The selected sign-in identity stays in memory. The previous Portal journeys and checks are recorded below for reference.
+
+## Administration tenant demo verification
+
+The [Administration scope](admin-scope.md) adds tenant and agency delegation, manual and extension setup, funding, Portal setup, bilingual agreement-stream form sections, and an Admin journey map.
+
+- Both apps passed configured tests, independent Nuxt type checks, and static generation. Admin passed 64 tests, the GCDS component contract check, and 355 static-host assertions. Portal passed its two configured tests and the currency lint within its test command.
+- Chromium on the generated Admin artifact covered agency creation, delegation and revocation, staff creation, tenant isolation, manual Portal profile validation and reload, and dismissed dirty persona switching. It covered manual funding from program through agreement budget line item, exact cents, and Back/Forward. It also covered read-only extension context, local opportunity form creation, bilingual agreement-stream section and form creation, reload, locale switching, and direct section return focus.
+- Admin coverage included French routes at 320px, corrupt access recovery, denied Portal-profile saves, Reset demo, and access to the existing manual organization detail. The primary run recorded no browser errors, failed requests, external requests, or application API requests. Existing form designer variants and the full organization link journey were outside this browser pass.
+- Portal's generated static artifact passed direct-entry smoke checks for sign-in, Agreements, and the French journey map. Portal source was unchanged. The results below retain their original scope.
 
 ## Funding mockup
 

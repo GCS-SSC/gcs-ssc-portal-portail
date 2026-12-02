@@ -84,7 +84,7 @@ async function clear() {
 </script>
 
 <template>
-  <PortalPageHeading :title="title" />
+  <DemoPageHeading :title="title" />
   <FundingStorageNotice :problem="preview?.id === 'storage-recovered' ? 'recovered' : preview?.id === 'storage-unavailable' ? 'unavailable' : storageProblem" />
   <gcds-notice v-if="denied" notice-role="info" notice-title-tag="h2" :lang="locale" :notice-title="t('You do not have access to these applications', 'Vous n’avez pas accès à ces demandes')">
     <p>{{ t('Ask your organization administrator for application access.', 'Demandez à l’administrateur de votre organisation de vous donner accès aux demandes.') }}</p>

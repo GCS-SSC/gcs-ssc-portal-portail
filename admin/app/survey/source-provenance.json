@@ -8,25 +8,25 @@
       "path": "vendor/index.ts",
       "sourceBytes": 206,
       "sourceSha256": "2bb4457b1abeb19aaaf7f7e30aabd11208eabf21fccfde1435f11231166d7d94",
-      "adaptedBytes": 206,
-      "adaptedSha256": "2bb4457b1abeb19aaaf7f7e30aabd11208eabf21fccfde1435f11231166d7d94",
-      "adapted": false
+      "adaptedBytes": 480,
+      "adaptedSha256": "737afaf8b74b072cc4a2f54d30160926cdf6bb946a67d400e0767b3a6323604b",
+      "adapted": true
     },
     {
       "path": "vendor/model.ts",
       "sourceBytes": 20068,
       "sourceSha256": "d95b05f9100b1a18fe99f2889cd22e9378f5d81e28e5c09587f2b8311279a265",
-      "adaptedBytes": 20068,
-      "adaptedSha256": "d95b05f9100b1a18fe99f2889cd22e9378f5d81e28e5c09587f2b8311279a265",
-      "adapted": false
+      "adaptedBytes": 22239,
+      "adaptedSha256": "f6af8624a913fa805f560897d3727a9cef44fe0bebcdc866a0bcd734de4dadb5",
+      "adapted": true
     },
     {
       "path": "vendor/answers.ts",
       "sourceBytes": 7650,
       "sourceSha256": "4b94b702cd46d36bed9c2f8fff5626cd00f94d8eb6f54ad83d35d5c2381c105c",
-      "adaptedBytes": 7650,
-      "adaptedSha256": "4b94b702cd46d36bed9c2f8fff5626cd00f94d8eb6f54ad83d35d5c2381c105c",
-      "adapted": false
+      "adaptedBytes": 12321,
+      "adaptedSha256": "a65b809b1cd51bc9b731d000b1e89ec8b55f80ff460f52aaea35d674c29f4bc9",
+      "adapted": true
     },
     {
       "path": "vendor/flow.ts",
@@ -40,32 +40,32 @@
       "path": "vendor/advanced.ts",
       "sourceBytes": 10178,
       "sourceSha256": "7b847704c19186357dfbb9b6265ffd62f3fec8b0584c9ee114a440544978dcce",
-      "adaptedBytes": 10049,
-      "adaptedSha256": "8914208e61724366ff30e0899f62d66f4770b8106c0d7ae6ce49cd989bf560d9",
+      "adaptedBytes": 10888,
+      "adaptedSha256": "bc193ec124ab9e7f3bd89dd6d6648d8faa96735616dae4c590c8e52c6bb6863d",
       "adapted": true
     },
     {
       "path": "vendor/field-rules.ts",
       "sourceBytes": 27499,
       "sourceSha256": "3563f264af4bd5dcb3a13ac39a63e550f9f18755417908441f88ab0ab5357c47",
-      "adaptedBytes": 27499,
-      "adaptedSha256": "3563f264af4bd5dcb3a13ac39a63e550f9f18755417908441f88ab0ab5357c47",
-      "adapted": false
+      "adaptedBytes": 27638,
+      "adaptedSha256": "400b91498e6030dcbe1b41269386b8e042ff274fc2419330a7fabb069ddec154",
+      "adapted": true
     },
     {
       "path": "vendor/financial.ts",
       "sourceBytes": 12674,
       "sourceSha256": "3ad3f26241800cedc66885a1fbb08a21240b287ab293acad660dde2d04ef75ce",
-      "adaptedBytes": 13129,
-      "adaptedSha256": "25fd84fc1e2ce83feaf96d5381e957a199df58a2e7dfba0f505ca755ec4c0701",
+      "adaptedBytes": 13258,
+      "adaptedSha256": "7c155d68380ca6c9be2afc02429c92d1645223064cfc79c79f60cb2a2705f5b4",
       "adapted": true
     },
     {
       "path": "vendor/grants.ts",
       "sourceBytes": 15389,
       "sourceSha256": "223d1e0bd5aa783b5338d82afe49f8990fdb9314e0539bcd33e0b71b91ff85a4",
-      "adaptedBytes": 15652,
-      "adaptedSha256": "303ebc7bc91828a597c41b6515e6355f41047a320ab0c2bdd0ed80c31c47113d",
+      "adaptedBytes": 15760,
+      "adaptedSha256": "85508974cc0d95620454f30f331cc8d6549cd1a8ca1f43397d3851ac26db8b8f",
       "adapted": true
     },
     {
@@ -94,10 +94,26 @@
     "advanced.ts": [
       "schema-derived list/table parsing replaces unsafe casts",
       "repeat source narrowing",
-      "structured grant readers replace unvalidated JSON object access"
+      "structured grant readers replace unvalidated JSON object access",
+      "designer structured answer visibility and optional early-ending message"
     ],
     "grants.ts": [
       "typed budget/activity readers replace unsafe union casts"
+    ],
+    "model.ts": [
+      "designed form settings, additional field kinds, choice presentation and branch messages"
+    ],
+    "answers.ts": [
+      "validation of designer currency, address, contact, attestation and per-entry file metadata"
+    ],
+    "field-rules.ts": [
+      "numeric currency comparisons and precision"
+    ],
+    "index.ts": [
+      "exports for local designer field helpers"
     ]
-  }
+  },
+  "localModules": [
+    "vendor/designer-fields.ts"
+  ]
 }

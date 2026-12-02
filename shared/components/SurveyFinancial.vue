@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { emptyClaimAnswer, emptyForecastAnswer, readClaimAnswer, readForecastAnswer, financialPeriods, financialIssues, presentFinancialMessage, financialTotal, parseMoneyDraft, centsText } from '../survey'
-import type { ClaimQuestion, ForecastQuestion, ClaimAnswer, ForecastAnswer } from '../survey'
-import { displayCurrencyInput, formatMoney } from '../domain/money'
-import type { ErrorBoundary } from '../composables/useLocalErrorIndex'
-import type { ControlBinding, FinancialProjection, GroupBinding } from '../survey/error-presentation'
+import { emptyClaimAnswer, emptyForecastAnswer, readClaimAnswer, readForecastAnswer, financialPeriods, financialAdvisories, financialIssues, presentFinancialMessage, financialTotal, parseMoneyDraft, centsText } from '~/survey'
+import type { ClaimQuestion, ForecastQuestion, ClaimAnswer, ForecastAnswer } from '~/survey'
+import { displayCurrencyInput, formatMoney } from '~/domain/money'
+import type { ErrorBoundary } from '~/composables/useLocalErrorIndex'
+import type { ControlBinding, FinancialProjection, GroupBinding } from '~/survey/error-presentation'
 const props = defineProps<{ question: ClaimQuestion | ForecastQuestion; modelValue: string; locale: 'en' | 'fr'; readonly?: boolean; showErrors?: boolean; fieldId: string; errorBoundary?: ErrorBoundary }>()
 const financialRoot = ref<HTMLElement | null>(null)
 const vErrorControl = props.errorBoundary?.control ?? {}
@@ -45,6 +45,9 @@ const total = computed(() => financialTotal(props.question, props.modelValue))
 const issues = computed(() => props.showErrors && !props.readonly ? financialIssues(props.question, props.modelValue) : [])
 const issueMessage = (issue: typeof issues.value[number]) => presentFinancialMessage({ issue, locale: props.locale, currency: props.question.config.currency })
 const messages = computed(() => [...new Set(issues.value.map(issueMessage))])
+const advisories = computed(() => props.showErrors && !props.readonly
+  ? [...new Set(financialAdvisories(props.question, props.modelValue).map(issueMessage))]
+  : [])
 const configuration = computed(() => JSON.stringify(props.question.config))
 const financialGroup = computed<GroupBinding>(() => ({ kind: 'financial', question: props.fieldId,
   label: props.question.label[props.locale], raw: props.modelValue, configuration: configuration.value,
@@ -106,10 +109,15 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
 </script>
 
 <template>
-  <fieldset v-error-group="financialGroup" tabindex="-1" ref="financialRoot" class="survey-financial" :aria-describedby="[!readonly ? `${fieldId}-financial-help` : '', messages.length ? `${fieldId}-financial-error` : ''].filter(Boolean).join(' ') || undefined">
+  <fieldset v-error-group="financialGroup" tabindex="-1" ref="financialRoot" class="survey-financial" :aria-describedby="[!readonly ? `${fieldId}-financial-help` : '', messages.length ? `${fieldId}-financial-error` : '', advisories.length ? `${fieldId}-financial-advisories` : ''].filter(Boolean).join(' ') || undefined">
     <legend>{{ question.label[locale] }} <span v-if="question.required && !readonly">{{ t('(required)', '(obligatoire)') }}</span></legend>
     <p v-if="!readonly" :id="`${fieldId}-financial-help`">{{ t('Amounts in', 'Montants en') }} {{ question.config.currency }}. {{ t('Use a period for cents, for example 1,234.56.', 'Utilisez une virgule pour les cents, par exemple 1 234,56.') }} {{ t('Enter 0 for no expenditure. Leave unfinished amounts blank; blanks are not zero.', 'Saisissez 0 en l’absence de dépense. Laissez les montants incomplets vides; une case vide ne vaut pas zéro.') }}</p>
     <gcds-error-message v-if="messages.length" :id="`${fieldId}-financial-error`" :message-id="`${fieldId}-financial-errors`" :lang="locale"><ul><li v-for="message in messages" :key="message">{{ message }}</li></ul></gcds-error-message>
+    <p v-if="question.hint" :lang="locale">{{ question.hint[locale] }}</p>
+    <gcds-notice v-if="advisories.length" :id="`${fieldId}-financial-advisories`" notice-role="warning"
+      :notice-title="t('Budget balance advisory', 'Avis sur le solde budgétaire')" notice-title-tag="h3" :lang="locale" role="status">
+      <ul><li v-for="advisory in advisories" :key="advisory">{{ advisory }}</li></ul>
+    </gcds-notice>
     <template v-if="question.type === 'claim'">
       <div class="survey-periods" v-if="!readonly">
         <gcds-select validate-on="other" :lang="locale" :select-id="`${fieldId}-start`" :name="`${fieldId}-start`" :label="t('Reporting period starts', 'Début de la période de déclaration')" :value="String(claim.periodStart)" @gcdsChange="saveClaim({ ...claim, periodStart: Number(value($event)) })">

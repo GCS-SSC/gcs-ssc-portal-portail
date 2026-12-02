@@ -187,7 +187,7 @@ const comparison = computed(() => [
 
 <template>
   <article v-if="record" class="portal-submission forecast-page">
-    <PortalPageHeading :title="title" />
+    <DemoPageHeading :title="title" />
     <div class="claim-identity">
       <p><NuxtLink :to="agreementPath">{{ record.title[locale] }}</NuxtLink> <span>{{ record.reference }}</span></p>
       <p>{{ t('Planning and outlook', 'Planification et perspectives') }} · {{ viewer ? t('Viewer', 'Lecture seule') : contributor ? t('Contributor', 'Contributeur') : t('Manager', 'Gestionnaire') }}</p>

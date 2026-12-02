@@ -1,13 +1,15 @@
 import { parse } from 'vue/compiler-sfc'
 
-const wrapper = 'app/components/SurveyCurrencyInput.vue'
+const wrapper = '../shared/components/SurveyCurrencyInput.vue'
 const editableInputs = new Set(['input', 'gcds-input'])
 const moneyIdentity = /(?:^|[^a-z])(?:amounts?|money|currency|totalCost|programFunding|requestedAmount|expenses?Amount|forecastMonth)(?:$|[^a-z])/i
 const currencyLabel = /\b(?:CAD|USD|EUR|GBP|JPY|CHF|AUD|NZD)\b|\$\s*\d/
 const identityProperties = new Set(['name', 'id', 'input-id', 'value', 'model-value', 'modelValue', 'class'])
 const failures: string[] = []
 
-for (const path of new Bun.Glob('app/**/*.vue').scanSync('.')) {
+const appFiles = new Bun.Glob('app/**/*.vue').scanSync('.')
+const sharedFiles = new Bun.Glob('**/*.vue').scanSync('../shared/components')
+for (const path of [...appFiles, ...Array.from(sharedFiles, file => `../shared/components/${file}`)]) {
   if (path === wrapper) continue
   const { descriptor, errors } = parse(await Bun.file(path).text(), { filename: path })
   failures.push(...errors.map(error => `${path}: ${error}`))

@@ -13,11 +13,13 @@ export type QuestionNode = Readonly<{ kind: 'field'; id: string }>
   | Readonly<{ kind: 'list-source'; id: string; rows: readonly EntryRow[] }>
 export type EntryNode = Readonly<{ kind: 'entry'; key: string; group: ResolvedAdvancedGroup; row: EntryRow;
   action: { kind: 'primary' } | { kind: 'continuation' }; children: readonly EntryRenderNode[] }>
-export type EntryRenderNode = QuestionNode | EntryNode
+export type SectionNode = Readonly<{ kind: 'section'; key: string; group: ResolvedAdvancedGroup; depth: number; children: readonly EntryRenderNode[] }>
+export type EntryRenderNode = QuestionNode | EntryNode | SectionNode
 export type EntryLayout = Readonly<{ route: Route;
   pages: readonly Readonly<{ page: Route['pages'][number]; nodes: readonly EntryRenderNode[] }>[];
   rows: readonly EntryRow[] }>
 type Draft = Readonly<{ kind: 'field' | 'repeat-source' | 'list-source'; id: string }>
+  | Readonly<{ kind: 'section'; key: string; group: ResolvedAdvancedGroup; depth: number; children: readonly Draft[] }>
   | Readonly<{ kind: 'entry'; key: string; group: ResolvedAdvancedGroup; row: Row; children: readonly Draft[] }>
 
 /** Layout follows canonical resolved order; it never writes or prunes the caller's raw answers. */
@@ -45,8 +47,11 @@ export function projectEntryLayout(input: { definition: SurveyDefinition; answer
       const currentPath = group.repeatFor && group.instanceId ? [...path, group.instanceId] : path
       const currentTrail = [...trail, [group.id, group.instanceId ?? null] satisfies readonly [string, string | null]]
       const children = [...group.questionIds.map(field), ...groups(group.groups, pageId, currentPath, currentTrail)]
-      // Ordinary/empty/unbound groups add neither another hierarchy nor an invented owner.
-      if (!row || children.length === 0) return children
+      if (!children.length) return children
+      if (!row) {
+        if (group.repeatFor || !input.definition.designer) return children
+        return [{ kind: 'section', key: JSON.stringify(['section', pageId, currentTrail]), group, depth: trail.length, children }]
+      }
       const key = JSON.stringify(['entry', pageId, currentTrail])
       if (row.kind === 'repeat' && !primary.has(row.domKey)) primary.set(row.domKey, key)
       return [{ kind: 'entry', key, group, row, children } satisfies Draft]
@@ -60,6 +65,7 @@ export function projectEntryLayout(input: { definition: SurveyDefinition; answer
   }
   function finish(nodes: readonly Draft[]): EntryRenderNode[] {
     return nodes.map<EntryRenderNode>(node => {
+      if (node.kind === 'section') return { ...node, children: finish(node.children) }
       if (node.kind === 'entry') return { ...node, row: placed(node.row),
         action: primary.get(node.row.domKey) === node.key ? { kind: 'primary' } : { kind: 'continuation' }, children: finish(node.children) }
       if (node.kind === 'repeat-source') return { kind: 'repeat-source', id: node.id, orphanRows: (sourceRows.get(node.id) ?? []).filter(row => !primary.has(row.domKey)).map(placed) }

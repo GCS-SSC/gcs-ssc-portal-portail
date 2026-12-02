@@ -1,7 +1,7 @@
 # Administration survey runtime
 
 - `vendor/` captures the ten browser-safe headless TypeScript modules from the sibling's private `@stakeholder/survey` 1.0.0 workspace. Its source provenance identifies upstream `GCS-SSC/survey` commit `7021ab6d192539b0dabc5dd4f9a72f24039823c3` captured on 2026-10-27. `vendor/LICENSE` retains the MIT license; `source-provenance.json` pins source hashes and records local adaptation.
-- Runtime imports remain inside Administration. No Portal or sibling runtime import, symlink, server API, GCS connector, Vue designer wrapper, or Portal error-index/UI adapter is included.
+- The shared survey SFCs use the Admin-owned runtime and local UI adapters. The entry layout, error index, grant editor, and respondent presentation follow the Portal implementation and resolve locally in Admin.
 - The only package dependency is Zod `^4.6.7`. Administration must declare it independently; package/lockfile changes remain with the root coordinator. Official GCDS controls belong to the separate Admin renderer and foundation.
 - Local financial adaptation supports explicit `cadence: monthly | quarterly` (monthly by default), generates 12 or 4 periods, and checks answer array length against that configuration. Claim reporting periods retain monthly indices.
 - Financial answer parsing accepts one comma or period decimal marker, at most two fractional digits, and no thousands separators. Exact BigInt cents preserve invalid, blank, and explicit-zero distinctions. Canonical financial configuration and GCS source amounts retain dot-only parsing.

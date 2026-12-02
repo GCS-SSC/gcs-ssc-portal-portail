@@ -20,7 +20,7 @@ async function openRequest(item: (typeof pending.value)[number]) {
 </script>
 
 <template>
-  <PortalPageHeading :title="title" />
+  <DemoPageHeading :title="title" />
   <section aria-labelledby="pending-heading">
     <gcds-heading id="pending-heading" tag="h2">{{ t('Needs your attention', 'Requiert votre attention') }}</gcds-heading>
     <gcds-text v-if="!pending.length">{{ t('You have no pending notifications.', 'Vous n’avez aucune notification en attente.') }}</gcds-text>

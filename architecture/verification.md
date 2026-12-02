@@ -1,6 +1,7 @@
 # Verification
 
 - The Portal Vite dev server accepts forwarded hostnames. Use `bun run dev:portal --public --port 3002` to listen on the forwarded port.
+- The Admin Vite dev server accepts changing forwarded hostnames in development. Use `bun run dev:admin --public --port <port>` with the assigned forwarded port.
 
 Administration and the Portal rebuild are active. Historical Portal commands and checks remain below with their verification requirements.
 
@@ -30,9 +31,9 @@ Administration and the Portal rebuild are active. Historical Portal commands and
 - Administration behavior tests: `bun run --cwd admin test`.
 - Administration GCDS component contract check: `bun run --cwd admin check:gcds`.
 - Administration static generation: `bun run --cwd admin build`.
-- Run `bun run --cwd portal lint:currency` to check recognizable editable amount bindings and currency labels in Portal Vue templates. The Portal test command also runs the check. Ordinary numeric and percentage fields remain separate. No general lint script is configured. Nuxt preview alone does not prove that a deployment works without an application server.
+- Run `bun run --cwd portal lint:currency` to check recognizable editable amount bindings and currency labels in Portal and shared Vue templates. The Portal test command also runs the check. Ordinary numeric and percentage fields remain separate. No general lint script is configured. Nuxt preview alone does not prove that a deployment works without an application server.
 
-The GCDS check validates static component tags, custom event names, and literal enum values against installed metadata, accepting kebab attributes and camel properties. Dynamic components, event bindings, and enum bindings are counted as unverified. Only expanded, unescaped string unions are checked; aliases, mixed or numeric types, other props, and handler behavior remain unchecked. Built-static browser checks remain required.
+The GCDS check scans Admin and shared SFCs. It validates static component tags, custom event names, and literal enum values against installed metadata, accepting kebab attributes and camel properties. Dynamic components, event bindings, and enum bindings are counted as unverified. Only expanded, unescaped string unions are checked; aliases, mixed or numeric types, other props, and handler behavior remain unchecked. Built-static browser checks remain required.
 
 - A coordinated common phase freezes both apps' source and the shared dependency/install epoch before the configured checks. Source guards and output copies are separate evidence; a passing command alone does not bind an artifact to source.
 - The existing six-command continuation phase does not include Administration's additional behavior/component checks or copy its output. Coordinate and report those app-owned commands and Administration output proof separately when run.
@@ -44,6 +45,21 @@ The GCDS check validates static component tags, custom event names, and literal 
 - From the repository root, run `bun admin/scripts/serve-static.ts` to serve only generated files at `http://127.0.0.1:4174`, with `200.html` as the application-route fallback.
 - Run `bun admin/scripts/check-static.ts` separately. It checks seeded form/organization entries, assets, browser-created route fallback, missing assets and rejected application writes.
 - `ADMIN_STATIC_PORT` changes the server port; set the checker's `ADMIN_STATIC_ORIGIN` to the matching origin. Keep both apps' outputs and host proof independent.
+
+## Admin journey checks
+
+- Run the configured checks for both apps independently. Serve each generated output on its own static host.
+- Open `/`, choose a demo person, and verify sign-in opens `/workspace`. Check sign-out and signed-out entry to a workspace route. Visit each route directly. Exercise reload, Back/Forward, and missing or inaccessible stream and opportunity contexts.
+- Switch between the simulated root and agency administrators. Verify account grants and revocations, staff management, and the active tenant's records and actions.
+- Complete manual funding setup, including agreements and related context. In the extension agency, inspect the read-only catalogue, opportunities, and agreements, then create a bilingual form section for the agreement's stream and author its forms. Author a separate form for an existing opportunity.
+- Exercise Portal setup, the opportunity-scoped forms entry, organization link changes, and the Admin-owned journey preview. Confirm that publication and setup leave the separate Portal demo independent.
+- Reload to check saved records and access. Exercise Reset, corrupt storage, and denied storage. Verify both languages where implemented, narrow layouts, keyboard and focus, console errors, and failed requests. Confirm that demo operations use local state and static assets.
+
+## Designed forms
+
+- In Admin, open **Community access project** by its seeded route. Verify adding fields, moving a field into a subsection and an upload into a repeat, editing all-or-any branches and field validation, bilingual preview and early exit, JSON import rejection and round-trip, and editor transfer across fictional personas.
+- In Portal, drive the seeded designed-form paths through eligibility, branching, local save and resume, page validation, review, and receipt. Verify closed and upcoming windows, restricted organizations, and a form with save disabled. Try uploads by selecting a fictional file. Verify the receipt retains metadata and the active definition without file bytes.
+- The [designer test scenarios](admin-form-designer-proposals.md#try-the-simulation) identify the fixtures. Continue to verify the dedicated Claim and Forecast journeys with their own fixtures.
 
 ## Previous Portal commands and static-host checks
 
@@ -61,7 +77,7 @@ The GCDS check validates static component tags, custom event names, and literal 
 
 - Unit tests cover permission combinations, form validation and branching, exact financial totals, monthly and quarterly fields, lifecycle transitions, independent outcomes, and persistence recovery.
 - Built-static browser journeys cover registration, local invitation acceptance, organization isolation, scoped permissions, draft/resume, application and financial submission, follow-up, permitted withdrawal, and blocked withdrawal after review starts.
-- Administration journeys follow [its approved scope](admin-scope.md), [forms contract](admin-forms.md), and [state contract](admin-state.md): local form development/version/preview, explicit Portal/internal-organization link/change/unlink, read-only simulated upstream records, local save/reload/Reset recovery, both languages and keyboard access. Those owning contracts retain delivery status; configured commands alone do not prove the journeys.
+- Administration journeys follow [its approved scope](admin-scope.md), [forms contract](admin-forms.md), and [state contract](admin-state.md): local form development/version/preview, explicit Portal/internal-organization link/change/unlink, read-only simulated upstream records, local save/reload/Reset recovery, both languages and keyboard access.
 - Inspect both languages, keyboard and focus, narrow financial layouts, read-only submitted history, reset, seeded direct entry, and browser-created record reload.
 - Check serialized people and invitations after registration, invitation acceptance, and reload: IDs and names persist; addresses and derived aliases do not. Exercise same-key legacy identity migration, unchanged business snapshots, unrelated storage retention, and the explicit denied-rewrite warning.
 - Switch languages with the actual header control while ordinary, financial, and response edits are unsaved. Preserve the record, organization, values, and current document.

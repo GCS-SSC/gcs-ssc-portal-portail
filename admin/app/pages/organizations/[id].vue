@@ -2,11 +2,14 @@
 import { computed } from 'vue'
 import OrganizationLinkEditor from '~/components/organizations/OrganizationLinkEditor.vue'
 import GcsContext from '~/components/organizations/GcsContext.vue'
+import { agencyAccessCopy } from '~/locales/common'
 import { organizationCopy } from '~/locales/organizations'
 
 const route = useRoute()
 const { locale, localePath } = useLocale()
 const organizations = useOrganizations()
+const { activeAgency, actorId, isRoot } = useAdminTenancy()
+const access = computed(() => agencyAccessCopy[locale.value])
 const messages = computed(() => organizationCopy(locale.value))
 const requestedId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const detail = computed(() => organizations.detail(requestedId.value))
@@ -14,9 +17,21 @@ const detail = computed(() => organizations.detail(requestedId.value))
 
 <template>
   <div class="organization-detail">
+    <template v-if="isRoot || !activeAgency">
+      <DemoPageHeading :title="access.heading" />
+      <p>{{ access.guidance }}</p>
+      <NuxtLink class="back-link" :to="localePath('/workspace')">{{ access.workspace }}</NuxtLink>
+    </template>
+    <template v-else-if="!organizations.available.value">
+      <DemoPageHeading :title="messages.organizations" />
+      <p>{{ activeAgency.name }}</p>
+      <p>{{ messages.noAgencyRecords }}</p>
+      <NuxtLink class="back-link" :to="localePath('/workspace')">{{ access.workspace }}</NuxtLink>
+    </template>
+    <template v-else>
     <NuxtLink class="back-link" :to="localePath('/organizations')">{{ messages.back }}</NuxtLink>
     <template v-if="detail.kind === 'found'">
-      <h1>{{ detail.portalOrganization.name[locale] }}</h1>
+      <DemoPageHeading :title="detail.portalOrganization.name[locale]" />
       <dl class="organization-summary">
         <div><dt>{{ messages.portalId }}</dt><dd class="record-id">{{ detail.portalOrganization.id }}</dd></div>
         <div><dt>{{ messages.portalReference }}</dt><dd>{{ detail.portalOrganization.reference }}</dd></div>
@@ -32,7 +47,7 @@ const detail = computed(() => organizations.detail(requestedId.value))
 
       <section class="organization-section" aria-labelledby="organization-link-heading">
         <h2 id="organization-link-heading">{{ messages.gcsLink }}</h2>
-        <OrganizationLinkEditor :portal-organization="detail.portalOrganization" :link="detail.link" :gcs-organizations="organizations.sources.gcsOrganizations" />
+        <OrganizationLinkEditor :key="actorId" :portal-organization="detail.portalOrganization" :link="detail.link" :gcs-organizations="organizations.sources.value.gcsOrganizations" />
       </section>
       <section class="organization-section" aria-labelledby="organization-context-heading">
         <h2 id="organization-context-heading">{{ messages.linkedContext }}</h2>
@@ -40,9 +55,10 @@ const detail = computed(() => organizations.detail(requestedId.value))
       </section>
     </template>
     <template v-else>
-      <h1>{{ messages.missingHeading }}</h1>
+      <DemoPageHeading :title="messages.missingHeading" />
       <p>{{ messages.missingText }}</p>
       <p class="record-id">{{ requestedId }}</p>
+    </template>
     </template>
   </div>
 </template>

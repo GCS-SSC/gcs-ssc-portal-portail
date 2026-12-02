@@ -9,6 +9,7 @@ definePageMeta({
 })
 
 import { opportunityListPreview } from '~/preview/funding'
+import { designedOpportunities } from '~/fixtures/designed-forms'
 import { amountBands, applicantTypes, funders, opportunities, regions } from '~/fixtures/funding'
 
 const { locale, t, portalPath, facts, browseQuery } = useFundingDisplay()
@@ -66,7 +67,7 @@ function change(key: string, event: Event) {
 }
 const matches = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase(locale.value)
-  return opportunities.filter(item =>
+  return [...opportunities, ...designedOpportunities].filter(item =>
     [item.title[locale.value], item.description[locale.value], ...facts(item).map(([, value]) => value)].some(value => value.toLocaleLowerCase(locale.value).includes(query))
     && (!types.value.length || item.applicants.some(type => types.value.includes(type)))
     && (!locations.value.length || item.regions.some(region => locations.value.includes(region)))
@@ -81,7 +82,7 @@ const matches = computed(() => {
 </script>
 
 <template>
-  <PortalPageHeading :title="title" />
+  <DemoPageHeading :title="title" />
   <div class="funding-catalogue">
     <gcds-input class="funding-search" input-id="funding-keyword" name="funding-keyword" :label="t('Search opportunities', 'Rechercher des occasions')" :lang="locale" :value="keyword" validate-on="other" @gcdsInput="updateSearch" />
     <CatalogueSearchSidebar

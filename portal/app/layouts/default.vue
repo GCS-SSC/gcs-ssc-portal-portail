@@ -8,7 +8,7 @@ const { resetDemo } = usePortalDemo()
 const { resetPermissions } = usePortalPeoplePreview()
 const { pending, resetNotifications } = usePortalNotifications()
 const { resetApplications } = useFundingApplications()
-const main = useTemplateRef('main')
+const main = useTemplateRef<{ focus: () => void }>('main')
 const resetDialog = useTemplateRef('resetDialog')
 const isLogin = computed(() => route.name === 'index')
 const copy = computed(() => locale.value === 'fr' ? {
@@ -53,7 +53,7 @@ const navigation = computed(() => [
   { name: 'notifications', path: '/notifications', label: 'Notifications' },
   { name: 'people-and-profile', path: '/people-and-profile', label: copy.value.people }
 ])
-const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts'].includes(String(route.name)))
+const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts', 'agreements-id-forms-formId'].includes(String(route.name)))
 const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
 const fundingRoute = computed(() => route.path === '/funding' || route.path.startsWith('/funding/'))
 const applicationRoute = computed(() => route.name === 'funding-applications' || route.name === 'funding-id-apply')
@@ -76,8 +76,8 @@ watch([() => route.path, () => route.query.agreement], async () => {
   main.value?.focus()
 }, { flush: 'post' })
 
-function follow(event: MouseEvent, destination: ReturnType<typeof portalPath>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+function follow(event: Event, destination: ReturnType<typeof portalPath>) {
+  if (!(event instanceof MouseEvent) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   void navigateTo(destination)
 }
@@ -101,10 +101,8 @@ async function confirmReset() {
   <div class="gc-shell">
     <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
       <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click.prevent="navigateTo(alternate)" />
-      <gcds-top-nav slot="menu" :label="copy.portal" alignment="end" :lang="locale">
-        <gcds-nav-link slot="home" :href="router.resolve(portalPath(isLogin ? '/' : '/home')).href" @click="follow($event, portalPath(isLogin ? '/' : '/home'))">
-          {{ copy.portal }}
-        </gcds-nav-link>
+      <DemoTopNav slot="menu" :label="copy.portal" :locale="locale"
+        :home="router.resolve(portalPath(isLogin ? '/' : '/home')).href" @home-click="follow($event, portalPath(isLogin ? '/' : '/home'))">
         <template v-if="!isLogin">
           <template v-for="item in navigation" :key="item.path">
             <gcds-nav-group v-if="item.name === 'funding'" :menu-label="copy.fundingMenu" :open-trigger="item.label" :lang="locale">
@@ -119,11 +117,11 @@ async function confirmReset() {
               </template>
             </gcds-nav-link>
           </template>
-          <gcds-button size="small" class="gc-nav-account gc-nav-signout" @gcdsClick="navigateTo(portalPath('/'))">{{ copy.signOut }}</gcds-button>
+          <DemoAccountButton @activate="navigateTo(portalPath('/'))">{{ copy.signOut }}</DemoAccountButton>
         </template>
-        <gcds-button v-else type="link" size="small" class="gc-nav-account" href="#main-content">{{ copy.signIn }}</gcds-button>
-      </gcds-top-nav>
-      <PortalBreadcrumbs
+        <DemoAccountButton v-else href="#main-content">{{ copy.signIn }}</DemoAccountButton>
+      </DemoTopNav>
+      <DemoBreadcrumbs
         v-show="hasBreadcrumbs"
         slot="breadcrumb"
         :lang="locale"
@@ -131,13 +129,7 @@ async function confirmReset() {
       />
     </gcds-header>
 
-    <div class="gc-main" :class="{ 'gc-main-with-breadcrumbs': hasBreadcrumbs }">
-      <gcds-container layout="page">
-        <main id="main-content" ref="main" tabindex="-1">
-          <slot />
-        </main>
-      </gcds-container>
-    </div>
+    <DemoMain ref="main" :with-breadcrumbs="hasBreadcrumbs"><slot /></DemoMain>
 
     <aside class="demo-strip" :aria-label="copy.demo">
       <gcds-container layout="page">

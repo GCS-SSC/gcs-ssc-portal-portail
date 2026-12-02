@@ -19,4 +19,4 @@ Administration (`admin/`) and Portal (`portal/`) are independent static Nuxt 4 a
 - Generate static files with `bun run build`. Each app writes its own `.output/public/` directory for static hosting.
 - Preview locally with `bun run preview:admin` or `bun run preview:portal`. See [verification](architecture/verification.md) for static-host checks.
 
-Administration uses fictional data and local simulations for forms and organization links. See the [approved Administration scope](architecture/admin-scope.md), [architecture index](architecture/README.md), and [agent guide](AGENTS.md).
+In Administration, open **Journey map** to follow root delegation and the manual and extension agency paths. Switch simulated personas to open the tasks available to each agency. Agreements lead to bilingual form sections for their streams. Opportunities have a separate form entry. See the [Administration scope](architecture/admin-scope.md) and [delivery evidence](architecture/delivery-status.md).

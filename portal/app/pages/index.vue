@@ -30,6 +30,7 @@ const { locale, portalPath } = usePortalLocale()
 const { person, selectedId, resetVersion } = usePortalDemo()
 const { members } = usePortalPeoplePreview()
 const copy = computed(() => locale.value === 'fr' ? fr : en)
+const options = computed(() => members.value.map(person => ({ id: person.id, label: `${person.name} · ${demoLoginAlias(person.id)}` })))
 const email = ref(demoLoginAlias(selectedId.value))
 const error = ref(false)
 
@@ -72,19 +73,7 @@ async function signIn() {
 </script>
 
 <template>
-  <div class="login-page">
-    <PortalPageHeading :title="copy.signIn" :description="copy.intro" />
-    <form class="portal-form" novalidate @submit.prevent.stop="signIn">
-      <gcds-error-message v-if="error" message-id="login-error" role="alert">{{ copy.unknownEmail }}</gcds-error-message>
-      <gcds-input validate-on="other" input-id="login-email" name="login-email" :label="copy.email" type="email" autocomplete="off" required :value="email" :lang="locale" @gcdsInput="updateEmail" />
-      <gcds-input input-id="login-password" name="login-password-demo" :label="copy.password" :hint="copy.passwordHint" type="password" autocomplete="off" readonly value="demonstration" :lang="locale" />
-      <div><gcds-button type="submit">{{ copy.signIn }}</gcds-button></div>
-      <gcds-text>{{ copy.simulation }}</gcds-text>
-    </form>
-    <gcds-details class="login-demo-options" open :details-title="copy.options" :lang="locale">
-      <gcds-select select-id="login-person" name="login-person" :label="copy.persona" :value="selectedId" :lang="locale" @gcdsChange="selectPerson">
-        <option v-for="option in members" :key="option.id" :value="option.id">{{ option.name }} · {{ demoLoginAlias(option.id) }}</option>
-      </gcds-select>
-    </gcds-details>
-  </div>
+  <DemoSignIn :copy="copy" :locale="locale" :email="email" :error="error"
+    :selected-id="selectedId" :options="options"
+    @update-email="updateEmail" @select-person="selectPerson" @submit="signIn" />
 </template>

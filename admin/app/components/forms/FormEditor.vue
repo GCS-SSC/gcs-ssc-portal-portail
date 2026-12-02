@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
-import { addFormField, createFinancialConfig, fieldKinds, maximumFields, moveFormField, removeFormField, validateDefinition } from '../../domain/forms'
+import { addFormField, createFinancialConfig, fieldKinds, maximumFields, moveFormField, nestedGroups, removeFormField, validateDefinition } from '../../domain/forms'
 import type { DefinitionIssue, FieldKind } from '../../domain/forms'
+import { designerCurrencies, uploadDefaults } from '../../survey'
 import type { SurveyDefinition, SurveyQuestion } from '../../survey'
-import { financialSource } from '../../data/forms'
+import { financialSourceFor } from '../../data/forms'
+import DesignerStructure from './DesignerStructure.vue'
+import DesignerQuestionRules from './DesignerQuestionRules.vue'
+import DesignerSettings from './DesignerSettings.vue'
 import { formsCopy } from '../../locales/forms'
 
-const props = defineProps<{ definition: SurveyDefinition; nextQuestionSequence: number; issues: DefinitionIssue[]; canPublish: boolean }>()
+const props = defineProps<{ agencyId: string; definition: SurveyDefinition; nextQuestionSequence: number; issues: DefinitionIssue[]; canPublish: boolean }>()
 const emit = defineEmits<{
   'update:definition': [definition: SurveyDefinition]
   'update:nextQuestionSequence': [sequence: number]
@@ -31,24 +35,11 @@ const kinds = fieldKinds
 const selectedQuestion = computed(() => props.definition.questions.find(question => question.id === selected.value))
 const orderedQuestions = computed(() => props.definition.pages.flatMap(page => [
   ...page.questionIds,
-  ...page.groups.flatMap(group => group.questionIds),
+  ...nestedGroups(page.groups).flatMap(group => group.questionIds),
 ]).flatMap(id => {
   const question = props.definition.questions.find(item => item.id === id)
   return question ? [question] : []
 }))
-const earlierChoices = computed(() => {
-  const position = orderedQuestions.value.findIndex(question => question.id === selected.value)
-  return orderedQuestions.value.slice(0, position).filter(question => question.type === 'select')
-})
-const conditionSource = computed(() => {
-  const id = selectedQuestion.value?.visibleWhen?.conditions[0]?.questionId
-  const question = props.definition.questions.find(item => item.id === id)
-  return question?.type === 'select' ? question : null
-})
-const conditionValue = computed(() => {
-  const predicate = selectedQuestion.value?.visibleWhen?.conditions[0]
-  return predicate && 'value' in predicate ? predicate.value : ''
-})
 const budgetScope = computed(() => {
   const question = selectedQuestion.value
   if (question?.type !== 'claim' && question?.type !== 'forecast') return 'staff'
@@ -67,7 +58,7 @@ function value(event: Event) {
 }
 function kindLabel(question: SurveyQuestion) {
   const kind = fieldKinds.find(item => item === question.type)
-  return kind ? copy.value[kind] : copy.value.selectedField
+  return kind ? copy.value[kind === 'currency' ? 'currencyAmount' : kind] : copy.value.selectedField
 }
 function cloneDefinition() { return structuredClone(toRaw(props.definition)) }
 function change(update: (definition: SurveyDefinition) => void) {
@@ -103,7 +94,8 @@ function limit(next: string) {
 }
 function selectKind(event: Event) {
   const next = value(event)
-  if (next === 'text' || next === 'textarea' || next === 'select' || next === 'repeat' || next === 'claim' || next === 'forecast') addType.value = next
+  const kind = kinds.find(item => item === next)
+  if (kind) addType.value = kind
 }
 async function selectField(id: string) {
   selected.value = id
@@ -113,7 +105,7 @@ async function selectField(id: string) {
 }
 async function add() {
   if (props.definition.questions.length + (addType.value === 'repeat' ? 2 : 1) > maximumFields) return
-  const result = addFormField({ definition: toRaw(props.definition), nextQuestionSequence: props.nextQuestionSequence, type: addType.value })
+  const result = addFormField({ agencyId: props.agencyId, definition: toRaw(props.definition), nextQuestionSequence: props.nextQuestionSequence, type: addType.value })
   emit('update:definition', result.definition)
   emit('update:nextQuestionSequence', result.nextQuestionSequence)
   await selectField(result.questionId)
@@ -121,39 +113,30 @@ async function add() {
 function move(direction: 'up' | 'down') {
   if (!selectedQuestion.value) return
   const moved = moveFormField({ definition: toRaw(props.definition), questionId: selectedQuestion.value.id, direction })
-  if (validateDefinition(props.definition).kind === 'valid' && validateDefinition(moved).kind === 'invalid') { status.value = 'moveReferenced'; return }
+  if (validateDefinition(props.definition, props.agencyId).kind === 'valid' && validateDefinition(moved, props.agencyId).kind === 'invalid') { status.value = 'moveReferenced'; return }
   emit('update:definition', moved)
 }
-function groupFor(id: string) { return props.definition.pages.flatMap(page => page.groups).find(group => group.questionIds.includes(id)) }
+function groupFor(id: string) { return props.definition.pages.flatMap(page => nestedGroups(page.groups)).find(group => group.questionIds.includes(id)) }
 function sourceLabel(id: string) {
   const sourceId = groupFor(id)?.repeatFor
   return props.definition.questions.find(question => question.id === sourceId)?.label[locale.value] ?? ''
 }
+const financialSource = computed(() => financialSourceFor(props.agencyId))
 function sourceAmount(amount: string) {
-  return new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { style: 'currency', currency: financialSource.currency }).format(Number(amount))
+  return new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { style: 'currency', currency: financialSource.value.currency }).format(Number(amount))
 }
-const sourceDate = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(financialSource.asOf)))
-function changeCondition(sourceId: string) {
-  const source = earlierChoices.value.find(question => question.id === sourceId)
-  changeQuestion(question => {
-    if (!source || source.type !== 'select' || !source.options[0]) delete question.visibleWhen
-    else question.visibleWhen = { match: 'all', conditions: [{ questionId: source.id, operator: 'equals', value: source.options[0].value }] }
-  })
-}
-function changeConditionValue(next: string) {
-  changeQuestion(question => {
-    const predicate = question.visibleWhen?.conditions[0]
-    if (predicate && 'value' in predicate) predicate.value = next
-  })
+const sourceDate = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(financialSource.value.asOf)))
+function isChoice(question: SurveyQuestion | undefined): question is Extract<SurveyQuestion, { type: 'select' | 'multiselect' | 'checkboxes' }> {
+  return question?.type === 'select' || question?.type === 'multiselect' || question?.type === 'checkboxes'
 }
 function choiceLabel(index: number, language: 'en' | 'fr', next: string) {
   changeQuestion(question => {
-    if (question.type === 'select' && question.options[index]) question.options[index].label[language] = next
+    if (isChoice(question) && question.options[index]) question.options[index].label[language] = next
   })
 }
 function addChoice() {
   changeQuestion(question => {
-    if (question.type !== 'select' || question.options.length >= 50) return
+    if (!isChoice(question) || question.options.length >= 50) return
     let sequence = question.options.length + 1
     while (question.options.some(option => option.value === `choice_${sequence}`)) sequence++
     question.options.push({ value: `choice_${sequence}`, label: { en: `Choice ${sequence}`, fr: `Choix ${sequence}` } })
@@ -161,16 +144,48 @@ function addChoice() {
 }
 function removeChoice(choiceValue: string) {
   const question = selectedQuestion.value
-  if (question?.type !== 'select') return
+  if (!isChoice(question)) return
   if (question.options.length === 1) { status.value = 'keepChoice'; return }
   const referenced = props.definition.questions.some(item => item.visibleWhen?.conditions.some(predicate => predicate.questionId === question.id && 'value' in predicate && predicate.value === choiceValue))
   if (referenced) { status.value = 'choiceReferenced'; return }
-  changeQuestion(item => { if (item.type === 'select') item.options = item.options.filter(option => option.value !== choiceValue) })
+  const candidate = cloneDefinition()
+  const item = candidate.questions.find(entry => entry.id === question.id)
+  if (!isChoice(item)) return
+  item.options = item.options.filter(option => option.value !== choiceValue)
+  if (validateDefinition(props.definition, props.agencyId).kind === 'valid' && validateDefinition(candidate, props.agencyId).kind === 'invalid') {
+    status.value = 'choiceReferenced'
+    return
+  }
+  emit('update:definition', candidate)
+}
+function changeCurrency(event: Event) {
+  const currency = designerCurrencies.find(item => item === value(event))
+  if (currency) changeQuestion(question => { if (question.type === 'currency') question.currency = currency })
+}
+function changePresentation(event: Event) {
+  const presentation = value(event)
+  changeQuestion(question => {
+    if (question.type !== 'select') return
+    if (presentation === 'dropdown' || presentation === 'radio') question.presentation = presentation
+    else delete question.presentation
+  })
+}
+function changeUpload(key: 'maxFiles' | 'maxBytes' | 'accept', next: string) {
+  changeQuestion(question => {
+    if (question.type !== 'upload') return
+    if (key === 'accept') {
+      const accept = next.split(',').map(item => item.trim()).filter(Boolean)
+      if (accept.length) question.accept = accept
+      else delete question.accept
+    } else if (next.trim()) question[key] = Number(next) * (key === 'maxBytes' ? 1048576 : 1)
+    else delete question[key]
+  })
 }
 function changeFinancial(input: { scope?: 'all' | 'staff' | 'supplies'; cadence?: 'monthly' | 'quarterly'; balanceEnforcement?: 'mandatory' | 'advisory' }) {
   changeQuestion(question => {
     if (question.type !== 'claim' && question.type !== 'forecast') return
     question.config = createFinancialConfig({
+      agencyId: props.agencyId,
       scope: input.scope ?? budgetScope.value,
       cadence: input.cadence ?? question.config.cadence ?? 'monthly',
       balanceEnforcement: input.balanceEnforcement ?? question.config.balanceEnforcement ?? 'mandatory',
@@ -191,6 +206,8 @@ function cadenceChanged(event: Event) {
 }
 function issueText(issue: DefinitionIssue) {
   const path = issue.path.join('.')
+  if (path === 'designer.closesOn' && issue.message.includes('Closing date'))
+    return locale.value === 'en' ? 'The closing date must be on or after the opening date.' : 'La date de fermeture doit suivre ou être égale à la date d’ouverture.'
   if (path.startsWith('title')) return copy.value.invalidTitle
   if (path.includes('.label')) return copy.value.invalidLabel
   if (path.includes('.hint')) return copy.value.invalidHint
@@ -206,7 +223,7 @@ function issueControl(issue: DefinitionIssue) {
   if (path[0] === 'title') return `forms-title-${language}`
   if (path[0] === 'questions' && typeof path[1] === 'number' && path[2] === 'options' && typeof path[3] === 'number') {
     const question = props.definition.questions[path[1]]
-    const option = question?.type === 'select' ? question.options[path[3]] : undefined
+    const option = isChoice(question) ? question.options[path[3]] : undefined
     if (option) return `forms-choice-${option.value}-${language}`
   }
   if (path.includes('label')) return `forms-question-label-${language}`
@@ -323,7 +340,7 @@ defineExpose({ focusErrors })
             </a>
           </li>
         </ol>
-        <gcds-select select-id="forms-add-type" name="forms-add-type" :label="copy.addType" :value="addType" validate-on="other" :lang="locale" @gcdsChange="selectKind"><option v-for="kind in kinds" :key="kind" :value="kind">{{ copy[kind] }}</option></gcds-select>
+        <gcds-select select-id="forms-add-type" name="forms-add-type" :label="copy.addType" :value="addType" validate-on="other" :lang="locale" @gcdsChange="selectKind"><option v-for="kind in kinds" :key="kind" :value="kind">{{ copy[kind === 'currency' ? 'currencyAmount' : kind] }}</option></gcds-select>
         <gcds-button type="button" button-role="secondary" :disabled="definition.questions.length + (addType === 'repeat' ? 2 : 1) > maximumFields" @click="add">{{ copy.add }}</gcds-button>
         <p v-if="definition.questions.length + (addType === 'repeat' ? 2 : 1) > maximumFields">{{ copy.fieldLimit }}</p>
       </nav>
@@ -332,7 +349,9 @@ defineExpose({ focusErrors })
           <h3 id="forms-inspector-heading" tabindex="-1">{{ copy.settings }}</h3>
           <gcds-input id="forms-title-en" :error-message="controlError('forms-title-en')" input-id="forms-title-en" name="forms-title-en" :label="copy.englishTitle" :value="definition.title.en" :lang="locale" required maxlength="200" validate-on="other" @gcdsInput="title('en', value($event))" />
           <gcds-input id="forms-title-fr" :error-message="controlError('forms-title-fr')" input-id="forms-title-fr" name="forms-title-fr" :label="copy.frenchTitle" :value="definition.title.fr" :lang="locale" required maxlength="200" validate-on="other" @gcdsInput="title('fr', value($event))" />
-          <gcds-select select-id="forms-attachments" name="forms-attachments" :label="copy.attachmentPolicy" :hint="copy.attachmentsHelp" :value="definition.attachments?.enabled ? 'yes' : 'no'" validate-on="other" :lang="locale" @gcdsChange="change(item => { item.attachments = { enabled: value($event) === 'yes' } })"><option value="yes">{{ copy.yes }}</option><option value="no">{{ copy.no }}</option></gcds-select>
+          <gcds-select v-if="definition.attachments || !definition.designer" select-id="forms-attachments" name="forms-attachments" :label="copy.attachmentPolicy" :hint="copy.attachmentsHelp" :value="definition.attachments?.enabled ? 'yes' : 'no'" validate-on="other" :lang="locale" @gcdsChange="change(item => { item.attachments = { enabled: value($event) === 'yes' } })"><option value="yes">{{ copy.yes }}</option><option value="no">{{ copy.no }}</option></gcds-select>
+          <DesignerSettings :definition="definition" :locale="locale" @update:definition="emit('update:definition', $event)" />
+          <DesignerStructure :definition="definition" :locale="locale" @update:definition="emit('update:definition', $event)" />
         </template>
         <template v-else>
           <h3 id="forms-inspector-heading" tabindex="-1">{{ selectedQuestion.label[locale] || copy.selectedField }}</h3>
@@ -346,7 +365,7 @@ defineExpose({ focusErrors })
           <template v-if="selectedQuestion.type === 'repeat'">
             <p>{{ copy.repeatHelp }}</p><gcds-input id="forms-question-limit" :error-message="controlError('forms-question-limit')" input-id="forms-question-limit" name="forms-question-limit" :label="copy.repeatLimit" :hint="copy.repeatLimitHint" :value="limitDrafts[selectedQuestion.id] ?? String(selectedQuestion.maxItems)" inputmode="numeric" validate-on="other" :lang="locale" @gcdsInput="limit(value($event))" />
           </template>
-          <section v-if="selectedQuestion.type === 'select'" class="subsection">
+          <section v-if="isChoice(selectedQuestion)" class="subsection">
             <h4>{{ copy.choices }}</h4>
             <div v-for="(option, index) in selectedQuestion.options" :key="option.value" class="choice">
               <p>{{ copy.choiceId }}: <strong>{{ option.value }}</strong></p>
@@ -356,11 +375,18 @@ defineExpose({ focusErrors })
             </div>
             <gcds-button type="button" button-role="secondary" :disabled="selectedQuestion.options.length >= 50" @click="addChoice">{{ copy.addChoice }}</gcds-button>
           </section>
-          <section v-if="selectedQuestion.type !== 'repeat' && (earlierChoices.length || selectedQuestion.visibleWhen)" class="subsection">
-            <h4>{{ copy.condition }}</h4>
-            <gcds-select select-id="forms-condition-source" name="forms-condition-source" :label="copy.conditionSource" :value="selectedQuestion.visibleWhen?.conditions[0]?.questionId ?? ''" validate-on="other" :lang="locale" @gcdsChange="changeCondition(value($event))"><option value="">{{ copy.always }}</option><option v-for="question in earlierChoices" :key="question.id" :value="question.id">{{ question.label[locale] }} · {{ question.id }}</option></gcds-select>
-            <gcds-select v-if="conditionSource" select-id="forms-condition-value" name="forms-condition-value" :label="copy.conditionValue" :value="conditionValue" validate-on="other" :lang="locale" @gcdsChange="changeConditionValue(value($event))"><option v-for="option in conditionSource.options" :key="option.value" :value="option.value">{{ option.label[locale] }}</option></gcds-select>
-          </section>
+          <DesignerQuestionRules :definition="definition" :question-id="selectedQuestion.id" :locale="locale" @update:definition="emit('update:definition', $event)" />
+          <gcds-select v-if="selectedQuestion.type === 'select'" select-id="forms-choice-presentation" :label="copy.presentation" :lang="locale" :value="selectedQuestion.presentation ?? 'auto'" validate-on="other" @gcdsChange="changePresentation">
+            <option value="auto">{{ copy.automatic }}</option><option value="dropdown">{{ copy.dropdown }}</option><option value="radio">{{ copy.radios }}</option>
+          </gcds-select>
+          <gcds-select v-if="selectedQuestion.type === 'currency'" select-id="forms-currency" :label="copy.currency" :lang="locale" :value="selectedQuestion.currency" validate-on="other" @gcdsChange="changeCurrency">
+            <option v-for="currency in designerCurrencies" :key="currency" :value="currency">{{ currency }}</option>
+          </gcds-select>
+          <template v-if="selectedQuestion.type === 'upload'">
+            <gcds-input input-id="forms-upload-count" :label="copy.uploadCount" :lang="locale" inputmode="numeric" :value="String(selectedQuestion.maxFiles ?? uploadDefaults.maxFiles)" validate-on="other" @gcdsInput="changeUpload('maxFiles', value($event))" />
+            <gcds-input input-id="forms-upload-size" :label="copy.uploadSize" :lang="locale" inputmode="numeric" :value="String((selectedQuestion.maxBytes ?? uploadDefaults.maxBytes) / 1048576)" validate-on="other" @gcdsInput="changeUpload('maxBytes', value($event))" />
+            <gcds-input input-id="forms-upload-types" :label="copy.uploadTypes" :hint="copy.uploadTypesHint" :lang="locale" :value="selectedQuestion.accept?.join(',') ?? ''" validate-on="other" @gcdsInput="changeUpload('accept', value($event))" />
+          </template>
           <section v-if="selectedQuestion.type === 'claim' || selectedQuestion.type === 'forecast'" class="subsection">
             <h4>{{ copy.finance }}</h4><p>{{ copy.sourceContext }}: <strong>{{ financialSource.reference }}</strong></p>
             <dl><dt>{{ copy.currency }}</dt><dd>{{ financialSource.currency }}</dd><dt>{{ copy.agreementValue }}</dt><dd>{{ sourceAmount(financialSource.agreementValue) }}</dd><dt>{{ copy.alreadyClaimed }}</dt><dd>{{ sourceAmount(financialSource.alreadyClaimed) }}</dd><dt>{{ copy.sourceSnapshot }}</dt><dd>{{ sourceDate }}</dd></dl>

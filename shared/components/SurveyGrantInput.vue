@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GrantInput } from '../survey'
+import type { GrantInput } from '~/survey'
 defineProps<{ input: GrantInput; label: string; name: string; locale: 'en' | 'fr'; readonly?: boolean; error?: string; currency?: string }>()
 const emit = defineEmits<{ change: [value: string] }>()
 function update(event: Event) {

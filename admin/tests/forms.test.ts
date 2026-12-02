@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  addFormField, createFinancialConfig, createFormsState, createLocalForm, moveFormField,
+  addFormField, createFinancialConfig, createFormSection, createFormsState, createLocalForm, moveFormField,
   parseFormsState, publishFormRevision, removeFormField, saveFormDraft, validateDefinition,
 } from '../app/domain/forms'
-import { financialSource } from '../app/data/forms'
+import { extensionFormOpportunityId, extensionFormSection, financialSource, manualFormSection } from '../app/data/forms'
 import {
   centsText, emptyClaimAnswer, emptyForecastAnswer, financialAdvisories, financialAnswerCents, financialIssues,
-  financialMessage, financialPeriods, fieldRuleErrors, moneyCents, parseList, readClaimAnswer, resolveSurvey, validateAnswers, validateSurveyAnswers,
+  financialMessage, financialPeriods, fieldRuleErrors, moneyCents, parseList, readClaimAnswer, resolveAdvancedSurvey, resolveSurvey, validateAnswers, validateSurveyAnswers,
 } from '../app/survey'
 import type { FinancialIssue, FinancialQuestion, SurveyAnswers, SurveyDefinition, SurveyQuestion } from '../app/survey'
 import type { FormRecord } from '../app/domain/forms'
+import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
 import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '../app/survey/presentation'
 
 const at = '2026-11-11T13:00:00.000Z'
@@ -102,7 +103,7 @@ describe('form definition boundaries', () => {
   test('seeds restore with immutable published snapshots and no form subject', () => {
     const state = createFormsState()
     expect(parseFormsState(JSON.parse(JSON.stringify(state))).kind).toBe('valid')
-    expect(state.forms).toHaveLength(2)
+    expect(state.forms).toHaveLength(3)
     state.forms.forEach(record => {
       expect('subjectId' in record).toBe(false)
       expect('subjectId' in record.draft.definition).toBe(false)
@@ -137,14 +138,36 @@ describe('form definition boundaries', () => {
     expect(validateDefinition(unknown).kind).toBe('invalid')
   })
 
-  test('the authoring domain rejects runtime types and page structures without editor support', () => {
+  test('the authoring domain supports multiple pages and rejects field types without editor support', () => {
     const definition = structuredClone(firstRecord().draft.definition)
     definition.questions = definition.questions.map(question => question.id === 'q_1'
       ? { id: question.id, type: 'number', label: question.label, required: question.required } : question)
     expect(validateDefinition(definition).kind).toBe('invalid')
     const paged = structuredClone(firstRecord().draft.definition)
     paged.pages.push({ id: 'extra', title: { en: 'Extra', fr: 'Autre' }, questionIds: [], groups: [], branches: [] })
-    expect(validateDefinition(paged).kind).toBe('invalid')
+    expect(validateDefinition(paged).kind).toBe('valid')
+  })
+
+  test('the authored fixture imports as a detached draft and routes eligibility and supporting documents', () => {
+    const forms = createFormsState().forms
+    const sample = forms.find(record => record.id === 'form-community-access')
+    if (!sample) throw new Error('Missing designer fixture')
+    const parsed = validateDefinition(JSON.parse(JSON.stringify(sample.draft.definition)))
+    if (parsed.kind !== 'valid') throw new Error('Fixture does not round-trip')
+    const imported = createLocalForm({ forms, at, imported: parsed.definition })
+    expect(imported.id).not.toBe(sample.id)
+    expect(imported.published).toEqual([])
+    expect(imported.nextQuestionSequence).toBe(13)
+    const definition = imported.draft.definition
+    const exit = resolveAdvancedSurvey(definition, { q_1: 'no' })
+    expect(exit.pages.map(page => page.id)).toEqual(['eligibility'])
+    expect(exit.ending?.en).toContain('Canada')
+    const withBudget = resolveAdvancedSurvey(definition, {
+      q_1: 'yes', q_2: '6500', q_4: '["space"]', q_9: '[{"id":"r_1","value":""}]',
+    })
+    expect(withBudget.questionIds).toContain('q_7')
+    expect(withBudget.questionIds).toContain('q_10@r_1')
+    expect(resolveAdvancedSurvey(definition, { q_1: 'yes', q_2: '2500', q_4: '["space"]' }).questionIds).not.toContain('q_7')
   })
 
   test('corrupt restored records cannot replace source-backed financial values', () => {
@@ -419,5 +442,83 @@ describe('preview route and repetition', () => {
     page.questionIds = page.questionIds.filter(id => id !== 'q_2')
     group.questionIds.push('q_2')
     expect(validateDefinition(definition).kind).toBe('invalid')
+  })
+})
+
+describe('agency form catalogues', () => {
+  test('restores earlier manual forms in the seeded stream section with their identities and draft history', () => {
+    const current = createFormsState()
+    const forms = current.forms.map(({ sectionId, ...legacyRecord }) => legacyRecord)
+    const restored = parseFormsState({ version: 1, forms })
+    expect(restored).toEqual({ kind: 'valid', state: current })
+    expect(manualFundingRecords.some(item => item.kind === 'stream' && item.id === manualFormSection.streamId)).toBe(true)
+  })
+
+  test('extension seeds separate opportunity forms from stream sections and reject cross-agency restore', () => {
+    const extension = createFormsState('agency-extension')
+    expect(extension.forms.map(record => [record.sectionId, record.opportunityId])).toEqual([
+      [extensionFormSection.id, undefined], [undefined, extensionFormOpportunityId],
+    ])
+    expect(extensionFundingRecords.some(item => item.kind === 'opportunity' && item.id === extensionFormOpportunityId && item.parentId === extensionFormSection.streamId)).toBe(true)
+    expect(parseFormsState(extension, 'agency-manual').kind).toBe('invalid')
+    expect(parseFormsState(createFormsState(), 'agency-extension').kind).toBe('invalid')
+  })
+
+  test('round trips bilingual sections and multiple forms without conflating their funding associations', () => {
+    const agencyId = 'agency-extension'
+    const state = createFormsState(agencyId)
+    const streamId = extensionFormSection.streamId
+    const section = createFormSection({ sections: state.sections, streamId, input: { en: ' Wrap-up ', fr: ' Bilan ' } })
+    if (!section) throw new Error('Section not created')
+    expect(section).toEqual({ id: 'section-local-1', streamId, name: { en: 'Wrap-up', fr: 'Bilan' } })
+    state.sections.push(section)
+    expect(createFormSection({ sections: state.sections, streamId, input: { en: 'Review', fr: 'Examen' } })?.id).toBe('section-local-2')
+    for (const association of [{ sectionId: section.id }, { opportunityId: extensionFormOpportunityId }, { sectionId: section.id }]) {
+      state.forms.push(createLocalForm({ forms: state.forms, at, agencyId, association }))
+    }
+    const roundTrip = parseFormsState(JSON.parse(JSON.stringify(state)), agencyId)
+    expect(roundTrip).toEqual({ kind: 'valid', state })
+    expect(state.forms.filter(record => record.sectionId === section.id)).toHaveLength(2)
+    expect(state.forms.filter(record => record.opportunityId === extensionFormOpportunityId)).toHaveLength(2)
+    expect(parseFormsState({ ...state, sections: [extensionFormSection] }, agencyId).kind).toBe('invalid')
+    expect(createFormSection({ sections: state.sections, streamId, input: { en: 'Wrap-up', fr: ' ' } })).toBeNull()
+  })
+
+  test('draft saves and publications reject records from another agency and preserve the other catalogue', () => {
+    const agencyId = 'agency-extension'
+    const manual = createFormsState()
+    const before = structuredClone(manual)
+    const extension = createFormsState(agencyId)
+    const manualRecord = manual.forms[0]
+    const extensionRecord = extension.forms.find(record => record.opportunityId === extensionFormOpportunityId)
+    if (!manualRecord || !extensionRecord) throw new Error('Missing agency forms')
+
+    for (const commit of [saveFormDraft, publishFormRevision]) {
+      for (const [record, activeAgencyId] of [[manualRecord, agencyId], [extensionRecord, 'agency-manual']] as const) {
+        expect(commit({ agencyId: activeAgencyId, record, definition: record.draft.definition,
+          nextQuestionSequence: record.nextQuestionSequence, at }).kind).toBe('invalid')
+      }
+    }
+    const definition = structuredClone(extensionRecord.draft.definition)
+    definition.title = { en: 'Updated application', fr: 'Demande mise à jour' }
+    const saved = saveFormDraft({ agencyId, record: extensionRecord, definition, nextQuestionSequence: extensionRecord.nextQuestionSequence, at })
+    if (saved.kind !== 'saved') throw new Error('Extension draft not saved')
+    const published = publishFormRevision({ agencyId, record: saved.record, definition,
+      nextQuestionSequence: saved.record.nextQuestionSequence, at })
+    if (published.kind !== 'published') throw new Error('Extension draft not published')
+    expect(published.record.opportunityId).toBe(extensionFormOpportunityId)
+    expect(published.revision.definition.title).toEqual(definition.title)
+    expect(published.record.published[0]).toEqual(extensionRecord.published[0])
+    expect(manual).toEqual(before)
+  })
+
+  test('configures financial fields with the active agency capture only', () => {
+    const agencyId = 'agency-extension'
+    const state = createFormsState(agencyId)
+    const record = state.forms[0]
+    if (!record) throw new Error('Missing extension form')
+    const change = addFormField({ agencyId, definition: record.draft.definition, nextQuestionSequence: record.nextQuestionSequence, type: 'claim' })
+    expect(validateDefinition(change.definition, agencyId).kind).toBe('valid')
+    expect(validateDefinition(change.definition).kind).toBe('invalid')
   })
 })

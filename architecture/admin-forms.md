@@ -1,6 +1,14 @@
 # Administration forms
 
-The [Administration scope](admin-scope.md) approves local form development and records current verification status and its limits. App-owned source implements a bounded editor and preview. [Form domain](../admin/app/domain/forms.ts), [fixtures](../admin/app/data/forms.ts), and [form state](../admin/app/composables/useForms.ts) own the contracts below.
+The [Administration scope](admin-scope.md) approves local form development and records verification status. [Form domain](../admin/app/domain/forms.ts), [fixtures](../admin/app/data/forms.ts), and [form state](../admin/app/composables/useForms.ts) own the implemented contracts below.
+
+## Agency and funding context
+
+- Forms runs in the existing Administration shell. The catalogue and detail routes resolve records only for the active agency administrator. Root and users without an active agency receive a Workspace link. An inaccessible record gets the same recovery as a missing record.
+- An agreement's Forms link opens `/forms?stream=<id>` using the agreement's parent stream. The page resolves the stream against the active agency's funding catalogue, displays its bilingual title, and lists the stream's named sections. Each section has its own form list and Create form action. The inline Create section form requires both languages and focuses the new section heading on success.
+- `/forms?opportunity=<id>` validates the ID against `useAgencyFunding().opportunities`, shows the opportunity title, and lists and creates forms associated with that opportunity. A missing or inaccessible filter returns guidance and an All forms link. Form details link back to the associated section or opportunity when available.
+- Sections store an agency-local sequential ID, stream ID, and English and French names inside the agency catalogue. Section creation works on HTTP without a secure-context API. Heading IDs remain stable across language changes. A form belongs to one section or one opportunity. Section names and funding titles follow interface language. Locale changes preserve section drafts and editor state. Actor changes clear transient selections, editors, previews, and dialogs after the shell's discard flow.
+- Seeded manual forms and earlier browser-saved forms keep their IDs and existing routes under Agreement reporting on `manual-stream`. The extension seed contains Project reporting on `GCS-041-stream` and a separate application form for `GCS-041-opportunity`. Section creation uses official GCDS Input and Button, with inline validation. Existing publish and recovery confirmations retain their native dialogs.
 
 ## Form identity and versions
 
@@ -12,8 +20,10 @@ The [Administration scope](admin-scope.md) approves local form development and r
 
 ## Implemented editor catalogue
 
-- The [editor](../admin/app/components/forms/FormEditor.vue) uses ordered questions and one focused inspector. It exposes text, long text, single choice, repeat, Claim, and Forecast, plus form-level attachment policy.
-- The domain accepts one page without page branches, earlier single-choice equality conditions, and top-level repeating groups with ordinary text/choice children. Nested groups, arbitrary schema-v6 imports, other field kinds, dependent choices, and authored field rules are outside this editor.
+- The [editor](../admin/app/components/forms/FormEditor.vue) uses ordered questions and a focused inspector. It supports short and long text, single choice with dropdown or radio presentation, multi-select, checkbox groups, date, currency, address, contact, attestation, per-field upload, repeat, Claim, and Forecast. Older definitions retain their form-level attachment policy.
+- Configure pages, sections and subsections, field placement, ordered forward branches, and exits with bilingual messages. Field and section visibility uses one all-or-any condition set per rule. Field rules reuse the survey validator and its bilingual messages. They combine with existing required and financial checks. Existing repeats can contain upload fields. Nested repeats and dependent choices remain deferred.
+- Configurable respondent settings include bilingual introduction, privacy and confirmation, save-and-resume, a UTC submission window, and audience filters for organizations, types, programs, streams, and agreement context. Manual agencies can add bilingual organization types to their local catalogue. Extension agencies use fictional read-only options.
+- JSON export contains only the definition. JSON import validates the designer catalogue and creates a separate draft in the current funding context. The sharing panel simulates handing the editor role to another agency administrator, releasing it, and taking it up again. Forms storage and Reset demo own the simulation.
 - Current demo bounds are 12 forms, 50 fields per form, and 50 published revisions. These are source-enforced demonstration limits, not approved production cardinalities.
 - Form titles, prompts, hints, and choice labels have English and French values. IDs and choice values remain language-independent. Optional hints can be deliberately removed; Save and Publish require valid bilingual configuration.
 - A meaningful native form and one submit owner handle each task. Public GCDS `validate-on="other"`, labels, required state, inline errors, and the local error summary share the editor's validation timing. Success, invalid configuration, removal, and recovery retain task context and use explicit focus targets.
@@ -22,21 +32,21 @@ The [Administration scope](admin-scope.md) approves local form development and r
 
 ## App-owned runtime and financial fields
 
-- [Survey runtime](../admin/app/survey/README.md) owns the captured browser-safe schema-v6 TypeScript headless unit. [Provenance](../admin/app/survey/source-provenance.json) records the upstream capture and local changes; [MIT license](../admin/app/survey/vendor/LICENSE) remains with it. Imports stay within Admin; no Portal/sibling import, generated-build dependency, shared extraction, or Portal error-index/UI adapter is included.
+- [Survey runtime](../admin/app/survey/README.md) owns the captured browser-safe schema-v6 TypeScript headless unit. [Provenance](../admin/app/survey/source-provenance.json) records the upstream capture and local changes; [MIT license](../admin/app/survey/vendor/LICENSE) remains with it. Admin Preview and Portal use the same [respondent field renderer](../shared/components/SurveyRenderer.vue), financial controls, attachments, and field SFCs. Both apps keep their survey runtime and error-index adapters local. The Admin authoring catalogue retains its supported field set.
 - Admin independently declares official `@gcds-core/components` 1.7.0 and Zod 4.6.7. The local GCDS renderer, form state, publication, and permissions remain outside the headless library.
 - `designerSurveySchema.safeParse` validates structure and references. Domain validation also checks the supported catalogue, source consistency, stable identity allocation, and `financialConfigurationReady`; the definition schema alone permits incomplete financial categories.
 - Claim configures allowed budget combinations, reporting periods, final-claim status, and repeatable expense rows. Forecast configuration chooses 12 monthly or four quarterly periods. Cadence changes the blank answer shape, periods, labels, answer-length validation, and preview together.
 - The editor selects all/staff/supplies budget scope and mandatory/advisory balance enforcement. Currency, allocation, prior claims, source identity, and source timestamp remain the captured read-only fictional GCS values.
-- The financial fixture is a detached immutable capture of `gcs-agreement-2026-001` for `gcs-org-1001`. Its fictional identity matches organization context, but Forms imports no linking state. Changing an organization link never rewrites a form's financial snapshot.
+- The manual financial fixture is a detached immutable capture of `gcs-agreement-2026-001` for `gcs-org-1001`. Other agencies use a separately identified, deterministic fictional financial capture. Forms imports no linking state. Changing an organization link never rewrites a form's financial snapshot.
 - Exact BigInt minor-unit arithmetic distinguishes blank, invalid, and explicit zero. Recipient answer strings accept a comma or period decimal marker, at most two fractional digits, and no thousands separators. Canonical financial configuration retains dot-only parsing.
 - [Financial presentation](../admin/app/survey/presentation.ts) formats limit messages for Preview language and each field's configured currency. It adapts display text only; canonical issues, raw answer strings, definitions, and published snapshots remain unchanged.
 - The earlier temporary browser prototype's monthly/dot-only limitation is historical. It is not the current TypeScript runtime's support contract.
 
 ## Preview and independent language
 
-- `/forms/:id` retains form identity beside Configure, Preview, Save, Publish, and revision history. Configure/Preview preserve the current editor; changing the definition invalidates its previous preview session.
+- `/forms/:id` retains form identity beside Configure, Preview, Save, Publish, and revision history. Configure and Preview preserve the working definition; changing the definition invalidates its previous preview session.
 - An explicit Preview language choice starts from the header language when a form opens, then remains independent. The respondent subtree uses that choice for authored title/prompts, native control text, validation, dates, amounts, and financial messages. Header-language and same-record mode changes retain the choice and answers.
-- [Preview](../admin/app/components/forms/FormPreview.vue) uses the actual resolver and answer validator for the selected working definition or pinned revision. Hidden required fields do not produce visible required errors. Test answers are local and are never saved as recipient submissions or sent.
+- [Preview](../admin/app/components/forms/FormPreview.vue) steps through designed pages, exits, and confirmation. It uses the actual resolver and answer validator for the selected working definition or pinned revision. Hidden required fields do not produce visible required errors. Test answers are local and are never saved as recipient submissions or sent.
 - Restart, a different form/revision, or a changed definition clears preview answers and selected attachment metadata. Changing only Preview language preserves them. Attachment selection keeps name, size, media type, and local ID temporarily, clears the transient file selection, and retains no file bytes or upload.
 - Publication captures definitions and attachment policy, not Preview answers or metadata. Existing submitted definition/answer/attachment snapshots in the separate Portal remain independent.
 
@@ -44,4 +54,4 @@ The [Administration scope](admin-scope.md) approves local form development and r
 
 - App-owned domain tests cover identity/reference rules, immutable revisions, exact financial cadence/parsing, storage boundaries, and display-only financial formatting. Configured checks and required built journeys are in [Administration scope](admin-scope.md) and [Verification](verification.md); this document records no ephemeral pass count or acceptance verdict.
 - Built-static proof must exercise every exposed field, Save/Cancel/Publish/history, invalid configuration, conditional/repeated fields, both forecast cadences, blank/invalid/zero, both Preview languages, header-language retention, storage recovery, keyboard/focus, and narrow layouts.
-- The bounded editor is not a full schema-v6 designer or publication service. Scope expansion requires its own approval; source support and temporary prototype proof do not establish generated-app behavior.
+- The editor implements the simulated designer scope. [Form designer proposals](admin-form-designer-proposals.md) retains the decisions and deferred backlog.

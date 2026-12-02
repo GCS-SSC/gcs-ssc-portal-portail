@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { fundingFields, grantConfigurationReady } from '../survey'
-import type { GrantIssue, SurveyQuestion } from '../survey'
-import { useGrantElement } from '../survey/vendor/grant-editor'
-import { grantMessages } from '../locales/grants'
+import { fundingFields, grantConfigurationReady } from '~/survey'
+import type { GrantIssue, SurveyQuestion } from '~/survey'
+import { useGrantElement } from '~/survey/vendor/grant-editor'
+import { grantMessages } from '~/locales/grants'
 
 const props = defineProps<{
   question: Extract<SurveyQuestion, { type: 'budget' | 'activities' }>

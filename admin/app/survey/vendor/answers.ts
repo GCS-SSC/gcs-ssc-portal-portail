@@ -1,11 +1,14 @@
+import { readStructuredAnswer, readUploadAnswer, structuredAnswerError, uploadDefaults, uploadFileAllowed } from './designer-fields.js'
 import { getAnswer, isCalendarDate } from './values.js'
 import { isConditionallyRequired, evaluateFieldRules, ruleMessage, type RuleEvaluationOptions } from './field-rules.js'
 import { grantIssues, normalizeBudgetAnswer, readBudgetAnswer } from './grants.js'
 import { z } from 'zod'
 import { financialIssues, financialMessage } from './financial.js'
+import type { FinancialIssue } from './financial.js'
+import type { RuleFailure } from './field-rules.js'
 import type { AdvancedSurvey, SurveyDefinition } from './model.js'
 import { resolveSurvey } from './flow.js'
-import { baseQuestionId, parseChoices, parseList, parseTable, sourceKey } from './advanced.js'
+import { baseQuestionId, instanceKey, parseChoices, parseList, parseTable, sourceKey } from './advanced.js'
 export { isFieldRequired, type RuleEvaluationOptions } from './field-rules.js'
 export type SurveyAnswers = Record<string, string>
 export type SurveyError = 'required' | 'email' | 'number' | 'date' | 'choice' | 'length' | 'unknown' | 'rule'
@@ -15,6 +18,58 @@ export const answersSchema = z.record(
 ).refine((value) => new TextEncoder().encode(JSON.stringify(value)).byteLength <= 1024 * 1024,
   'Answers exceed 1 MiB')
 export { isCalendarDate } from './values.js'
+
+function repeatScopes(definition: SurveyDefinition): Map<string, readonly string[]> {
+  const lineage = new Map<string, readonly string[]>()
+  const visit = (groups: AdvancedSurvey['pages'][number]['groups'], scope: readonly string[]) => {
+    for (const group of groups) {
+      const current = group.repeatFor ? [...scope, group.repeatFor] : scope
+      for (const id of group.questionIds) lineage.set(id, current)
+      visit(group.groups, current)
+    }
+  }
+  for (const page of definition.pages) {
+    for (const id of page.questionIds) lineage.set(id, [])
+    visit(page.groups, [])
+  }
+  return lineage
+}
+
+/** Current display positions are separate from stable answer and row identifiers. */
+export function repeatInstanceOrdinals(input: { definition: SurveyDefinition; answers: SurveyAnswers; questionId: string }): readonly number[] | null {
+  const lineage = repeatScopes(input.definition)
+  const owners = lineage.get(baseQuestionId(input.questionId)), path = input.questionId.split('@').slice(1)
+  if (!owners || path.length !== owners.length) return null
+  const ordinals: number[] = []
+  for (const [slot, source] of owners.entries()) {
+    const depth = lineage.get(source)?.length
+    if (depth === undefined) return null
+    const position = parseList(input.answers[instanceKey(source, path.slice(0, depth))]).findIndex(row => row.id === path[slot])
+    if (position < 0) return null
+    ordinals.push(position + 1)
+  }
+  return ordinals
+}
+
+/** Remove only the selected source row's descendants, including currently hidden ones. */
+export function removeRepeatItem(input: { definition: SurveyDefinition; answers: SurveyAnswers; questionId: string; rowId: string }): SurveyAnswers {
+  const source = baseQuestionId(input.questionId)
+  const question = input.definition.questions.find(item => item.id === source)
+  if (!question || question.type !== 'repeat' && question.type !== 'list') return input.answers
+  const rows = parseList(input.answers[input.questionId])
+  if (!rows.some(row => row.id === input.rowId)) return input.answers
+  const lineage = repeatScopes(input.definition)
+  const scope = lineage.get(source)
+  if (!scope) return input.answers
+  const retained = Object.fromEntries(Object.entries(input.answers).filter(([key]) => {
+    const owners = lineage.get(baseQuestionId(key)), path = key.split('@').slice(1)
+    if (!owners || path.length !== owners.length) return true
+    const slot = owners.indexOf(source)
+    return slot < 0 || instanceKey(source, path.slice(0, scope.length)) !== input.questionId || path[slot] !== input.rowId
+  }))
+  return { ...retained, [input.questionId]: JSON.stringify(rows.filter(row => row.id !== input.rowId)) }
+}
+
 /** Same validator runs in any host renderer and at the API boundary. No coercion of blanks to zero. */
 export const validateAnswers = (
   definition: SurveyDefinition, answers: SurveyAnswers, mode: 'draft' | 'submit' = 'submit', options: RuleEvaluationOptions = {}
@@ -41,6 +96,19 @@ const validateAdvancedAnswers = (definition: AdvancedSurvey, answers: SurveyAnsw
     if (question.type === 'budget' || question.type === 'activities') {
       const issues = grantIssues(question, value, mode)
       if (issues.length) errors[key] = issues[0]!.code === 'required' ? 'required' : 'choice'
+      continue
+    }
+    if (question.type === 'address' || question.type === 'contact') {
+      const answer = readStructuredAnswer(question.type, value)
+      const populated = answer && Object.values(answer).some(part => part.trim())
+      const error = answer ? structuredAnswerError(question.type, value, mode === 'submit' && Boolean(question.required || populated)) : 'choice'
+      if (error) errors[key] = error
+      continue
+    }
+    if (question.type === 'upload') {
+      const files = readUploadAnswer(value)
+      if (!files || files.length > (question.maxFiles ?? uploadDefaults.maxFiles) || files.some(file => !uploadFileAllowed(file, question))) errors[key] = 'choice'
+      else if (mode === 'submit' && question.required && !files.length) errors[key] = 'required'
       continue
     }
     if (question.type === 'checkboxes' || question.type === 'multiselect') {
@@ -78,6 +146,8 @@ const validateAdvancedAnswers = (definition: AdvancedSurvey, answers: SurveyAnsw
     }
     if ((question.type === 'text' || question.type === 'textarea') && value.length > question.maxLength) errors[key] = 'length'
     if (question.type === 'email' && !z.email().safeParse(value).success) errors[key] = 'email'
+    if (question.type === 'attestation' && value !== 'yes') errors[key] = 'choice'
+    if (question.type === 'currency' && !/^-?\d+(?:\.\d{1,2})?$/.test(value)) errors[key] = 'number'
     if (question.type === 'number' &&
       (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value))))
       errors[key] = 'number'
@@ -115,19 +185,29 @@ export const validateSurveyAnswers = (
   return { answers: retained, errors }
 }
 
-/** Localized detail for the first failing rule per active answer; generic validation keeps stable codes. */
-export const fieldRuleErrors = (definition: SurveyDefinition, answers: SurveyAnswers,
-  mode: 'draft' | 'submit' = 'submit', locale: 'en' | 'fr' = 'en', options: RuleEvaluationOptions = {}): Record<string, string> => {
+export type FieldRuleFeedback = Readonly<{
+  message: string
+  source: { kind: 'rule'; failure: RuleFailure } | { kind: 'financial'; issue: FinancialIssue }
+}>
+
+/** First-detail provenance belongs to the same evaluation that supplies its message. */
+export const fieldRuleFeedback = (definition: SurveyDefinition, answers: SurveyAnswers,
+  mode: 'draft' | 'submit' = 'submit', locale: 'en' | 'fr' = 'en', options: RuleEvaluationOptions = {}): Record<string, FieldRuleFeedback> => {
   const baseErrors = validateAdvancedAnswers(definition, answers, mode, options, false)
   const active = new Set(resolveSurvey(definition, answers).questionIds)
-  const messages = Object.fromEntries(Object.entries(evaluateFieldRules(definition, answers, mode, baseErrors, active, options))
-    .map(([key, failure]) => [key, ruleMessage(failure, locale)]))
+  const feedback: Record<string, FieldRuleFeedback> = Object.fromEntries(Object.entries(evaluateFieldRules(definition, answers, mode, baseErrors, active, options))
+    .map(([key, failure]) => [key, { message: ruleMessage(failure, locale), source: { kind: 'rule', failure } }]))
   for (const key of active) {
     const question = definition.questions.find(item => item.id === baseQuestionId(key))
     if (question?.type !== 'claim' && question?.type !== 'forecast') continue
     const required = isConditionallyRequired(question, key, answers, active, new Map(definition.questions.map(item => [item.id, item])))
     const issue = financialIssues({ ...question, required }, getAnswer(answers, key), mode)[0]
-    if (issue) messages[key] = financialMessage(issue, locale)
+    if (issue) feedback[key] = { message: financialMessage(issue, locale), source: { kind: 'financial', issue } }
   }
-  return messages
+  return feedback
 }
+
+/** Localized detail for the first failing rule per active answer; generic validation keeps stable codes. */
+export const fieldRuleErrors = (definition: SurveyDefinition, answers: SurveyAnswers,
+  mode: 'draft' | 'submit' = 'submit', locale: 'en' | 'fr' = 'en', options: RuleEvaluationOptions = {}): Record<string, string> =>
+  Object.fromEntries(Object.entries(fieldRuleFeedback(definition, answers, mode, locale, options)).map(([key, feedback]) => [key, feedback.message]))

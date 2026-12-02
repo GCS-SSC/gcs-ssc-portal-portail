@@ -1,0 +1,50 @@
+import { expect, test } from 'bun:test'
+import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
+import { fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
+
+test('both fictional catalogues keep agreements under streams independently of opportunities', () => {
+  for (const [agencyId, records] of [
+    ['agency-manual', manualFundingRecords],
+    ['agency-extension', extensionFundingRecords],
+  ] as const) {
+    const withoutOpportunity = records.filter(item => item.kind !== 'opportunity')
+    expect(fundingStorageSchema.safeParse({ version: 1, agencies: { [agencyId]: withoutOpportunity } }).success).toBe(true)
+    const agreement = withoutOpportunity.find(item => item.kind === 'agreement')
+    expect(agreement?.parentId).toBe(records.find(item => item.kind === 'stream')?.id)
+  }
+})
+
+test('funding storage rejects broken financial ancestry and keeps zero amounts', () => {
+  const envelope = (records: typeof manualFundingRecords) => ({
+    version: 1, agencies: { 'agency-manual': records },
+  })
+  const missingParent = manualFundingRecords.filter(item => item.kind !== 'subsection')
+  const zeroAmount = manualFundingRecords.map(item => item.kind === 'lineItem' ? { ...item, amountCents: 0 } : item)
+  expect(fundingStorageSchema.safeParse(envelope(missingParent)).success).toBe(false)
+  expect(fundingStorageSchema.safeParse(envelope(zeroAmount)).success).toBe(true)
+})
+
+test('budget input preserves cents in English and French', () => {
+  expect(parseFundingAmount('18500.01')).toBe(1_850_001)
+  expect(parseFundingAmount('18500,01')).toBe(1_850_001)
+  expect(parseFundingAmount('0')).toBe(0)
+  for (const invalid of ['', '-1', '1.001', '10000000', '1e2']) {
+    expect(parseFundingAmount(invalid)).toBeNull()
+  }
+})
+
+test('agreement activities require an outcome from the agreement stream', () => {
+  const activity = manualFundingRecords.find(item => item.kind === 'activity')!
+  const outcome = manualFundingRecords.find(item => item.kind === 'outcome')!
+  const records = [...manualFundingRecords, {
+    ...outcome, id: 'other-outcome', parentId: 'other-stream',
+  }, {
+    ...manualFundingRecords.find(item => item.kind === 'stream')!, id: 'other-stream',
+  }]
+  const valid = (outcomeId: string) => fundingStorageSchema.safeParse({
+    version: 1, agencies: { 'agency-manual': records.map(item => item.id === activity.id ? { ...item, outcomeId } : item) },
+  }).success
+  expect(valid(outcome.id)).toBe(true)
+  expect(valid('other-outcome')).toBe(false)
+  expect(valid('missing-outcome')).toBe(false)
+})

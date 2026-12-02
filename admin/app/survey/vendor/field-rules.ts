@@ -8,11 +8,12 @@ import { compareDecimal, getAnswer, isCalendarDate } from './values.js'
 export interface RuleEvaluationOptions { today?: string }
 type Column = Extract<AdvancedQuestion, { type: 'table' }>['columns'][number]
 type Fail = (message: string, path?: (string | number)[]) => void
-const scalarTypes = ['text', 'textarea', 'email', 'number', 'date', 'select']
+const scalarTypes = ['text', 'textarea', 'email', 'number', 'currency', 'date', 'select']
+const decimalType = (type: string) => type === 'number' || type === 'currency'
 const textTypes = ['text', 'textarea', 'email']
 const numeric = (value: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(Number(value))
 const compatible = (a: { type: string }, b: { type: string }) => a.type === b.type || textTypes.includes(a.type) && textTypes.includes(b.type)
-const validLiteral = (type: string, value: string) => type === 'number' ? numeric(value) : type === 'date' ? isCalendarDate(value) : type === 'email' ? z.email().safeParse(value).success : Boolean(value.trim())
+const validLiteral = (type: string, value: string) => decimalType(type) ? numeric(value) : type === 'date' ? isCalendarDate(value) : type === 'email' ? z.email().safeParse(value).success : Boolean(value.trim())
 const rulesFor = (subject: AdvancedQuestion | Column): FieldRule[] => 'rules' in subject ? subject.rules ?? [] : []
 const distinct = (values: string[]) => new Set(values).size === values.length
 
@@ -33,7 +34,7 @@ export const validateFieldRules = (question: AdvancedQuestion, questionIndex: nu
       if (isColumn && !['compare', 'length', 'precision', 'format'].includes(rule.kind)) { bad('Table columns support comparison, length, precision and format rules'); continue }
       switch (rule.kind) {
         case 'required': checkCondition(rule.when, scope); break
-        case 'precision': if (subject.type !== 'number') bad('Precision requires a number question'); break
+        case 'precision': if (!decimalType(subject.type)) bad('Precision requires a number or currency question'); break
         case 'format': if (!['text', 'textarea'].includes(subject.type)) bad('Format rules require text'); break
         case 'length': case 'count': {
           let cap: number | undefined
@@ -55,8 +56,8 @@ export const validateFieldRules = (question: AdvancedQuestion, questionIndex: nu
           break
         }
         case 'compare': {
-          if (![...textTypes, 'number', 'date'].includes(subject.type)) bad('Comparisons require text, email, number or date')
-          if (!['number', 'date'].includes(subject.type) && !['equals', 'notEquals'].includes(rule.operator)) bad('Text comparisons only support matching or differing answers')
+          if (![...textTypes, 'number', 'currency', 'date'].includes(subject.type)) bad('Comparisons require text, email, number, currency or date')
+          if (!['number', 'currency', 'date'].includes(subject.type) && !['equals', 'notEquals'].includes(rule.operator)) bad('Text comparisons only support matching or differing answers')
           if (rule.target.kind === 'value') {
             if (!validLiteral(subject.type, rule.target.value)) bad('Rule requires a valid typed literal')
           } else if (rule.target.kind === 'column') {
@@ -100,7 +101,7 @@ export const validateFieldRules = (question: AdvancedQuestion, questionIndex: nu
         }
       }
     }
-    const compare = (a: string, b: string) => subject.type === 'number' ? compareDecimal(a, b) : a < b ? -1 : a > b ? 1 : 0
+    const compare = (a: string, b: string) => decimalType(subject.type) ? compareDecimal(a, b) : a < b ? -1 : a > b ? 1 : 0
     const comparisons = rulesFor(subject).filter((rule): rule is Extract<FieldRule, { kind: 'compare' }> => rule.kind === 'compare' && rule.target.kind === 'value')
     let lower: { value: string; inclusive: boolean } | undefined, upper: { value: string; inclusive: boolean } | undefined, equal: string | undefined
     const excluded: string[] = []
@@ -169,7 +170,7 @@ const answerCount = (question: AdvancedQuestion, value: string) => {
   return value.trim() ? 1 : 0
 }
 const normalize = (type: string, value: string) => {
-  if (type !== 'number') return value.trim()
+  if (!decimalType(type)) return value.trim()
   const [whole, fraction = ''] = value.replace(/^-/, '').split('.')
   const normalized = `${(whole || '0').replace(/^0+(?=\d)/, '')}${fraction.replace(/0+$/, '') ? `.${fraction.replace(/0+$/, '')}` : ''}`
   return `${value.startsWith('-') && normalized !== '0' ? '-' : ''}${normalized}`
@@ -187,7 +188,7 @@ const offsetDate = (value: string, days: number) => {
   return isCalendarDate(result) ? result : undefined
 }
 const comparisonPasses = (operator: Extract<FieldRule, { kind: 'compare' }>['operator'], type: string, a: string, b: string) => {
-  const order = type === 'number' ? compareDecimal(a, b) : a < b ? -1 : a > b ? 1 : 0
+  const order = decimalType(type) ? compareDecimal(a, b) : a < b ? -1 : a > b ? 1 : 0
   return { equals: order === 0, notEquals: order !== 0, greaterThan: order > 0, greaterThanOrEqual: order >= 0, lessThan: order < 0, lessThanOrEqual: order <= 0 }[operator]
 }
 export type RuleFailure = { rule: FieldRule; bound?: 'min' | 'max'; targetLabel?: { en: string; fr: string }; type?: string; row?: number; columnLabel?: { en: string; fr: string } }

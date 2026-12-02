@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { moneyDraftFits } from '../../domain/money.js'
 import { moneyCents, centsText } from './grants.js'
 import { isCalendarDate } from './values.js'
 
@@ -37,7 +38,7 @@ export const emptyFinancialConfig = (): FinancialConfig => {
 export const financialAnswerMaxBytes = 240 * 1024
 const answerFits = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength <= financialAnswerMaxBytes
 const rawFits = (raw: string) => new TextEncoder().encode(raw).byteLength <= financialAnswerMaxBytes
-const answerAmount = z.string().max(30)
+const answerAmount = z.string().refine(value => moneyDraftFits(value, 30))
 export const financialAnswerCents = (value: string): bigint => moneyCents(value.replace(',', '.'))
 const answerChoice = z.string().max(64)
 const rowId = z.string().regex(/^r_[a-zA-Z0-9_-]{1,40}$/)
@@ -151,7 +152,7 @@ export const financialIssues = (question: FinancialQuestion, raw: string, mode: 
 export const financialAdvisories = (question: FinancialQuestion, raw: string): FinancialIssue[] =>
   question.config.balanceEnforcement === 'advisory' ? evaluateFinancialIssues(question, raw).filter(isBalanceIssue) : []
 
-export const financialMessage = (issue: FinancialIssue, locale: 'en' | 'fr' = 'en'): string => {
+export const financialMessage = (issue: FinancialIssue, locale: 'en' | 'fr' = 'en', displayLimit?: string): string => {
   const messages = locale === 'fr' ? {
     date: 'Saisissez une date valide.',
     size: 'Cette réponse financière est trop longue. Réduisez le nombre ou la longueur des entrées.',
@@ -169,5 +170,5 @@ export const financialMessage = (issue: FinancialIssue, locale: 'en' | 'fr' = 'e
     overAgreement: 'The entered total cannot exceed the available balance: {limit}.',
     overSubsection: 'The combined subsection amount cannot exceed its remaining amount: {limit}.'
   }
-  return messages[issue.code].replace('{limit}', 'limit' in issue ? issue.limit : '')
+  return messages[issue.code].replace('{limit}', 'limit' in issue ? displayLimit ?? issue.limit : '')
 }

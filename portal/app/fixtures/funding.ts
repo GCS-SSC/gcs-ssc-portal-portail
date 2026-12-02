@@ -1,5 +1,6 @@
 import type { SurveyDefinition, SurveyQuestion } from '../survey/vendor/model'
 import { surveySchema } from '../survey/vendor/model'
+import { designedFundingForm, designedOpportunities } from './designed-forms'
 
 const t = (en: string, fr: string) => ({ en, fr })
 
@@ -83,6 +84,7 @@ export const archivedApplicationExamples = [
 
 export const fundingOpportunities: Opportunity[] = [
   ...opportunities,
+  ...designedOpportunities,
   ...archivedApplicationExamples.map(({ id, title, description }): Opportunity => ({
     id, title, description, objectives: [description], applicants: ['nonprofit'], regions: ['canada'],
     minimum: 5000, maximum: 50000, funder: 'community', opens: '2026-06-01', closes: '2026-08-31', closed: true
@@ -160,5 +162,5 @@ const digitalForm = surveySchema.parse({
 })
 
 export function fundingForm(opportunityId: string) {
-  return opportunityId === 'digital-access' ? digitalForm : applicationForm
+  return designedFundingForm(opportunityId) ?? (opportunityId === 'digital-access' ? digitalForm : applicationForm)
 }

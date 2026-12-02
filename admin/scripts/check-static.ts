@@ -3,8 +3,16 @@ import { resolve } from 'node:path'
 
 const origin = process.env.ADMIN_STATIC_ORIGIN ?? 'http://127.0.0.1:4174'
 const seededPaths = [
+  '/workspace',
+  '/access',
+  '/funding',
+  '/portal-setup',
+  '/preview/journey',
   '/forms/form-activity-update',
   '/forms/form-financial-outlook',
+  '/forms/form-community-access',
+  '/forms/form-extension-activity',
+  '/forms/form-extension-application',
   '/organizations/portal-org-maple',
   '/organizations/portal-org-north',
   '/organizations/portal-org-harbour',

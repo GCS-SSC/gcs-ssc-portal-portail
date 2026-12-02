@@ -1,6 +1,12 @@
+import { TENANCY_STORAGE_KEY } from '../domain/tenancy'
+
 export const ADMIN_DEMO_STORAGE_KEYS = Object.freeze({
   forms: 'gcs-ssc-admin-forms-demo-v1',
-  organizations: 'gcs-ssc-admin-organizations-demo-v1'
+  agencyForms: 'gcs-ssc-admin-agency-forms-demo-v1',
+  organizations: 'gcs-ssc-admin-organizations-demo-v1',
+  portalSetup: 'gcs-ssc-admin-portal-setup-demo-v1',
+  tenancy: TENANCY_STORAGE_KEY,
+  funding: 'gcs-ssc-admin-funding-demo-v1'
 })
 type ConfirmationKind = 'discard' | 'reset'
 type ResetResult = { kind: 'complete' } | { kind: 'temporary' }

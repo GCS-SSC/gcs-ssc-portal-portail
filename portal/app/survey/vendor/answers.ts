@@ -1,3 +1,4 @@
+import { readStructuredAnswer, readUploadAnswer, structuredAnswerError, uploadDefaults, uploadFileAllowed } from './designer-fields.js'
 import { getAnswer, isCalendarDate } from './values.js'
 import { isConditionallyRequired, evaluateFieldRules, ruleMessage, type RuleEvaluationOptions } from './field-rules.js'
 import { grantIssues, normalizeBudgetAnswer, readBudgetAnswer } from './grants.js'
@@ -97,6 +98,19 @@ const validateAdvancedAnswers = (definition: AdvancedSurvey, answers: SurveyAnsw
       if (issues.length) errors[key] = issues[0]!.code === 'required' ? 'required' : 'choice'
       continue
     }
+    if (question.type === 'address' || question.type === 'contact') {
+      const answer = readStructuredAnswer(question.type, value)
+      const populated = answer && Object.values(answer).some(part => part.trim())
+      const error = answer ? structuredAnswerError(question.type, value, mode === 'submit' && Boolean(question.required || populated)) : 'choice'
+      if (error) errors[key] = error
+      continue
+    }
+    if (question.type === 'upload') {
+      const files = readUploadAnswer(value)
+      if (!files || files.length > (question.maxFiles ?? uploadDefaults.maxFiles) || files.some(file => !uploadFileAllowed(file, question))) errors[key] = 'choice'
+      else if (mode === 'submit' && question.required && !files.length) errors[key] = 'required'
+      continue
+    }
     if (question.type === 'checkboxes' || question.type === 'multiselect') {
       const selected = parseChoices(value)
       if (value && (JSON.stringify(selected) !== value || selected.some(id => !question.options.some(option => option.value === id)))) errors[key] = 'choice'
@@ -132,6 +146,8 @@ const validateAdvancedAnswers = (definition: AdvancedSurvey, answers: SurveyAnsw
     }
     if ((question.type === 'text' || question.type === 'textarea') && value.length > question.maxLength) errors[key] = 'length'
     if (question.type === 'email' && !z.email().safeParse(value).success) errors[key] = 'email'
+    if (question.type === 'attestation' && value !== 'yes') errors[key] = 'choice'
+    if (question.type === 'currency' && !/^-?\d+(?:\.\d{1,2})?$/.test(value)) errors[key] = 'number'
     if (question.type === 'number' &&
       (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value))))
       errors[key] = 'number'

@@ -2,6 +2,8 @@ import { validateFieldRules, validateUniqueReferences } from './field-rules.js'
 import { budgetConfigSchema, activityConfigSchema } from './grants.js'
 import { financialConfigSchema } from './financial.js'
 import { z } from 'zod'
+import { isCalendarDate } from './values.js'
+import { designerCurrencies, uploadSettings } from './designer-fields.js'
 export const questionTypes = ['text', 'email', 'number', 'date', 'select'] as const
 export const identifier = z
   .string()
@@ -86,7 +88,7 @@ export const fieldRuleSchema: z.ZodType<FieldRule> = z.discriminatedUnion('kind'
 ])
 export const destinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('page'), pageId: identifier }).strict(),
-  z.object({ kind: z.literal('end') }).strict()
+  z.object({ kind: z.literal('end'), message: bilingualDescription.optional() }).strict()
 ])
 const advancedOption = z.object({ value: identifier, label: bilingualText }).strict()
 const advancedBase = z.object({
@@ -105,7 +107,7 @@ export const advancedQuestionSchema = z.discriminatedUnion('type', [
   advancedBase.extend({ type: z.literal('email') }),
   advancedBase.extend({ type: z.literal('number') }),
   advancedBase.extend({ type: z.literal('date') }),
-  advancedBase.extend({ type: z.literal('select'), options: choiceOptions,
+  advancedBase.extend({ type: z.literal('select'), options: choiceOptions, presentation: z.enum(['dropdown', 'radio']).optional(),
     dependsOn: z.object({ questionId: identifier, optionsByValue: z.record(identifier, choiceOptions) }).strict().optional() }),
   advancedBase.extend({ type: z.literal('list'), maxItems: z.number().int().min(1).max(50).default(10) }),
   advancedBase.extend({ type: z.literal('repeat'), maxItems: z.number().int().min(1).max(50).default(10) }),
@@ -120,7 +122,14 @@ export const grantQuestionSchema = z.discriminatedUnion('type', [
 ])
 export const tableTotalsModes = ['none', 'rows', 'columns', 'both'] as const
 const tableQuestionSchema = advancedQuestionSchema.options[7].extend({ totals: z.enum(tableTotalsModes).optional() })
-export const extendedQuestionSchema = z.union([advancedQuestionSchema, tableQuestionSchema, advancedBase.extend({ type: z.literal('checkboxes'), options: choiceOptions }), advancedBase.extend({ type: z.literal('multiselect'), options: choiceOptions }), grantQuestionSchema, advancedBase.extend({ type: z.literal('textarea'), maxLength: z.number().int().min(1).max(5000).default(2000) })])
+const designerQuestionSchemas = [
+  advancedBase.extend({ type: z.literal('currency'), currency: z.enum(designerCurrencies) }),
+  advancedBase.extend({ type: z.literal('address') }),
+  advancedBase.extend({ type: z.literal('contact') }),
+  advancedBase.extend({ type: z.literal('attestation') }),
+  advancedBase.extend({ type: z.literal('upload'), ...uploadSettings }),
+] as const
+export const extendedQuestionSchema = z.union([...designerQuestionSchemas, advancedQuestionSchema, tableQuestionSchema, advancedBase.extend({ type: z.literal('checkboxes'), options: choiceOptions }), advancedBase.extend({ type: z.literal('multiselect'), options: choiceOptions }), grantQuestionSchema, advancedBase.extend({ type: z.literal('textarea'), maxLength: z.number().int().min(1).max(5000).default(2000) })])
 const ruleExtensions = { rules: z.array(fieldRuleSchema).min(1).max(20).optional() }
 type ExtendedQuestion = z.infer<typeof extendedQuestionSchema>
 export type RuleQuestion =
@@ -129,6 +138,7 @@ export type RuleQuestion =
   | (Omit<Extract<ExtendedQuestion, { type: 'table' }>, 'columns'> & { rules?: FieldRule[]; totals?: typeof tableTotalsModes[number];
     columns: (Extract<ExtendedQuestion, { type: 'table' }>['columns'][number] & { rules?: FieldRule[] })[] })
 export const ruleQuestionSchema: z.ZodType<RuleQuestion> = z.union([
+  ...designerQuestionSchemas.map(schema => schema.extend(ruleExtensions)),
   ...advancedQuestionSchema.options.filter(schema => schema !== advancedQuestionSchema.options[7] && schema !== advancedQuestionSchema.options[8]).map(schema => schema.extend(ruleExtensions)),
   advancedQuestionSchema.options[8], tableQuestionSchema.extend({ ...ruleExtensions, columns: z.array(tableColumn.extend(ruleExtensions)).min(1).max(20) }),
   advancedBase.extend({ type: z.literal('checkboxes'), options: choiceOptions, ...ruleExtensions }),
@@ -162,8 +172,27 @@ export const advancedPageSchema = z.object({
   branches: z.array(z.object({ when: conditionSchema, destination: destinationSchema }).strict()).max(20),
   next: destinationSchema.optional()
 }).strict()
+const audienceIds = z.array(identifier).max(50).refine(ids => new Set(ids).size === ids.length).optional()
+export const designedFormSettingsSchema = z.object({
+  intro: bilingualDescription.optional(),
+  privacy: bilingualDescription.optional(),
+  confirmation: bilingualDescription.optional(),
+  saveAndResume: z.boolean().optional(),
+  opensOn: z.iso.date().optional(),
+  closesOn: z.iso.date().optional(),
+  audience: z.object({
+    organizationIds: audienceIds,
+    organizationTypeIds: audienceIds,
+    programIds: audienceIds,
+    streamIds: audienceIds,
+    agreementStatus: z.enum(['active', 'inactive', 'none']).optional(),
+    agreementOrganizationIds: audienceIds,
+    agreementOrganizationTypeIds: audienceIds,
+  }).strict().optional(),
+}).strict()
+export type DesignedFormSettings = z.infer<typeof designedFormSettingsSchema>
 const surveyBase = z.object({
-  schemaVersion: z.literal(6), attachments: attachmentPolicySchema.optional(),
+  schemaVersion: z.literal(6), attachments: attachmentPolicySchema.optional(), designer: designedFormSettingsSchema.optional(),
   submissionTitleQuestionId: identifier.optional(),
   title: bilingualText, description: bilingualDescription.optional(),
   questions: z.array(questionSchema).min(1).max(200),
@@ -177,6 +206,9 @@ export type SurveyDestination = z.infer<typeof destinationSchema>
 const validateAdvancedDefinition = (value: AdvancedSurvey, context: z.RefinementCtx) => {
   const fail = (message: string, path?: (string | number)[]) => context.addIssue({ code: 'custom', message, path })
   if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 240 * 1024) fail('Survey exceeds 240 KiB')
+  const settings = value.designer
+  if (settings?.opensOn && settings.closesOn && settings.opensOn > settings.closesOn)
+    fail('Closing date must be on or after the opening date', ['designer', 'closesOn'])
   const used = new Set<string>()
   const questions = new Map(value.questions.map((question) => [question.id, question]))
   if (questions.size !== value.questions.length) fail('Question IDs must be unique')
@@ -192,12 +224,18 @@ const validateAdvancedDefinition = (value: AdvancedSurvey, context: z.Refinement
         fail('Conditions must reference an earlier accessible question'); continue
       }
       const question = questions.get(predicate.questionId)!
-      if ((question.type === 'budget' || question.type === 'activities' || question.type === 'claim' || question.type === 'forecast') && !['answered', 'notAnswered'].includes(predicate.operator))
+      if (['budget', 'activities', 'claim', 'forecast', 'address', 'contact', 'upload'].includes(question.type) && !['answered', 'notAnswered'].includes(predicate.operator))
         fail('Structured elements only support answered or unanswered conditions')
-      if (predicate.operator === 'greaterThan' || predicate.operator === 'lessThan')
-        if (question.type !== 'number' || !/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(predicate.value)
-          || !Number.isFinite(Number(predicate.value)))
-          fail('Numeric comparisons require a number question and decimal value')
+      const ordering = predicate.operator === 'greaterThan' || predicate.operator === 'lessThan'
+      if (ordering || predicate.operator === 'equals' || predicate.operator === 'notEquals') {
+        if (question.type === 'date') {
+          if (!isCalendarDate(predicate.value)) fail('Date comparisons require a calendar date')
+        } else if (ordering || question.type === 'currency') {
+          if (!['number', 'currency'].includes(question.type) || !/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(predicate.value)
+            || !Number.isFinite(Number(predicate.value)))
+            fail('Numeric comparisons require a number or currency question and decimal value')
+        }
+      }
       if (predicate.operator === 'contains' && !['text', 'textarea', 'list', 'checkboxes', 'multiselect'].includes(question.type))
         fail('Contains requires a text or list question')
       if (question.type === 'checkboxes' || question.type === 'multiselect') {
@@ -232,7 +270,7 @@ const validateAdvancedDefinition = (value: AdvancedSurvey, context: z.Refinement
                 fail('Dependent choices must use this question’s options')
         }
         if (question.type === 'computed') for (const sourceId of question.sourceIds)
-          if (!placed.has(sourceId) || !accessible(sourceId, scope) || ['budget', 'activities', 'claim', 'forecast'].includes(questions.get(sourceId)?.type ?? ''))
+          if (!placed.has(sourceId) || !accessible(sourceId, scope) || ['budget', 'activities', 'claim', 'forecast', 'address', 'contact', 'upload'].includes(questions.get(sourceId)?.type ?? ''))
             fail('Computed fields need earlier accessible source questions')
       }
       placed.add(id)

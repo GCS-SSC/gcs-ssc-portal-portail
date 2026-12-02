@@ -1,7 +1,8 @@
 import type { Locale } from '~/domain/organizations'
 
 const en = {
-    organizations: 'Portal organizations', intro: 'Link a Portal organization to its internal GCS organization.', localOnly: 'Links are saved in this local demo. They do not update the separate Portal demo.',
+    organizations: 'Portal organizations',
+    noAgencyRecords: 'No Portal organization or GCS link records are available for this agency in the demo.', intro: 'Link a Portal organization to its internal GCS organization.', localOnly: 'Links are saved in this local demo. They do not update the separate Portal demo.',
     search: 'Find a Portal organization', searchHint: 'Search by name or full organization ID.', statusFilter: 'GCS link status', all: 'All organizations', linked: 'Linked', unlinked: 'Not linked',
     result: 'organization', results: 'organizations', noResults: 'No organizations match your search.', clearFilters: 'Clear filters', portalId: 'Portal organization ID', portalReference: 'Portal reference', location: 'Location',
     gcsLink: 'GCS organization link', currentGcs: 'Linked GCS organization', noLink: 'This Portal organization is not linked to a GCS organization.', gcsId: 'GCS organization ID', gcsReference: 'GCS reference', linkedOn: 'Linked locally',
@@ -24,7 +25,8 @@ const en = {
 }
 
 const fr = {
-    organizations: 'Organismes du Portail', intro: 'Liez un organisme du Portail à son organisme interne du SSC.', localOnly: 'Les liens sont enregistrés dans cette démo locale. Ils ne modifient pas la démo distincte du Portail.',
+    organizations: 'Organismes du Portail',
+    noAgencyRecords: 'La démo ne contient aucun organisme du Portail ni aucun lien au SSC pour cet organisme.', intro: 'Liez un organisme du Portail à son organisme interne du SSC.', localOnly: 'Les liens sont enregistrés dans cette démo locale. Ils ne modifient pas la démo distincte du Portail.',
     search: 'Trouver un organisme du Portail', searchHint: 'Recherchez par nom ou identifiant complet.', statusFilter: 'État du lien au SSC', all: 'Tous les organismes', linked: 'Lié', unlinked: 'Non lié',
     result: 'organisme', results: 'organismes', noResults: 'Aucun organisme ne correspond à votre recherche.', clearFilters: 'Effacer les filtres', portalId: 'Identifiant de l’organisme du Portail', portalReference: 'Référence du Portail', location: 'Lieu',
     gcsLink: 'Lien à l’organisme du SSC', currentGcs: 'Organisme du SSC lié', noLink: 'Cet organisme du Portail n’est lié à aucun organisme du SSC.', gcsId: 'Identifiant de l’organisme du SSC', gcsReference: 'Référence du SSC', linkedOn: 'Lien enregistré localement',

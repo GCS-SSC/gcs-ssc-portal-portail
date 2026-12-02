@@ -1,7 +1,10 @@
-import { readonly, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { createOrganizationRepository, organizationDetail } from '~/domain/organizations'
-import type { LinkChange, OrganizationLinkState, OrganizationStorageStatus } from '~/domain/organizations'
+import type { LinkChange, OrganizationCommitResult, OrganizationLinkState, OrganizationSources, OrganizationStorageStatus } from '~/domain/organizations'
 import { initialOrganizationLinks, organizationSources } from '~/data/organizations'
+
+const emptySources: OrganizationSources = { portalOrganizations: [], gcsOrganizations: [], agreements: [], claims: [], forecasts: [] }
+const emptyState: OrganizationLinkState = { version: 1, links: [] }
 
 // This app is client-only. One owner keeps temporary saved links across route changes.
 let repository: ReturnType<typeof createOrganizationRepository> | null = null
@@ -25,32 +28,33 @@ function initialize() {
 
 export function useOrganizations() {
   const { resetGeneration } = useAdminDemo()
-  initialize()
+  const { activeAgency, isRoot } = useAdminTenancy()
+  const available = computed(() => !isRoot.value && activeAgency.value?.id === 'agency-manual')
+  const sources = computed(() => available.value ? organizationSources : emptySources)
+  const state = computed(() => available.value ? savedState.value : emptyState)
 
-  function applyResetGeneration(generation: number) {
-    initialize()
+  function applyResetGeneration() {
+    if (available.value) initialize()
+    const generation = resetGeneration.value
     if (!repository || generation === appliedResetGeneration) return
     appliedResetGeneration = generation
     repository.reset()
     sync()
   }
 
-  applyResetGeneration(resetGeneration.value)
-  watch(resetGeneration, applyResetGeneration)
+  watch([available, resetGeneration], applyResetGeneration, { immediate: true, flush: 'sync' })
 
-  function changeLink(change: LinkChange) {
-    initialize()
-    if (!repository) throw new Error('Organization links are available only in the browser')
+  function changeLink(change: LinkChange): OrganizationCommitResult {
+    if (!available.value || !repository) return { kind: 'invalid', reason: 'unknown-portal', persistence: 'ready' }
     const result = repository.change(change)
     sync()
     return result
   }
 
   return {
-    sources: organizationSources,
-    state: readonly(savedState),
-    storageStatus: readonly(storageStatus),
-    detail: (portalOrganizationId: string) => organizationDetail({ sources: organizationSources, state: savedState.value, portalOrganizationId }),
+    available, sources,
+    storageStatus: computed(() => available.value ? storageStatus.value : 'ready'),
+    detail: (portalOrganizationId: string) => organizationDetail({ sources: sources.value, state: state.value, portalOrganizationId }),
     changeLink,
   }
 }

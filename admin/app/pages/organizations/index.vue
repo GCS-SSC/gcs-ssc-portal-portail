@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { agencyAccessCopy } from '~/locales/common'
 import { organizationCopy } from '~/locales/organizations'
 
 const { locale, localePath } = useLocale()
 const organizations = useOrganizations()
+const { activeAgency, actorId, isRoot } = useAdminTenancy()
+const access = computed(() => agencyAccessCopy[locale.value])
 const messages = computed(() => organizationCopy(locale.value))
 const query = ref('')
 const linkFilter = ref<'all' | 'linked' | 'unlinked'>('all')
 const rows = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase(locale.value)
-  return organizations.sources.portalOrganizations.flatMap(portalOrganization => {
+  return organizations.sources.value.portalOrganizations.flatMap(portalOrganization => {
     const detail = organizations.detail(portalOrganization.id)
     if (detail.kind !== 'found') return []
     const haystack = `${portalOrganization.name.en} ${portalOrganization.name.fr} ${portalOrganization.id} ${portalOrganization.reference}`.toLocaleLowerCase(locale.value)
@@ -31,11 +34,24 @@ function clearFilters() {
   query.value = ''
   linkFilter.value = 'all'
 }
+watch(actorId, clearFilters)
 </script>
 
 <template>
   <div class="organizations-page">
-    <h1>{{ messages.organizations }}</h1>
+    <template v-if="isRoot || !activeAgency">
+      <DemoPageHeading :title="access.heading" />
+      <p>{{ access.guidance }}</p>
+      <NuxtLink class="back-link" :to="localePath('/workspace')">{{ access.workspace }}</NuxtLink>
+    </template>
+    <template v-else-if="!organizations.available.value">
+      <DemoPageHeading :title="messages.organizations" />
+      <p>{{ activeAgency.name }}</p>
+      <p>{{ messages.noAgencyRecords }}</p>
+      <NuxtLink class="back-link" :to="localePath('/workspace')">{{ access.workspace }}</NuxtLink>
+    </template>
+    <template v-else>
+    <DemoPageHeading :title="messages.organizations" />
     <p class="prose">{{ messages.intro }}</p>
     <p class="demo-note">{{ messages.localOnly }}</p>
 
@@ -75,6 +91,7 @@ function clearFilters() {
       <p>{{ messages.noResults }}</p>
       <gcds-button type="button" button-role="secondary" :lang="locale" @gcdsClick="clearFilters">{{ messages.clearFilters }}</gcds-button>
     </div>
+    </template>
   </div>
 </template>
 

@@ -1,7 +1,7 @@
+import { readStructuredAnswer, readUploadAnswer } from './designer-fields.js'
 import { z } from 'zod'
 import { financialAnswerCount } from './financial.js'
-import { readActivityAnswer, readBudgetAnswer } from './grants.js'
-import { compareDecimal, getAnswer } from './values.js'
+import { compareDecimal, getAnswer, isCalendarDate } from './values.js'
 import type { AdvancedGroup, AdvancedQuestion, AdvancedSurvey, SurveyCondition } from './model.js'
 import type { SurveyAnswers } from './answers.js'
 
@@ -73,14 +73,20 @@ export const sourceKey = (id: string, path: string[], active: ReadonlySet<string
 }
 const valueFor = (question: AdvancedQuestion, key: string, answers: SurveyAnswers) => {
   if (question.type === 'checkboxes' || question.type === 'multiselect') return parseChoices(getAnswer(answers, key)).join(', ')
+  if (question.type === 'upload') return readUploadAnswer(getAnswer(answers, key))?.length ? 'answered' : ''
+  if (question.type === 'address' || question.type === 'contact') {
+    const answer = readStructuredAnswer(question.type, getAnswer(answers, key))
+    return Object.values(answer ?? {}).some(value => value.trim()) ? 'answered' : ''
+  }
   if (question.type === 'repeat') {
     const count = parseList(getAnswer(answers, key)).length
     return count ? String(count) : ''
   }
   if (question.type === 'list') return parseList(getAnswer(answers, key)).map((item) => item.value).join(', ')
   if (question.type === 'claim' || question.type === 'forecast') return financialAnswerCount(question, getAnswer(answers, key)) ? 'answered' : ''
-  if (question.type === 'budget') return readBudgetAnswer(getAnswer(answers, key))?.rows.length ? 'answered' : ''
-  if (question.type === 'activities') return readActivityAnswer(getAnswer(answers, key))?.rows.length ? 'answered' : ''
+  if (question.type === 'budget' || question.type === 'activities') {
+    try { return JSON.parse(answers[key] ?? '{}').rows?.length ? 'answered' : '' } catch { return '' }
+  }
   return getAnswer(answers, key)
 }
 export const computedValue = (question: Extract<AdvancedQuestion, { type: 'computed' }>, path: string[],
@@ -91,6 +97,8 @@ export const computedValue = (question: Extract<AdvancedQuestion, { type: 'compu
     const source = questions.get(id)
     return key && source ? valueFor(source, key, answers) : ''
   })
+
+const isDecimal = (value: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(Number(value))
 
 /** Conditions in a repeated group resolve against the nearest repeated instance. */
 export const matchesAdvancedCondition = (condition: SurveyCondition, path: string[],
@@ -106,12 +114,16 @@ export const matchesAdvancedCondition = (condition: SurveyCondition, path: strin
     if (predicate.operator === 'notAnswered') return !value.trim()
     if (!value.trim()) return false
     switch (predicate.operator) {
-      case 'equals': return value === predicate.value
-      case 'notEquals': return value !== predicate.value
+      case 'equals': case 'notEquals': {
+        if (question?.type === 'currency' && (!isDecimal(value) || !isDecimal(predicate.value))) return false
+        const matches = question?.type === 'currency' ? compareDecimal(value, predicate.value) === 0 : value === predicate.value
+        return predicate.operator === 'equals' ? matches : !matches
+      }
       case 'contains': return question?.type === 'checkboxes' || question?.type === 'multiselect' ? parseChoices(getAnswer(answers, key)).includes(predicate.value) : value.includes(predicate.value)
       case 'greaterThan': case 'lessThan': {
-        if (![value, predicate.value].every(decimal => /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(decimal) && Number.isFinite(Number(decimal)))) return false
-        const order = compareDecimal(value, predicate.value)
+        const date = question?.type === 'date'
+        if (![value, predicate.value].every(date ? isCalendarDate : isDecimal)) return false
+        const order = date ? value.localeCompare(predicate.value) : compareDecimal(value, predicate.value)
         return predicate.operator === 'greaterThan' ? order > 0 : order < 0
       }
     }
@@ -149,6 +161,7 @@ export const resolveAdvancedSurvey = (definition: AdvancedSurvey, answers: Surve
         groups: groups(group.groups, currentPath)
       }))
     })
+  let ending: { en: string; fr: string } | undefined
   let index = 0
   while (index < definition.pages.length) {
     const page = definition.pages[index]!
@@ -159,7 +172,10 @@ export const resolveAdvancedSurvey = (definition: AdvancedSurvey, answers: Surve
     pages.push({ ...page, questionIds, groups: resolvedGroups,
       activeQuestionIds: [...questionIds, ...allIds(resolvedGroups)] })
     const target = page.branches.find((branch) => visible(branch.when, []))?.destination ?? page.next
-    if (target?.kind === 'end') break
+    if (target?.kind === 'end') {
+      ending = target.message
+      break
+    }
     const nextIndex = target?.kind === 'page'
       ? definition.pages.findIndex((candidate) => candidate.id === target.pageId) : index + 1
     if (nextIndex <= index) throw new Error('Invalid forward survey route')
@@ -170,5 +186,5 @@ export const resolveAdvancedSurvey = (definition: AdvancedSurvey, answers: Surve
     const question = questions.get(baseQuestionId(key))
     if (question?.type !== 'computed' && Object.hasOwn(answers, key)) retained[key] = answers[key]!
   }
-  return { pages, questionIds: [...active], answers: retained }
+  return { pages, questionIds: [...active], answers: retained, ...(ending ? { ending } : {}) }
 }

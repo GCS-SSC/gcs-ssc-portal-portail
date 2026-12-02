@@ -1,4 +1,8 @@
 const en = {
+  multiselect: 'Multi-select', checkboxes: 'Checkbox group', date: 'Date', currencyAmount: 'Currency amount',
+  address: 'Address', contact: 'Contact', attestation: 'Attestation', upload: 'File upload',
+  presentation: 'Single-choice presentation', automatic: 'Automatic (existing forms)', dropdown: 'Dropdown', radios: 'Radio buttons',
+  uploadCount: 'Maximum files', uploadSize: 'Maximum size per file (MiB)', uploadTypes: 'Allowed file types', uploadTypesHint: 'Separate extensions or MIME types with commas, for example .pdf,.png.',
   title: 'Forms', intro: 'Develop reusable forms, test their questions and keep local versions.',
   create: 'Create form', search: 'Search forms', open: 'Open form', allForms: 'All forms',
   noResults: 'No forms match your search.', limit: 'This demo supports up to 12 forms.',
@@ -15,7 +19,7 @@ const en = {
   historyHint: 'Published definitions stay unchanged. Preview a version without editing it.',
   version: 'Version', viewVersion: 'Preview version', publishTitle: 'Publish this local version?',
   publishBody: 'This creates a fixed local version of the form below. Earlier versions stay unchanged. The separate Portal demo is unaffected.',
-  missing: 'Form not found', missingBody: 'This form is unavailable in the local demo.',
+  missing: 'Form not found', missingBody: 'This form is unavailable in the selected agency.',
   settings: 'Form settings', questionList: 'Fields in this form', selectedField: 'Selected field',
   addType: 'Type of field to add', add: 'Add field', up: 'Move up', down: 'Move down', remove: 'Remove field',
   removeTitle: 'Remove this field?', removeBody: 'This removes the field from the draft. Removing a repeating source also removes its child fields. Published versions stay unchanged.',
@@ -61,6 +65,10 @@ const en = {
 
 type FormsCopy = { [Key in keyof typeof en]: string }
 const fr = {
+  multiselect: 'Sélection multiple', checkboxes: 'Groupe de cases à cocher', date: 'Date', currencyAmount: 'Montant en devise',
+  address: 'Adresse', contact: 'Personne-ressource', attestation: 'Attestation', upload: 'Téléversement de fichiers',
+  presentation: 'Présentation du choix unique', automatic: 'Automatique (formulaires existants)', dropdown: 'Liste déroulante', radios: 'Boutons radio',
+  uploadCount: 'Nombre maximal de fichiers', uploadSize: 'Taille maximale par fichier (Mio)', uploadTypes: 'Types de fichiers autorisés', uploadTypesHint: 'Séparez les extensions ou les types MIME par des virgules, par exemple .pdf,.png.',
   title: 'Formulaires', intro: 'Développez des formulaires réutilisables, testez leurs questions et conservez des versions locales.',
   create: 'Créer un formulaire', search: 'Rechercher des formulaires', open: 'Ouvrir le formulaire', allForms: 'Tous les formulaires',
   noResults: 'Aucun formulaire ne correspond à votre recherche.', limit: 'Cette démonstration permet de créer 12 formulaires au maximum.',
@@ -77,7 +85,7 @@ const fr = {
   historyHint: 'Les définitions publiées restent inchangées. Consultez une version sans la modifier.',
   version: 'Version', viewVersion: 'Aperçu de la version', publishTitle: 'Publier cette version locale?',
   publishBody: 'Une version locale fixe du formulaire ci-dessous sera créée. Les versions antérieures restent inchangées. Le Portail de démonstration distinct reste inchangé.',
-  missing: 'Formulaire introuvable', missingBody: 'Ce formulaire n’est pas disponible dans la démonstration locale.',
+  missing: 'Formulaire introuvable', missingBody: 'Ce formulaire est inaccessible dans l’organisme sélectionné.',
   settings: 'Paramètres du formulaire', questionList: 'Champs de ce formulaire', selectedField: 'Champ sélectionné',
   addType: 'Type de champ à ajouter', add: 'Ajouter un champ', up: 'Déplacer vers le haut', down: 'Déplacer vers le bas', remove: 'Retirer le champ',
   removeTitle: 'Retirer ce champ?', removeBody: 'Le champ sera retiré du brouillon. Le retrait d’une source répétitive retire aussi ses champs enfants. Les versions publiées restent inchangées.',
@@ -121,3 +129,30 @@ const fr = {
 } satisfies FormsCopy
 
 export const formsCopy = { en, fr }
+
+export const formScopeCopy = {
+  en: {
+    opportunity: 'Funding opportunity', opportunityForms: 'Opportunity forms', stream: 'Funding stream', sectionForms: 'Section forms',
+    createOpportunity: 'Create form for this opportunity',
+    unavailableTitle: 'Opportunity unavailable', unavailable: 'This funding opportunity is unavailable in the selected agency.',
+    streamUnavailableTitle: 'Stream unavailable', streamUnavailable: 'This funding stream is unavailable in the selected agency.',
+    noOpportunityForms: 'No forms match your search for this opportunity.', noSectionForms: 'No forms match your search in this section.',
+    createSection: 'Create section', createSectionForm: 'Create form in this section',
+    sectionEnglish: 'Section name in English', sectionFrench: 'Section name in French',
+    sectionRequired: 'Enter a name for the section.', sectionError: 'Enter an English and French name of 100 characters or fewer for this stream.',
+    chooseStream: 'Open an agreement in Funding to create a section for its stream.', funding: 'Go to Funding',
+    noSections: 'This stream has no form sections yet.',
+  },
+  fr: {
+    opportunity: 'Possibilité de financement', opportunityForms: 'Formulaires de la possibilité', stream: 'Volet de financement', sectionForms: 'Formulaires de la section',
+    createOpportunity: 'Créer un formulaire pour cette possibilité',
+    unavailableTitle: 'Possibilité non disponible', unavailable: 'Cette possibilité de financement est inaccessible dans l’organisme sélectionné.',
+    streamUnavailableTitle: 'Volet non disponible', streamUnavailable: 'Ce volet de financement est inaccessible dans l’organisme sélectionné.',
+    noOpportunityForms: 'Aucun formulaire ne correspond à votre recherche pour cette possibilité.', noSectionForms: 'Aucun formulaire ne correspond à votre recherche dans cette section.',
+    createSection: 'Créer une section', createSectionForm: 'Créer un formulaire dans cette section',
+    sectionEnglish: 'Nom de la section en anglais', sectionFrench: 'Nom de la section en français',
+    sectionRequired: 'Saisissez un nom pour la section.', sectionError: 'Saisissez un nom en anglais et en français d’au plus 100 caractères pour ce volet.',
+    chooseStream: 'Ouvrez une entente dans Financement pour créer une section pour son volet.', funding: 'Aller à Financement',
+    noSections: 'Ce volet ne contient encore aucune section de formulaires.',
+  },
+}

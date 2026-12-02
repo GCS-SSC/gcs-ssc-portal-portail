@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { moneyDraftFits } from '../../domain/money.js'
 
 const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/).refine(value => !['__proto__', 'constructor', 'prototype'].includes(value))
 const label = z.object({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) }).strict()
@@ -55,12 +56,13 @@ const rowId = z.string().regex(/^r_[a-zA-Z0-9_-]{1,40}$/)
 const text = z.string().max(5000)
 const pair = z.object({ en: text, fr: text }).strict()
 // Partial values are retained in drafts; submit checks required content separately.
-const fundingRow = z.object({ id: rowId, subtypeId: z.string().max(64), amount: z.string().max(30),
+const draftAmount = z.string().refine(value => moneyDraftFits(value, 30))
+const fundingRow = z.object({ id: rowId, subtypeId: z.string().max(64), amount: draftAmount,
   description: pair }).strict()
 export const budgetAnswerSchema = z.object({ version: z.literal(1), rows: z.array(z.object({
   id: rowId, fiscalYearId: z.string().max(64), costItemId: z.string().max(64),
   subsection: z.string().max(255), description: text, currency: z.string().max(3),
-  totalCost: z.string().max(30), programFunding: z.string().max(30), percentage: z.string().max(6),
+  totalCost: draftAmount, programFunding: draftAmount, percentage: z.string().max(6),
   otherFunding: z.array(fundingRow).max(50).refine(unique, 'Funding row IDs must be unique')
 }).strict()).max(100).refine(unique, 'Row IDs must be unique') }).strict()
 export const activityAnswerSchema = z.object({ version: z.literal(1), rows: z.array(z.object({

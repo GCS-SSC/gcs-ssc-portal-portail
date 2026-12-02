@@ -6,8 +6,8 @@ a:hover { color: var(--gcds-link-hover, #0535d2); }
 :focus-visible { outline: 3px solid var(--gcds-focus-border, #303fc5); outline-offset: 4px; }
 [hidden] { display: none !important; }
 .admin-shell { display: flex; flex-direction: column; min-height: 100vh; }
-.admin-main { flex: 1; padding-block: var(--gcds-spacing-200) var(--gcds-spacing-800); }
-.admin-main:focus { outline: 0; }
+.active-persona { overflow-wrap: anywhere; }
+#main-content:focus { outline: 0; }
 .admin-shell gcds-top-nav { background: var(--gcds-bg-light); }
 
 h1 { font: var(--gcds-heading-h1-desktop); margin-block: 0 1.5rem; }
@@ -26,7 +26,6 @@ dialog h2 { margin-top: 0; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; }
 
 @media (width < 48em) {
-  body { font: var(--gcds-font-text-mobile); }
   h1 { font: var(--gcds-heading-h1-mobile); }
   h2 { font: var(--gcds-heading-h3-mobile); }
   h3 { font: var(--gcds-heading-h5-mobile); }

@@ -1,24 +1,34 @@
 <script setup lang="ts">
-import { currencyInputError, displayCurrencyInput, invalidCurrencyInput } from '../domain/money'
+import { currencyInputError, displayCurrencyInput, invalidCurrencyInput } from '~/domain/money'
 import { computed, nextTick, onScopeDispose, ref, useId, watch } from 'vue'
-import { validateAnswers, fieldRuleFeedback, baseQuestionId, parseList, parseChoices, computedValue, sourceKey, presentFinancialMessage, presentOrdinaryMessage, removeRepeatItem, repeatInstanceOrdinals } from '../survey'
-import type { SurveyDefinition, SurveyAnswers, SurveyQuestion } from '../survey'
-import { useLocalErrorIndex } from '../composables/useLocalErrorIndex'
-import type { EditorErrorContext } from '../composables/useLocalErrorIndex'
-import type { Correction, QuestionProblem } from '../survey/error-presentation'
+import { validateAnswers, fieldRuleFeedback, isFieldRequired, baseQuestionId, parseList, parseChoices, computedValue, sourceKey, presentFinancialMessage, presentOrdinaryMessage, readUploadAnswer, removeRepeatItem, repeatInstanceOrdinals } from '~/survey'
+import type { SurveyDefinition, SurveyAnswers, SurveyQuestion } from '~/survey'
+import { useLocalErrorIndex } from '~/composables/useLocalErrorIndex'
+import type { EditorErrorContext } from '~/composables/useLocalErrorIndex'
+import type { Correction, QuestionProblem } from '~/survey/error-presentation'
 import SurveyFinancial from './SurveyFinancial.vue'
 import SurveyEntryNodes from './SurveyEntryNodes.vue'
-import { projectEntryLayout } from '../survey/entry-layout'
-import type { EntryNode, EntryOwner, EntryRenderNode, EntryRow, QuestionNode } from '../survey/entry-layout'
-const props = defineProps<{ definition: SurveyDefinition; modelValue: SurveyAnswers; locale: 'en' | 'fr'; readonly?: boolean; currencyQuestionId?: string; showErrors?: boolean; errorContext?: () => EditorErrorContext | null }>()
+import SurveyStructuredInput from './SurveyStructuredInput.vue'
+import SurveyMultiSelect from './SurveyMultiSelect.vue'
+import { projectEntryLayout } from '~/survey/entry-layout'
+import type { EntryNode, EntryOwner, EntryRenderNode, EntryRow, QuestionNode } from '~/survey/entry-layout'
+const props = defineProps<{ definition: SurveyDefinition; modelValue: SurveyAnswers; locale: 'en' | 'fr'; readonly?: boolean; pageId?: string; currencyQuestionId?: string; showErrors?: boolean; errorContext?: () => EditorErrorContext | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: SurveyAnswers] }>()
 const t = (en: string, fr: string) => props.locale === 'fr' ? fr : en
 const layout = computed(() => projectEntryLayout({ definition: props.definition, answers: props.modelValue }))
 const route = computed(() => layout.value.route)
+const displayedPages = computed(() => props.pageId
+  ? layout.value.pages.filter(part => part.page.id === props.pageId) : layout.value.pages)
+const activePageIds = computed(() => displayedPages.value.flatMap(part => part.page.activeQuestionIds))
 const errors = computed(() => props.showErrors ? validateAnswers(props.definition, props.modelValue) : {})
 const details = computed(() => props.showErrors ? fieldRuleFeedback(props.definition, props.modelValue, 'submit', props.locale) : {})
 const questions = computed(() => new Map(props.definition.questions.map(question => [question.id, question])))
-function questionFor(id: string) { return questions.value.get(baseQuestionId(id)) }
+const activeQuestions = computed(() => new Set(route.value.questionIds))
+function questionFor(id: string) {
+  const question = questions.value.get(baseQuestionId(id))
+  if (!props.definition.designer || !question || question.required) return question
+  return isFieldRequired(question, id, props.modelValue, activeQuestions.value, questions.value) ? { ...question, required: true } : question
+}
 function update(id: string, next: string) {
   if (!props.readonly) emit('update:modelValue', { ...props.modelValue, [id]: next })
 }
@@ -30,6 +40,7 @@ function errorFor(id: string) {
   const code = errors.value[id]
   if (!code) return ''
   const detail = details.value[id], question = questionFor(id)
+  if (question?.type === 'currency' && code === 'number') return currencyInputError(props.locale, question.currency)
   if (question?.id === props.currencyQuestionId && invalidCurrencyInput(props.modelValue[id] ?? '')) return currencyInputError(props.locale)
   if (detail?.source.kind === 'financial' && (question?.type === 'claim' || question?.type === 'forecast'))
     return presentFinancialMessage({ issue: detail.source.issue, locale: props.locale, currency: question.config.currency })
@@ -37,7 +48,8 @@ function errorFor(id: string) {
 }
 function label(question: SurveyQuestion, id: string) {
   const row = repeatInstanceOrdinals({ definition: props.definition, answers: props.modelValue, questionId: id })?.join('.')
-  return `${question.label[props.locale]}${row ? ` (${t('contact', 'personne-ressource')} ${row})` : ''}`
+  const repeatedLabel = props.definition.designer ? t('entry', 'entrée') : t('contact', 'personne-ressource')
+  return `${question.label[props.locale]}${row ? ` (${repeatedLabel} ${row})` : ''}`
 }
 function options(question: Extract<SurveyQuestion, { type: 'select' }>, id: string) {
   return question.options.map(option => ({ id: `${id}-${option.value}`, label: option.label[props.locale], value: option.value, checked: props.modelValue[id] === option.value }))
@@ -68,6 +80,8 @@ function updateItem(id: string, rowId: string, next: string) {
 }
 function readonlyValue(question: SurveyQuestion, id: string) {
   const raw = props.modelValue[id] ?? ''
+  if (question.type === 'attestation' && raw === 'yes') return t('Confirmed', 'Confirmé')
+  if (question.type === 'currency' && raw) return displayCurrencyInput(raw, props.locale, question.currency)
   if (question.type === 'number' && question.id === props.currencyQuestionId && raw) return displayCurrencyInput(raw, props.locale)
   if (question.type === 'select') return question.options.find(option => option.value === raw)?.label[props.locale] ?? t('Not answered', 'Sans réponse')
   if (question.type === 'checkboxes' || question.type === 'multiselect') {
@@ -80,14 +94,15 @@ function readonlyValue(question: SurveyQuestion, id: string) {
 const root = ref<HTMLElement | null>(null)
 const problems = computed<QuestionProblem[]>(() => {
   const active = new Set(route.value.questionIds)
-  const order = [...route.value.pages.flatMap(page => page.activeQuestionIds), ...Object.keys(errors.value).filter(id => !active.has(id))]
+  const order = props.pageId ? activePageIds.value
+    : [...activePageIds.value, ...Object.keys(errors.value).filter(id => !active.has(id))]
   return order.flatMap(id => {
     const code = errors.value[id]
     if (!code) return []
     const question = questionFor(id), feedback = details.value[id], rule = feedback?.source.kind === 'rule' ? feedback.source.failure.rule : null
     const kind = question?.type === 'claim' || question?.type === 'forecast' ? 'financial'
-      : question?.type === 'repeat' || question?.type === 'list' ? 'group'
-      : question && ['text', 'email', 'number', 'textarea', 'select'].includes(question.type) ? 'ordinary' : 'unsupported'
+      : question && ['repeat', 'list', 'address', 'contact', 'upload', 'date', 'attestation', 'checkboxes', 'multiselect'].includes(question.type) ? 'group'
+      : question && ['text', 'email', 'number', 'currency', 'textarea', 'select'].includes(question.type) ? 'ordinary' : 'unsupported'
     return [{ question: id, label: question ? label(question, id) : `${t('Unrecognized saved answer', 'Réponse enregistrée non reconnue')} « ${id} »`,
       kind, code, message: errorFor(id), feedback, raw: props.modelValue[id] ?? '',
       configuration: question?.type === 'claim' || question?.type === 'forecast' ? JSON.stringify(question.config) : '',
@@ -111,23 +126,25 @@ const actionId = (key: string) => opaqueId('actions', key)
 function rowLabel(row: EntryRow) {
   const question = questionFor(row.owner.questionId)
   const source = question ? label(question, row.owner.questionId) : t('Entry', 'Entrée')
-  const ordinal = `${row.kind === 'repeat' ? t('Contact', 'Personne-ressource') : t('Entry', 'Entrée')} ${row.ordinal}`
+  const ordinal = `${row.kind === 'repeat' && !props.definition.designer ? t('Contact', 'Personne-ressource') : t('Entry', 'Entrée')} ${row.ordinal}`
   return [...new Set([source, ordinal])].join(' · ')
 }
 function entryLegend(node: EntryNode) {
   const question = questionFor(node.row.owner.questionId)
   const source = question ? label(question, node.row.owner.questionId) : t('Entry', 'Entrée')
-  const ordinal = `${node.row.kind === 'repeat' ? t('Contact', 'Personne-ressource') : t('Entry', 'Entrée')} ${node.row.ordinal}`
+  const ordinal = `${node.row.kind === 'repeat' && !props.definition.designer ? t('Contact', 'Personne-ressource') : t('Entry', 'Entrée')} ${node.row.ordinal}`
   return [...new Set([source, ordinal, node.group.title[props.locale]])].filter(Boolean).join(' · ')
 }
 function sourceRows(node: QuestionNode): readonly EntryRow[] {
   return node.kind === 'repeat-source' ? node.orphanRows : node.kind === 'list-source' ? node.rows : []
 }
 function findEntry(nodes: readonly EntryRenderNode[], key: string): EntryNode | undefined {
-  for (const node of nodes) if (node.kind === 'entry') {
-    if (node.key === key) return node
-    const nested = findEntry(node.children, key)
-    if (nested) return nested
+  for (const node of nodes) {
+    if (node.kind === 'entry' && node.key === key) return node
+    if ('children' in node) {
+      const nested = findEntry(node.children, key)
+      if (nested) return nested
+    }
   }
 }
 function continueEntry(row: EntryRow, event: MouseEvent) {
@@ -306,7 +323,7 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
 <template>
   <div ref="root" class="survey-renderer" :lang="locale">
     <section v-if="!readonly && showErrors && index.entries.length" class="local-error-index" :aria-labelledby="titleId">
-      <h3 :id="titleId">{{ t('Correct these answers', 'Corrigez les réponses suivantes') }}</h3>
+      <h3 :id="titleId" tabindex="-1">{{ t('Correct these answers', 'Corrigez les réponses suivantes') }}</h3>
       <ol role="list" class="local-error-blocks">
         <li v-for="block in index.blocks" :key="block.key">
           <template v-if="block.kind === 'claim-row' && block.entries.length > 1 && block.entries[0]">
@@ -333,10 +350,10 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
     </section>
     <div role="status"><p v-if="notice">{{ notice }}</p></div>
     <div role="status"><p v-if="entryNotice">{{ entryNotice }}</p></div>
-    <section v-for="part in layout.pages" :key="part.page.id" class="survey-page" :aria-label="part.page.title[locale]">
-      <h3 v-if="route.pages.length > 1" class="survey-page-heading">{{ part.page.title[locale] }}</h3>
+    <section v-for="part in displayedPages" :key="part.page.id" class="survey-page" :aria-label="part.page.title[locale]">
+      <h3 v-if="!pageId && (definition.pages.length > 1 || definition.designer)" class="survey-page-heading">{{ part.page.title[locale] }}</h3>
       <p v-if="part.page.description">{{ part.page.description[locale] }}</p>
-      <SurveyEntryNodes :nodes="part.nodes" :locale="locale" :readonly="readonly" :entry-id="entryId" :action-id="actionId" :entry-legend="entryLegend" :row-label="rowLabel" @remove="removeItem" @continuation="continueEntry">
+      <SurveyEntryNodes :nodes="part.nodes" :locale="locale" :readonly="readonly" :section-level="pageId ? 3 : 4" :entry-id="entryId" :action-id="actionId" :entry-legend="entryLegend" :row-label="rowLabel" @remove="removeItem" @continuation="continueEntry">
       <template #question="{ node }"><template v-for="id in [node.id]" :key="id">
         <div v-if="questionFor(id)" class="survey-field">
           <template v-for="question in [questionFor(id)]" :key="question?.id">
@@ -356,13 +373,33 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
               </fieldset>
               <SurveyTable v-else-if="question.type === 'table'" :question="question" :field-id="id" :model-value="modelValue[id] ?? ''" :locale="locale" :readonly="readonly" :error="errorFor(id)" @update:model-value="update(id, $event)" />
               <SurveyGrant v-else-if="question.type === 'budget' || question.type === 'activities'" :question="question" :field-id="id" :model-value="modelValue[id] ?? ''" :locale="locale" :readonly="readonly" :error="errorFor(id)" @update:model-value="update(id, $event)" />
+              <div v-else-if="question.type === 'address' || question.type === 'contact'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <SurveyStructuredInput :kind="question.type" :field-id="id" :label="label(question, id)" :hint="question.hint?.[locale]" :locale="locale" :raw="modelValue[id] ?? ''" :required="question.required" :readonly="readonly" :error="errorFor(id)" @change="update(id, $event)" />
+              </div>
+              <div v-else-if="question.type === 'upload'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <SurveyAttachments :field="question" :field-label="label(question, id)" :model-value="readUploadAnswer(modelValue[id] ?? '') ?? []" :locale="locale" :readonly="readonly" :error="errorFor(id)" @update:model-value="update(id, $event.length ? JSON.stringify($event) : '')" />
+              </div>
               <dl v-else-if="readonly || question.type === 'computed'" class="survey-answer"><dt>{{ label(question, id) }}</dt><dd>{{ readonlyValue(question, id) }}</dd></dl>
-              <SurveyDateInput v-else-if="question.type === 'date'" :locale="locale" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error="errorFor(id)" @change="update(id, $event)" />
-              <gcds-checkboxes v-else-if="question.type === 'checkboxes' || question.type === 'multiselect'" validate-on="other" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]" :value.prop="parseChoices(modelValue[id])" :options="JSON.stringify(question.options.map(option => ({ id: id + '-' + option.value, value: option.value, label: option.label[locale] })))" :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, JSON.stringify($event.detail))" />
+              <div v-else-if="question.type === 'date'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <SurveyDateInput :locale="locale" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error="errorFor(id)" @change="update(id, $event)" />
+              </div>
+              <div v-else-if="question.type === 'attestation'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <gcds-checkboxes validate-on="other" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]"
+                  :value.prop="modelValue[id] === 'yes' ? ['yes'] : []"
+                  :options="JSON.stringify([{ id: id + '-yes', label: t('I confirm', 'Je confirme'), value: 'yes' }])"
+                  :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, $event.detail?.includes('yes') ? 'yes' : '')" />
+              </div>
+              <div v-else-if="question.type === 'multiselect' && definition.designer" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <SurveyMultiSelect :field-id="id" :locale="locale" :label="label(question, id)" :hint="question.hint?.[locale]"
+                  :options="question.options" :selected="parseChoices(modelValue[id])" :required="question.required" :error="errorFor(id)" @change="update(id, JSON.stringify($event))" />
+              </div>
+              <div v-else-if="question.type === 'checkboxes' || question.type === 'multiselect'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1">
+                <gcds-checkboxes validate-on="other" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]" :value.prop="parseChoices(modelValue[id])" :options="JSON.stringify(question.options.map(option => ({ id: id + '-' + option.value, value: option.value, label: option.label[locale] })))" :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, JSON.stringify($event.detail))" />
+              </div>
               <gcds-textarea v-error-control="{ kind: 'ordinary', question: id }" validate-on="other" v-else-if="question.type === 'textarea'" :lang="locale" :textarea-id="id" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error-message="errorFor(id)" :maxlength="question.maxLength" rows="5" @gcdsInput="update(id, value($event))" />
-              <gcds-radios v-error-control="{ kind: 'ordinary', question: id }" validate-on="other" v-else-if="question.type === 'select' && question.options.length <= 7" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :options="JSON.stringify(options(question, id))" :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, value($event))" />
+              <gcds-radios v-error-control="{ kind: 'ordinary', question: id }" validate-on="other" v-else-if="question.type === 'select' && (question.presentation === 'radio' || !question.presentation && question.options.length <= 7)" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :options="JSON.stringify(options(question, id))" :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, value($event))" />
               <gcds-select v-error-control="{ kind: 'ordinary', question: id }" validate-on="other" v-else-if="question.type === 'select'" :lang="locale" :select-id="id" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error-message="errorFor(id)" @gcdsChange="update(id, value($event))"><option value="">{{ t('Choose an option', 'Choisissez une option') }}</option><option v-for="option in question.options" :key="option.value" :value="option.value">{{ option.label[locale] }}</option></gcds-select>
-              <SurveyCurrencyInput v-else-if="question.type === 'number' && question.id === currencyQuestionId" v-error-control="{ kind: 'ordinary', question: id }" :field-id="id" :label="label(question, id)" :locale="locale" :value="modelValue[id] ?? ''" :required="question.required" :hint="question.hint?.[locale]" :error="errorFor(id)" @change="update(id, $event)" />
+              <SurveyCurrencyInput v-else-if="question.type === 'currency' || question.type === 'number' && question.id === currencyQuestionId" :currency="question.type === 'currency' ? question.currency : undefined" v-error-control="{ kind: 'ordinary', question: id }" :field-id="id" :label="label(question, id)" :locale="locale" :value="modelValue[id] ?? ''" :required="question.required" :hint="question.hint?.[locale]" :error="errorFor(id)" @change="update(id, $event)" />
               <gcds-input v-error-control="{ kind: 'ordinary', question: id }" validate-on="other" v-else-if="question.type === 'text' || question.type === 'email' || question.type === 'number'" :lang="locale" :input-id="id" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :type="question.type === 'email' ? 'email' : 'text'" :inputmode="question.type === 'number' ? 'decimal' : undefined" :value="modelValue[id] ?? ''" :required="question.required" :error-message="errorFor(id)" @gcdsInput="update(id, value($event))" />
               <p v-else>{{ t('This field type is outside the representative demo templates.', 'Ce type de champ ne fait pas partie des modèles représentatifs de la démonstration.') }}</p>
             </template>

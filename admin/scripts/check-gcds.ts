@@ -86,7 +86,10 @@ function checkTemplate(file: string, children: TemplateAst['children']) {
 }
 
 const targets = process.argv.slice(2)
-if (!targets.length) targets.push(fileURLToPath(new URL('../app/', import.meta.url)))
+if (!targets.length) targets.push(
+  fileURLToPath(new URL('../app/', import.meta.url)),
+  fileURLToPath(new URL('../../shared/components/', import.meta.url)),
+)
 const files = new Set<string>()
 for (const target of targets) {
   const path = resolve(target)

@@ -200,7 +200,7 @@ const history = computed(() => {
 
 <template>
   <article v-if="agreement" class="portal-submission claim-page">
-    <PortalPageHeading :title="heading" />
+    <DemoPageHeading :title="heading" />
     <div class="claim-identity">
       <p><NuxtLink :to="agreementPath">{{ agreement.title[locale] }}</NuxtLink> <span>{{ agreement.reference }}</span></p>
       <p>{{ t('Project delivery', 'Livraison du projet') }} · {{ roleLabel }}</p>

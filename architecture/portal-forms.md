@@ -60,3 +60,10 @@
 - Submission captures form definitions, answers, and attachment metadata. Read-only history uses that snapshot so later template changes cannot rewrite submitted history.
 
 Unit verification covers required fields, conditional branches, repetition, exact totals, explicit zero, blank and invalid input, and both forecast cadences.
+
+## Simulated designer-authored forms
+
+- The Funding catalogue includes four Portal-owned published definitions that demonstrate the Admin designer contract. Community connections also includes a fictional progress check-in under Other Forms. Admin edits and simulated publications stay in Admin's own state.
+- Community access project demonstrates bilingual intro and privacy copy, project screening, dropdown and radio choices, checkbox and multi-select questions, date and currency input, structured site and contact fields, PDF metadata selection inside and outside a repeat, and attestation. Online-only delivery skips the site page. In-person training shows the additional training question. A project outside Canada takes a bilingual early exit.
+- Designer-authored applications render one reachable page at a time. Next validates current-page answers. Review validates the complete active route, presents read-only answers, and links back to individual pages for corrections. Submission keeps active answers only and shows the form's bilingual confirmation with the simulated receipt. Dedicated Claim and Forecast workspaces use their existing definitions and flows.
+- The example directory and test scenarios are in [Fictional designed forms](../portal/app/fixtures/designed-forms.ts).

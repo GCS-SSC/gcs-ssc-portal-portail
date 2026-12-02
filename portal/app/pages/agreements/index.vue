@@ -84,7 +84,7 @@ async function clear() {
 
 <template>
   <template v-if="blocked">
-    <PortalPageHeading :title="blocked.heading" />
+    <DemoPageHeading :title="blocked.heading" />
     <gcds-notice :lang="locale" notice-role="info" notice-title-tag="h2" :notice-title="blocked.title">
       <gcds-text margin-bottom="0">{{ blocked.hint }}</gcds-text>
     </gcds-notice>
@@ -96,7 +96,7 @@ async function clear() {
   </template>
 
   <template v-else>
-    <PortalPageHeading :title="title" :description="t('Search your agreements and find their program and funding details.', 'Recherchez vos ententes et consultez leur programme et leur financement.')" />
+    <DemoPageHeading :title="title" :description="t('Search your agreements and find their program and funding details.', 'Recherchez vos ententes et consultez leur programme et leur financement.')" />
     <div class="funding-catalogue">
       <gcds-input class="funding-search" input-id="agreements-search" name="agreements-search" :label="t('Search agreements', 'Rechercher des ententes')" :lang="locale" :value="keyword" validate-on="other" @gcdsInput="updateSearch" />
       <CatalogueSearchSidebar

@@ -59,7 +59,7 @@ const branches = computed(() => [
 
 <template>
   <div class="journey">
-    <PortalPageHeading :title="title" />
+    <DemoPageHeading :title="title" />
     <nav :aria-label="title">
       <div class="journey-agreements">
         <span>{{ t('Example agreement', 'Entente de démonstration') }}</span>

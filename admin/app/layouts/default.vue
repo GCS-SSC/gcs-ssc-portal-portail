@@ -3,6 +3,22 @@ const { locale, localePath, setLocale, t } = useLocale()
 const route = useRoute()
 const router = useRouter()
 const demo = useAdminDemo()
+const { isRoot, activeAgency, actorId, actorOptions, signOut } = useAdminTenancy()
+const { available: organizationsAvailable } = useOrganizations()
+const hasFundingBreadcrumb = computed(() => !!actorId.value && route.path === '/funding'
+  && route.query.record !== undefined && !!activeAgency.value)
+const isLogin = computed(() => route.path === '/')
+const activeActorLabel = computed(() => actorOptions.value.find(actor => actor.id === actorId.value)?.label ?? '')
+const navigation = computed(() => [
+  { path: '/workspace', label: t('workspace') },
+  { path: '/access', label: t('access') },
+  ...(!isRoot.value && activeAgency.value ? [
+    { path: '/portal-setup', label: t('portalSetup') },
+    { path: '/funding', label: t('funding') },
+    { path: '/forms', label: t('forms') },
+    ...(organizationsAvailable.value ? [{ path: '/organizations', label: t('organizations') }] : [])
+  ] : [])
+])
 const decisionDialog = useTemplateRef<HTMLDialogElement>('decisionDialog')
 const cancelButton = useTemplateRef<HTMLElement>('cancelButton')
 const resetFeedback = useTemplateRef<HTMLElement>('resetFeedback')
@@ -32,11 +48,15 @@ function finishDecision(accepted: boolean) {
   demo.resolveConfirmation(accepted)
   if (!accepted && decisionTrigger.value?.isConnected) decisionTrigger.value.focus({ preventScroll: true })
 }
+async function leaveWorkspace() {
+  const failure = await router.push(localePath('/'))
+  if (!failure) signOut()
+}
 async function resetDemo() {
   if (!await demo.requestReset()) return
+  demo.setDirty(false)
+  await router.replace(localePath('/'))
   resetResult.value = demo.resetDemo().kind
-  const destination = route.path.startsWith('/organizations') ? '/organizations' : '/forms'
-  await router.replace(localePath(destination))
   await nextTick()
   resetFeedback.value?.focus({ preventScroll: false })
 }
@@ -73,17 +93,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="admin-shell" :lang="locale">
-    <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content" signature-has-link="false">
+    <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
       <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click="changeLanguage" />
-      <gcds-top-nav slot="menu" :lang="locale" :label="t('navigation')" alignment="end">
-        <gcds-nav-link slot="home" :href="localePath('/forms')" @click="navigateHeader($event, localePath('/forms'))">{{ t('administration') }}</gcds-nav-link>
-        <gcds-nav-link :href="localePath('/forms')" :current="route.path.startsWith('/forms')" @click="navigateHeader($event, localePath('/forms'))">{{ t('forms') }}</gcds-nav-link>
-        <gcds-nav-link :href="localePath('/organizations')" :current="route.path.startsWith('/organizations')" @click="navigateHeader($event, localePath('/organizations'))">{{ t('organizations') }}</gcds-nav-link>
-      </gcds-top-nav>
+      <DemoTopNav slot="menu" :locale="locale" :label="t('administration')"
+        :home="localePath(isLogin ? '/' : '/workspace')"
+        @home-click="navigateHeader($event, localePath(isLogin ? '/' : '/workspace'))">
+        <template v-if="actorId && !isLogin">
+          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="localePath(item.path)"
+            :current="route.path === item.path || route.path.startsWith(item.path + '/')"
+            @click="navigateHeader($event, localePath(item.path))">{{ item.label }}</gcds-nav-link>
+          <DemoAccountButton :lang="locale" @activate="leaveWorkspace">{{ t('signOut') }}</DemoAccountButton>
+        </template>
+        <DemoAccountButton v-else :lang="locale" href="#main-content">{{ t('signIn') }}</DemoAccountButton>
+      </DemoTopNav>
+      <div v-show="hasFundingBreadcrumb" id="admin-record-breadcrumbs" slot="breadcrumb" />
     </gcds-header>
-    <main id="main-content" class="admin-main" tabindex="-1">
-      <gcds-container layout="page"><slot /></gcds-container>
-    </main>
+    <DemoMain :with-breadcrumbs="hasFundingBreadcrumb"><slot v-if="actorId || isLogin" /></DemoMain>
     <aside class="demo-strip" :aria-label="t('demo')">
       <gcds-container layout="page">
         <div v-if="resetResult" ref="resetFeedback" class="reset-feedback" role="status" tabindex="-1">
@@ -92,12 +117,17 @@ onBeforeUnmount(() => {
           </gcds-notice>
         </div>
         <div class="demo-strip-inner">
-          <p><strong>{{ t('demo') }}</strong><br>{{ t('demoHint') }}</p>
+          <div>
+            <p><strong>{{ t('demo') }}</strong><br>{{ t('demoHint') }}</p>
+            <p v-if="actorId && !isLogin" class="active-persona">{{ t('activePersona') }} · {{ activeActorLabel }}</p>
+          </div>
           <gcds-button size="small" button-role="secondary" @gcdsClick="resetDemo">{{ t('reset') }}</gcds-button>
         </div>
       </gcds-container>
     </aside>
     <gcds-footer :lang="locale" display="compact" />
+    <DemoPreviewPanel v-if="actorId && !isLogin && route.path !== '/preview/journey'"
+      :label="locale === 'fr' ? 'Aperçu' : 'Preview'" :journey-label="t('journey')" :journey-path="localePath('/preview/journey')" />
     <dialog ref="decisionDialog" aria-labelledby="decision-title" aria-describedby="decision-description" @cancel.prevent="finishDecision(false)">
       <h2 id="decision-title">{{ t(isReset ? 'resetTitle' : 'discardTitle') }}</h2>
       <p id="decision-description">{{ t(isReset ? 'resetDescription' : 'discardDescription') }}</p>

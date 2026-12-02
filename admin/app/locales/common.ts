@@ -2,23 +2,27 @@ export type Locale = 'en' | 'fr'
 
 const en = {
   administration: 'GCS–SSC Administration', forms: 'Forms', organizations: 'Organizations', navigation: 'Administration',
+  workspace: 'Workspace', access: 'Access', funding: 'Funding', portalSetup: 'Portal setup', journey: 'Journey map',
+  activePersona: 'Active persona', signOut: 'Sign out', signIn: 'Sign in',
   demo: 'Local demo', demoHint: 'Fictional records. Saves, publications and organization links stay in this browser.',
   reset: 'Reset demo', cancel: 'Cancel', discardTitle: 'Discard unsaved changes?',
   discardDescription: 'Changes to this record will be discarded. Saved work will remain.', discardConfirm: 'Discard changes',
   resetTitle: 'Reset Administration demo?',
-  resetDescription: 'Clear locally saved form drafts, published versions and organization links, then restore the fictional starting records. Only this Administration demo is affected.',
-  resetCompleteTitle: 'Demo reset', resetComplete: 'The fictional starting records have been restored. Your saved form work and organization links were cleared.',
+  resetDescription: 'Clear locally saved Administration changes and restore the fictional starting records. Only this Administration demo is affected.',
+  resetCompleteTitle: 'Demo reset', resetComplete: 'The fictional starting records have been restored. Your locally saved Administration changes were cleared.',
   resetTemporaryTitle: 'Demo reset for this session',
   resetTemporary: 'The starting records have been restored while this page is open. This browser prevented clearing saved data, so changes may return after reload.'
 }
 const fr: typeof en = {
   administration: 'Administration GCS–SSC', forms: 'Formulaires', organizations: 'Organisations', navigation: 'Administration',
+  workspace: 'Espace de travail', access: 'Accès', funding: 'Financement', portalSetup: 'Configuration du portail', journey: 'Parcours',
+  activePersona: 'Identité active', signOut: 'Se déconnecter', signIn: 'Se connecter',
   demo: 'Démo locale', demoHint: 'Dossiers fictifs. Les enregistrements, publications et liens d’organisation restent dans ce navigateur.',
   reset: 'Réinitialiser la démo', cancel: 'Annuler', discardTitle: 'Abandonner les modifications non enregistrées?',
   discardDescription: 'Les modifications à ce dossier seront abandonnées. Le travail enregistré sera conservé.', discardConfirm: 'Abandonner les modifications',
   resetTitle: 'Réinitialiser la démo Administration?',
-  resetDescription: 'Effacez les ébauches, les versions publiées et les liens d’organisation enregistrés localement, puis rétablissez les dossiers fictifs de départ. Seule cette démo Administration est touchée.',
-  resetCompleteTitle: 'Démo réinitialisée', resetComplete: 'Les dossiers fictifs de départ ont été rétablis. Vos formulaires et liens d’organisation enregistrés ont été effacés.',
+  resetDescription: 'Effacez les modifications enregistrées localement dans Administration et rétablissez les dossiers fictifs de départ. Seule cette démo Administration est touchée.',
+  resetCompleteTitle: 'Démo réinitialisée', resetComplete: 'Les dossiers fictifs de départ ont été rétablis. Vos modifications locales dans Administration ont été effacées.',
   resetTemporaryTitle: 'Démo réinitialisée pour cette session',
   resetTemporary: 'Les dossiers de départ ont été rétablis tant que cette page est ouverte. Ce navigateur a empêché l’effacement des données enregistrées; les modifications pourraient revenir après un rechargement.'
 }
@@ -31,4 +35,9 @@ export function localePathFor(path: string, locale: Locale): string {
   if (url.origin !== base.origin) throw new Error('Expected an internal Administration destination.')
   url.searchParams.set('lang', locale)
   return `${url.pathname}${url.search}${url.hash}`
+}
+
+export const agencyAccessCopy = {
+  en: { heading: 'Agency access required', guidance: 'Open Workspace and select an agency administrator to continue.', workspace: 'Go to Workspace' },
+  fr: { heading: 'Accès à un organisme requis', guidance: 'Ouvrez l’espace de travail et sélectionnez un administrateur d’organisme pour continuer.', workspace: 'Aller à l’espace de travail' },
 }

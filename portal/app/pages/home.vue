@@ -56,24 +56,15 @@ useHead(() => ({ title: copy.value.title }))
 </script>
 
 <template>
-  <PortalPageHeading :title="copy.title" />
+  <DemoPageHeading :title="copy.title" />
 
   <section class="home-section">
     <gcds-heading tag="h2">{{ copy.tasks }}</gcds-heading>
-    <div class="task-panel">
-      <div>
-        <NuxtLink class="task-title" :to="portalPath('/agreements')">{{ copy.agreements }}</NuxtLink>
-        <gcds-text margin-bottom="0" size="small">{{ copy.agreementsHint }}</gcds-text>
-      </div>
-      <div>
-        <NuxtLink class="task-title" :to="portalPath('/funding')">{{ copy.funding }}</NuxtLink>
-        <gcds-text margin-bottom="0" size="small">{{ copy.fundingHint }}</gcds-text>
-      </div>
-      <div>
-        <NuxtLink class="task-title" :to="portalPath('/people-and-profile')">{{ copy.profile }}</NuxtLink>
-        <gcds-text margin-bottom="0" size="small">{{ copy.profileHint }}</gcds-text>
-      </div>
-    </div>
+    <DemoTaskPanel>
+      <DemoTaskLink :to="portalPath('/agreements')" :title="copy.agreements" :description="copy.agreementsHint" />
+      <DemoTaskLink :to="portalPath('/funding')" :title="copy.funding" :description="copy.fundingHint" />
+      <DemoTaskLink :to="portalPath('/people-and-profile')" :title="copy.profile" :description="copy.profileHint" />
+    </DemoTaskPanel>
   </section>
 
   <div class="home-columns">
@@ -102,22 +93,6 @@ useHead(() => ({ title: copy.value.title }))
 
 <style scoped>
 .home-section { margin-block: var(--gcds-spacing-400); }
-
-.task-panel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--gcds-spacing-300);
-  padding: var(--gcds-spacing-300);
-  border-top: 3px solid #26374a;
-  background: var(--gcds-bg-light);
-}
-
-.task-title {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 700;
-}
 
 .home-columns {
   display: grid;

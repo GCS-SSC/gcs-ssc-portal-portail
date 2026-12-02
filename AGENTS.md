@@ -6,9 +6,9 @@
 - Each app owns its config, shell, routes, components, state, fixtures, and static output. No cross-app imports or calls; directory names do not impose URL prefixes.
 - Use deterministic, fictional, app-owned fixtures and local reactive state. Label simulated sign-in, permissions, saves, and submissions. Browser persistence requires an explicit UX need and a reset path.
 - Generate static sites; no server routes, APIs, databases, authentication services, or external integrations during this phase.
-- Siblings provide references, not requirements or runtime dependencies. Keep docs local; avoid sibling symlinks and private tooling. Add a browser-safe shared workspace only for behavior both apps actually need.
-- The foundation and Portal UX plan are approved. Implement the Portal journeys in [Portal scope](architecture/portal-scope.md). The later approved [Administration scope](architecture/admin-scope.md) adds form development and explicit links between Portal organizations and internal GCS organizations; its owning document records delivery status.
-- Persist demo changes in each app's own local state with **Reset demo** and storage recovery. Keep submitted form definitions, answers, and attachment metadata as snapshots. Simulate upstream GCS organizations, agreements, claims, and forecasts with app-owned read-only fixtures; add no connector or database access. Claim and Forecast remain configurable field types, never dedicated forms or editors.
+- Use siblings as development references. The sibling `gcs-ssc` is a future extension or API integration point. Keep docs local; avoid sibling symlinks and private tooling. Add a browser-safe shared workspace only for behavior both apps actually need.
+- Read [Portal scope](architecture/portal-scope.md) for Portal journeys. Read [Administration scope](architecture/admin-scope.md) for the Admin journey, tenant and agency delegation, manual and extension setup, forms, organization links, and routes.
+- Persist demo changes in each app's own local state with **Reset demo** and storage recovery. Keep submitted form definitions, answers, and attachment metadata as snapshots. Simulate upstream GCS catalogue, organizations, agreements, claims, and forecasts with app-owned read-only fixtures; add no connector or database access. Claim and Forecast remain configurable field types, never dedicated forms or editors.
 
 ## Workflow and documentation
 

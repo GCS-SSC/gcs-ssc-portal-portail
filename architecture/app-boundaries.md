@@ -3,26 +3,20 @@
 ## Apps
 
 - `admin/` and `portal/` each own their Nuxt config, Vue entry point, dev port, generated types, and `.output/public/` artifact.
-- Each starts at `/` on its own origin; no implied route prefix, cross-app imports/calls, or shared runtime package.
-- The root `vue-router` development dependency supports Nuxt's workspace type-check tooling. It adds no shared domain code or runtime calls between apps.
+- Each starts at `/` on its own origin; no implied route prefix, cross-app imports/calls, or shared application state. Both apps discover presentation-only Vue SFCs from `shared/components/`. The shared directory has no stores, fixtures, or app-to-app imports. Shared survey SFCs resolve the consuming app’s survey helpers through its Nuxt aliases.
+- The root `vue` and `vue-router` development dependencies support Nuxt's workspace type-check tooling. They add no shared domain code or runtime calls between apps.
 
 ## Runtime and state
 
 - Both apps use `ssr: false` and `nuxt generate`. The root build generates both sites. Visitors need only static hosting; Nuxt generation runs at build time.
-- Portal scope is approved for local account, organization, agreement, funding, and submission journeys. The later [Administration scope](admin-scope.md) adds form development and Portal-organization/internal-GCS-organization linking and owns its delivery status. No application server routes, databases, auth services, or integrations.
-- [Portal navigation](portal-navigation.md) owns route and direct-entry rules. Dynamic routes require explicit generation entries or a static-host SPA fallback.
-- Fixtures and persistence are app-owned. Portal Funding persists application drafts and submitted snapshots in browser storage with explicit reset and recovery. See [Portal state](portal-state.md). Administration forms and organization links use their own local persistence keys, Reset demo, and corrupt/unavailable-storage recovery as recorded in [Administration state](admin-state.md).
+- Portal scope is approved for local account, organization, agreement, funding, and submission journeys. The [Administration scope](admin-scope.md) owns the Admin journey, agency setup paths, delegation, and delivery status. No application server routes, databases, auth services, or integrations.
+- [Portal navigation](portal-navigation.md) owns Portal route and direct-entry rules. The [Administration scope](admin-scope.md) owns the Admin routes. Dynamic routes require explicit generation entries or a static-host SPA fallback.
+- Fixtures and persistence are app-owned. Portal Funding persists application drafts and submitted snapshots in browser storage with explicit reset and recovery. See [Portal state](portal-state.md). Administration uses its own persistence keys, Reset demo, and storage recovery. See [Administration state](admin-state.md).
 - Backend ownership, real access controls, integration contracts, and production hosting remain undecided. Demo navigation/role selection provides no security guarantee.
 
-## Simulated upstream GCS relationship
+## Agency setup and future GCS integration
 
-- The later approved Administration scope treats GCS as the upstream source of internal organizations, agreements, claims, and forecasts. This static phase represents those records as deterministic, read-only, Administration-owned fixtures. Form development and explicit links between a Portal organization and an internal GCS organization are local demo changes.
-- A local organization link is a simulated association, not a connection, synchronization job, or grant of business access. Neither app imports or calls the other, reads its browser storage, or changes upstream agreement, claim, or forecast records.
-- Claim and Forecast remain configurable field types inside custom forms. Read-only upstream claim and forecast records do not create separate form editors or field-type-based navigation.
-
-## Future GCS database relationship
-
-- The intended future architecture connects Portal and Administration through a shared GCS database. Portal organization IDs and internal GCS organization IDs remain distinct, joined by an explicit durable relation. GCS owns upstream internal organization, agreement, claim, and forecast records.
-- Production cardinality, shared identities, and ownership for memberships, grants, opportunities, form definitions, and submission history still require design.
-- Future server-side services must enforce permissions and lifecycle rules before reading or changing that database. Browser clients must never receive database credentials or direct database access.
-- This phase defines browser-safe domain models only. It adds no database connector, extension, HTTP interface, migration, or synchronization process. The production schema and service contracts require separate design and approval.
+- Manual agencies own their local funding setup, agreements, and context. Extension agencies use read-only simulated upstream catalogue and agreement records. Extension opportunities are read-only. Admin owns their form design. The fixtures also provide read-only internal organizations, claims, and forecasts for linked context.
+- Portal organization IDs and internal GCS organization IDs identify distinct records. An explicit local link displays the committed upstream context. Admin and Portal each read their own fixtures and browser storage.
+- The sibling `gcs-ssc` is a future extension or API integration point. A shared GCS database is outside the approved architecture. Future service contracts, production identities and cardinality, reconciliation, and real access enforcement require separate design.
+- Static demo builds make no calls to the sibling or upstream systems. Fixtures simulate reads, and local persistence stores demo changes.

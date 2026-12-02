@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { parseTable, tableTotals, tableTotalsMode } from '../survey'
-import type { SurveyQuestion, TableRow } from '../survey'
+import { parseTable, tableTotals, tableTotalsMode } from '~/survey'
+import type { SurveyQuestion, TableRow } from '~/survey'
 
 const props = defineProps<{
   question: Extract<SurveyQuestion, { type: 'table' }>

@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { financialSource, rawFormSeeds, seedSavedAt } from '../data/forms'
+import { extensionFormOpportunityId, extensionFormSection, extensionFormSeeds, financialSourceFor, manualFormSection, rawFormSeeds, seedSavedAt } from '../data/forms'
 import { designerSurveySchema, financialConfigurationReady } from '../survey'
 import type { AdvancedGroup, FinancialConfig, SurveyDefinition, SurveyQuestion } from '../survey'
 
-export const fieldKinds = ['text', 'textarea', 'select', 'repeat', 'claim', 'forecast'] as const
+export const fieldKinds = ['text', 'textarea', 'select', 'multiselect', 'checkboxes', 'date', 'currency', 'address', 'contact', 'attestation', 'upload', 'repeat', 'claim', 'forecast'] as const
 export type FieldKind = typeof fieldKinds[number]
 export const maximumForms = 12
 export const maximumFields = 50
@@ -15,9 +15,16 @@ const instantSchema = z.iso.datetime({ offset: true })
 const sequenceSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const draftSchema = z.object({ sequence: sequenceSchema, savedAt: instantSchema, definition: designerSurveySchema }).strict()
 const publishedSchema = z.object({ number: sequenceSchema, publishedAt: instantSchema, definition: designerSurveySchema }).strict()
+const collaborationSchema = z.strictObject({
+  collaborators: z.array(z.string().min(1)).min(1).max(50),
+  editorId: z.string().min(1).optional(),
+}).refine(value => !value.editorId || value.collaborators.includes(value.editorId))
+export type FormCollaboration = z.infer<typeof collaborationSchema>
+
 const recordSchema = z.object({
-  id: formIdSchema, financialSourceId: z.literal(financialSource.id), nextQuestionSequence: sequenceSchema,
-  draft: draftSchema, published: z.array(publishedSchema).max(maximumPublishedRevisions),
+  collaboration: collaborationSchema.optional(),
+  id: formIdSchema, financialSourceId: z.string().min(1), nextQuestionSequence: sequenceSchema,
+  opportunityId: z.string().min(1).optional(), sectionId: z.string().min(1).optional(), draft: draftSchema, published: z.array(publishedSchema).max(maximumPublishedRevisions),
 }).strict()
 
 export type FormId = z.infer<typeof formIdSchema>
@@ -38,7 +45,7 @@ function freezePublished<T>(value: T): T {
   return value
 }
 
-function sourceMatches(config: FinancialConfig): boolean {
+function sourceMatches(config: FinancialConfig, financialSource: ReturnType<typeof financialSourceFor>): boolean {
   if (config.currency !== financialSource.currency || config.agreementValue !== financialSource.agreementValue
     || config.alreadyClaimed !== financialSource.alreadyClaimed || config.asOf !== financialSource.asOf
     || config.periodStart !== financialSource.periodStart) return false
@@ -54,38 +61,32 @@ function sourceMatches(config: FinancialConfig): boolean {
   })
 }
 
-export function validateDefinition(input: unknown): DefinitionResult {
+export function validateDefinition(input: unknown, agencyId = 'agency-manual'): DefinitionResult {
   const parsed = designerSurveySchema.safeParse(input)
   if (!parsed.success) return { kind: 'invalid', issues: parsed.error.issues.map(value => issue(
     value.path.filter((part): part is string | number => typeof part === 'string' || typeof part === 'number'), 'schema', value.message,
   )) }
   const definition = parsed.data
   const issues: DefinitionIssue[] = []
+  if (questionSequence(definition).some(sequence => !Number.isSafeInteger(sequence) || sequence >= Number.MAX_SAFE_INTEGER))
+    issues.push(issue(['questions'], 'identity', 'Question IDs exceed the available local sequence.'))
   if (definition.questions.length > maximumFields) issues.push(issue(['questions'], 'limit', `This demo supports at most ${maximumFields} fields.`))
-  if (definition.pages.length !== 1 || definition.pages.some(page => page.branches.length || page.next))
-    issues.push(issue(['pages'], 'schema', 'This demo supports one page without page branches.'))
   const groups = definition.pages.flatMap(page => page.groups)
-  groups.forEach((group, index) => {
-    if (!group.repeatFor || group.groups.length || group.visibleWhen || !group.questionIds.length)
-      issues.push(issue(['pages', 0, 'groups', index], 'schema', 'Use one top-level repeating group with ordinary child fields.'))
-    if (group.questionIds.some(id => !definition.questions.some(question => question.id === id && ['text', 'textarea', 'select'].includes(question.type))))
-      issues.push(issue(['pages', 0, 'groups', index], 'schema', 'Repeating groups support ordinary text or choice fields.'))
+  definition.pages.forEach((page, pageIndex) => {
+    page.groups.forEach((group, index) => {
+      if (group.repeatFor && (!group.questionIds.length || group.groups.length))
+        issues.push(issue(['pages', pageIndex, 'groups', index], 'schema', 'Keep at least one field and no subsections in a repeating group.'))
+    })
   })
   definition.questions.forEach((question, index) => {
-    if (!fieldKindSchema.safeParse(question.type).success || 'rules' in question && question.rules?.length
-      || question.type === 'select' && question.dependsOn)
+    if (!fieldKindSchema.safeParse(question.type).success || question.type === 'select' && question.dependsOn)
       issues.push(issue(['questions', index], 'schema', 'This field configuration is outside the supported demo catalogue.'))
-    const condition = question.visibleWhen
-    if (condition && (condition.match !== 'all' || condition.conditions.length !== 1
-      || condition.conditions.some(predicate => predicate.operator !== 'equals'
-        || !definition.questions.some(source => source.id === predicate.questionId && source.type === 'select'))))
-      issues.push(issue(['questions', index, 'visibleWhen'], 'schema', 'Use an earlier single-choice equality condition.'))
     if (question.type === 'repeat' && (groups.filter(group => group.repeatFor === question.id).length !== 1
       || !definition.pages.some(page => page.questionIds.includes(question.id))))
       issues.push(issue(['questions', index], 'schema', 'Every repeat field requires one top-level repeating group.'))
     if (question.type === 'claim' || question.type === 'forecast') {
       if (!financialConfigurationReady(question)) issues.push(issue(['questions', index, 'config'], 'financial', 'Choose at least one complete budget combination.'))
-      if (!sourceMatches(question.config)) issues.push(issue(['questions', index, 'config'], 'financial', 'Keep the captured GCS financial source values unchanged.'))
+      if (!sourceMatches(question.config, financialSourceFor(agencyId))) issues.push(issue(['questions', index, 'config'], 'financial', 'Keep the captured GCS financial source values unchanged.'))
     }
   })
   return issues.length ? { kind: 'invalid', issues } : { kind: 'valid', definition }
@@ -96,10 +97,45 @@ const questionSequence = (definition: SurveyDefinition): number[] => definition.
   return match?.[1] ? [Number(match[1])] : []
 })
 
-const envelopeSchema = z.object({ version: z.literal(1), forms: z.array(recordSchema).min(1).max(maximumForms) }).strict().superRefine((state, context) => {
+const formSectionNameSchema = z.strictObject({
+  en: z.string().trim().min(1).max(100),
+  fr: z.string().trim().min(1).max(100),
+})
+const sectionSchema = z.strictObject({
+  id: z.string().min(1), streamId: z.string().min(1), name: formSectionNameSchema,
+})
+export type FormSection = z.infer<typeof sectionSchema>
+
+export function createFormSection({ sections, streamId, input }: {
+  sections: readonly FormSection[]; streamId: string; input: unknown
+}): FormSection | null {
+  const name = formSectionNameSchema.safeParse(input)
+  if (!name.success) return null
+  const ids = new Set(sections.map(section => section.id))
+  let sequence = 1
+  while (ids.has(`section-local-${sequence}`)) sequence++
+  return { id: `section-local-${sequence}`, streamId, name: name.data }
+}
+
+const organizationTypeSchema = z.strictObject({ id: z.string().min(1), name: formSectionNameSchema })
+export type OrganizationType = z.infer<typeof organizationTypeSchema>
+
+const envelopeSchema = (agencyId: string) => z.strictObject({
+  version: z.literal(1), forms: z.array(recordSchema).max(maximumForms), sections: z.array(sectionSchema), organizationTypes: z.array(organizationTypeSchema).max(50).optional(),
+}).superRefine((state, context) => {
+  const sectionIds = new Set(state.sections.map(section => section.id))
+  if (sectionIds.size !== state.sections.length)
+    context.addIssue({ code: 'custom', path: ['sections'], message: 'Section IDs must be unique.' })
   if (new Set(state.forms.map(record => record.id)).size !== state.forms.length)
     context.addIssue({ code: 'custom', path: ['forms'], message: 'Form IDs must be unique.' })
   state.forms.forEach((record, recordIndex) => {
+    if (record.financialSourceId !== financialSourceFor(agencyId).id)
+      context.addIssue({ code: 'custom', path: ['forms', recordIndex, 'financialSourceId'], message: 'Form belongs to a different agency.' })
+    const validAssociation = record.opportunityId
+      ? record.sectionId === undefined
+      : record.sectionId !== undefined && sectionIds.has(record.sectionId)
+    if (!validAssociation)
+      context.addIssue({ code: 'custom', path: ['forms', recordIndex], message: 'Associate the form with one opportunity or an existing section.' })
     const definitions = [record.draft.definition, ...record.published.map(revision => revision.definition)]
     const usedSequences = definitions.flatMap(questionSequence)
     if (usedSequences.some(sequence => !Number.isSafeInteger(sequence) || sequence >= record.nextQuestionSequence))
@@ -108,23 +144,39 @@ const envelopeSchema = z.object({ version: z.literal(1), forms: z.array(recordSc
       if (revision.number !== index + 1) context.addIssue({ code: 'custom', path: ['forms', recordIndex, 'published', index, 'number'], message: 'Published revisions must remain ordered.' })
     })
     definitions.forEach(definition => {
-      const validation = validateDefinition(definition)
+      const validation = validateDefinition(definition, agencyId)
       if (validation.kind === 'invalid') context.addIssue({ code: 'custom', path: ['forms', recordIndex], message: 'Saved form configuration is invalid.' })
     })
   })
 })
-export type FormsEnvelope = z.infer<typeof envelopeSchema>
+export type FormsEnvelope = z.infer<ReturnType<typeof envelopeSchema>>
 
-export function parseFormsState(input: unknown): { kind: 'valid'; state: FormsEnvelope } | { kind: 'invalid' } {
-  const parsed = envelopeSchema.safeParse(input)
+export function parseFormsState(input: unknown, agencyId = 'agency-manual'): { kind: 'valid'; state: FormsEnvelope } | { kind: 'invalid' } {
+  // Catalogues saved before tenancy had no sections. Their forms belong to the manual stream.
+  if (agencyId === 'agency-manual' && input && typeof input === 'object' && !('sections' in input)) {
+    const legacy = z.strictObject({ version: z.literal(1), forms: z.array(recordSchema) }).safeParse(input)
+    if (!legacy.success) return { kind: 'invalid' }
+    input = {
+      ...legacy.data, sections: [manualFormSection],
+      forms: legacy.data.forms.map(record => record.opportunityId ? record : { ...record, sectionId: manualFormSection.id }),
+    }
+  }
+  const parsed = envelopeSchema(agencyId).safeParse(input)
   if (!parsed.success) return { kind: 'invalid' }
   parsed.data.forms.forEach(record => record.published.forEach(freezePublished))
   return { kind: 'valid', state: parsed.data }
 }
 
-export function createFormsState(): FormsEnvelope {
-  const state = envelopeSchema.parse({ version: 1, forms: rawFormSeeds.map(seed => ({
-    id: seed.id, financialSourceId: financialSource.id, nextQuestionSequence: seed.nextQuestionSequence,
+export function createFormsState(agencyId = 'agency-manual'): FormsEnvelope {
+  const seeds = agencyId === 'agency-manual' ? rawFormSeeds
+    : agencyId === 'agency-extension' ? extensionFormSeeds
+    : []
+  const sections = agencyId === 'agency-manual' ? [manualFormSection] : agencyId === 'agency-extension' ? [extensionFormSection] : []
+  const state = envelopeSchema(agencyId).parse({ version: 1, sections, forms: seeds.map(seed => ({
+    ...(seed.id === 'form-extension-application'
+      ? { opportunityId: extensionFormOpportunityId }
+      : { sectionId: sections[0]?.id }),
+    id: seed.id, financialSourceId: financialSourceFor(agencyId).id, nextQuestionSequence: seed.nextQuestionSequence,
     draft: { sequence: 1, savedAt: seedSavedAt, definition: clone(seed.definition) },
     published: [{ number: 1, publishedAt: seedSavedAt, definition: clone(seed.definition) }],
   })) })
@@ -132,11 +184,13 @@ export function createFormsState(): FormsEnvelope {
   return state
 }
 
-type SaveOptions = { record: FormRecord; definition: unknown; nextQuestionSequence: number; at: string }
-export function saveFormDraft({ record, definition, nextQuestionSequence, at }: SaveOptions): { kind: 'saved'; record: FormRecord } | { kind: 'invalid'; issues: DefinitionIssue[] } {
-  const validation = validateDefinition(definition)
+type SaveOptions = { agencyId?: string; record: FormRecord; definition: unknown; nextQuestionSequence: number; at: string }
+export function saveFormDraft({ agencyId = 'agency-manual', record, definition, nextQuestionSequence, at }: SaveOptions): { kind: 'saved'; record: FormRecord } | { kind: 'invalid'; issues: DefinitionIssue[] } {
+  const validation = validateDefinition(definition, agencyId)
   if (validation.kind === 'invalid') return validation
   const issues: DefinitionIssue[] = []
+  if (record.financialSourceId !== financialSourceFor(agencyId).id)
+    issues.push(issue(['financialSourceId'], 'identity', 'Form belongs to a different agency.'))
   if (!instantSchema.safeParse(at).success) issues.push(issue(['savedAt'], 'schema', 'Use a valid save timestamp.'))
   if (record.draft.sequence >= Number.MAX_SAFE_INTEGER) issues.push(issue(['draft', 'sequence'], 'limit', 'This draft has reached its save sequence limit.'))
   const usedSequences = [validation.definition, ...record.published.map(revision => revision.definition)].flatMap(questionSequence)
@@ -160,22 +214,28 @@ export function publishFormRevision(options: SaveOptions): { kind: 'published'; 
   return { kind: 'published', record: { ...saved.record, published: [...saved.record.published, revision] }, revision }
 }
 
-export function createLocalForm({ forms, at }: { forms: FormRecord[]; at: string }): FormRecord {
+export type FormAssociation = { opportunityId: string; sectionId?: never } | { sectionId: string; opportunityId?: never }
+
+export function createLocalForm({ forms, at, imported, agencyId = 'agency-manual', association = { sectionId: manualFormSection.id } }: {
+  forms: FormRecord[]; at: string; imported?: SurveyDefinition; agencyId?: string; association?: FormAssociation
+}): FormRecord {
   if (forms.length >= maximumForms) throw new RangeError('The local form catalogue is full.')
   let sequence = 1
-  while (forms.some(record => record.id === `form-local-${sequence}`)) sequence++
+  const prefix = agencyId === 'agency-manual' ? 'form-local' : `form-local-${agencyId}`
+  while (forms.some(record => record.id === `${prefix}-${sequence}`)) sequence++
   const title = text('Untitled form', 'Formulaire sans titre')
   return recordSchema.parse({
-    id: `form-local-${sequence}`, financialSourceId: financialSource.id, nextQuestionSequence: 2,
-    draft: { sequence: 1, savedAt: at, definition: {
-      schemaVersion: 6, title, attachments: { enabled: true },
+    id: `${prefix}-${sequence}`, ...association, financialSourceId: financialSourceFor(agencyId).id, nextQuestionSequence: imported ? Math.max(0, ...questionSequence(imported)) + 1 : 2,
+    draft: { sequence: 1, savedAt: at, definition: imported ?? {
+      schemaVersion: 6, title, designer: {},
       questions: [{ id: 'q_1', type: 'text', label: text('New question', 'Nouvelle question'), required: false, maxLength: 200 }],
       pages: [{ id: 'details', title: clone(title), questionIds: ['q_1'], groups: [], branches: [] }],
     } }, published: [],
   })
 }
 
-export function createFinancialConfig({ scope, cadence, balanceEnforcement }: { scope: 'all' | 'staff' | 'supplies'; cadence: 'monthly' | 'quarterly'; balanceEnforcement: 'mandatory' | 'advisory' }): FinancialConfig {
+export function createFinancialConfig({ scope, cadence, balanceEnforcement, agencyId = 'agency-manual' }: { agencyId?: string; scope: 'all' | 'staff' | 'supplies'; cadence: 'monthly' | 'quarterly'; balanceEnforcement: 'mandatory' | 'advisory' }): FinancialConfig {
+  const financialSource = financialSourceFor(agencyId)
   return {
     currency: financialSource.currency, agreementValue: financialSource.agreementValue,
     alreadyClaimed: financialSource.alreadyClaimed, asOf: financialSource.asOf, periodStart: financialSource.periodStart,
@@ -184,7 +244,7 @@ export function createFinancialConfig({ scope, cadence, balanceEnforcement }: { 
   }
 }
 
-export function addFormField({ definition, nextQuestionSequence, type }: { definition: SurveyDefinition; nextQuestionSequence: number; type: FieldKind }): { definition: SurveyDefinition; questionId: string; nextQuestionSequence: number } {
+export function addFormField({ definition, nextQuestionSequence, type, agencyId }: { agencyId?: string; definition: SurveyDefinition; nextQuestionSequence: number; type: FieldKind }): { definition: SurveyDefinition; questionId: string; nextQuestionSequence: number } {
   const value = clone(definition)
   const count = type === 'repeat' ? 2 : 1
   if (value.questions.length + count > maximumFields) throw new RangeError('The local form has reached its field limit.')
@@ -202,7 +262,10 @@ export function addFormField({ definition, nextQuestionSequence, type }: { defin
   switch (type) {
     case 'text': question = { ...base, type, maxLength: 200 }; break
     case 'textarea': question = { ...base, type, maxLength: 2000 }; break
-    case 'select': question = { ...base, type, options: [{ value: 'yes', label: text('Yes', 'Oui') }, { value: 'no', label: text('No', 'Non') }] }; break
+    case 'date': case 'address': case 'contact': case 'attestation': case 'upload':
+      question = { ...base, type }; break
+    case 'currency': question = { ...base, type, currency: 'CAD' }; break
+    case 'multiselect': case 'checkboxes': case 'select': question = { ...base, type, ...(type === 'select' ? { presentation: 'dropdown' as const } : {}), options: [{ value: 'yes', label: text('Yes', 'Oui') }, { value: 'no', label: text('No', 'Non') }] }; break
     case 'repeat': {
       question = { ...base, type, maxItems: 3 }
       const childId = nextId()
@@ -212,7 +275,7 @@ export function addFormField({ definition, nextQuestionSequence, type }: { defin
       }] })
       break
     }
-    case 'claim': case 'forecast': question = { ...base, type, config: createFinancialConfig({ scope: 'all', cadence: 'monthly', balanceEnforcement: 'mandatory' }) }; break
+    case 'claim': case 'forecast': question = { ...base, type, config: createFinancialConfig({ agencyId, scope: 'all', cadence: 'monthly', balanceEnforcement: 'mandatory' }) }; break
     default: { const exhaustive: never = type; throw new Error(`Unsupported field kind: ${exhaustive}`) }
   }
   value.questions.push(question)
@@ -220,7 +283,7 @@ export function addFormField({ definition, nextQuestionSequence, type }: { defin
   return { definition: orderFields(value), questionId: id, nextQuestionSequence: sequence }
 }
 
-const nestedGroups = (groups: AdvancedGroup[]): AdvancedGroup[] => groups.flatMap(group => [group, ...nestedGroups(group.groups)])
+export const nestedGroups = (groups: AdvancedGroup[]): AdvancedGroup[] => groups.flatMap(group => [group, ...nestedGroups(group.groups)])
 function orderFields(definition: SurveyDefinition): SurveyDefinition {
   const order = definition.pages.flatMap(page => [...page.questionIds, ...nestedGroups(page.groups).flatMap(group => group.questionIds)])
   definition.questions.sort((left, right) => order.indexOf(left.id) - order.indexOf(right.id))
@@ -250,6 +313,9 @@ export function removeFormField({ definition, questionId }: { definition: Survey
   })
   const dependents = definition.questions.filter(question => !removed.has(question.id)
     && question.visibleWhen?.conditions.some(predicate => removed.has(predicate.questionId)))
+  const structuralReference = definition.pages.some(page => page.branches.some(branch => branch.when.conditions.some(predicate => removed.has(predicate.questionId))))
+    || groups.some(group => group.visibleWhen?.conditions.some(predicate => removed.has(predicate.questionId)))
+  if (structuralReference) return { kind: 'referenced', questionIds: [questionId] }
   if (dependents.length) return { kind: 'referenced', questionIds: dependents.map(question => question.id) }
   if (groups.some(group => group.questionIds.includes(questionId) && group.questionIds.length === 1
     && group.repeatFor && !removed.has(group.repeatFor))) return { kind: 'lastField' }
@@ -259,5 +325,7 @@ export function removeFormField({ definition, questionId }: { definition: Survey
   const retainGroups = (items: AdvancedGroup[]): AdvancedGroup[] => items.filter(group => !group.repeatFor || !removed.has(group.repeatFor))
     .map(group => ({ ...group, questionIds: group.questionIds.filter(id => !removed.has(id)), groups: retainGroups(group.groups) }))
   value.pages = value.pages.map(page => ({ ...page, questionIds: page.questionIds.filter(id => !removed.has(id)), groups: retainGroups(page.groups) }))
+  if (designerSurveySchema.safeParse(definition).success && !designerSurveySchema.safeParse(value).success)
+    return { kind: 'referenced', questionIds: [questionId] }
   return { kind: 'removed', definition: value }
 }

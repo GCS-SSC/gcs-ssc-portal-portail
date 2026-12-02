@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { agreements } from '~/fixtures/agreements'
+import { designedAgreementFormId, designedAgreementId } from '~/fixtures/designed-forms'
 import { notificationAgreement, notifications } from '~/fixtures/notifications'
 import { agreementDetailPreview } from '~/preview/agreement'
 import { claimTitle, formatClaimTitle, linkedClaims } from '~/preview/claim'
@@ -90,7 +91,11 @@ const workLinks = computed(() => {
     { label: c.value.forecasts, current: forecasts.value, to: { query: { lang, preview: baseScenario ? undefined : state.value, section: 'forecasts' } } },
     { label: 'Communications', current: communications.value, to: { query: { lang, preview: baseScenario ? undefined : state.value, section: 'communications' } } },
     ...restricted.value || contributor.value ? [] : [{ label: c.value.revisions, current: revisions.value, to: { query: { lang, section: 'revisions' } } }],
-    ...state.value === 'partial' ? [] : [{ label: c.value.budgets }, { label: c.value.other }]
+    ...state.value === 'partial' ? [] : [{ label: c.value.budgets }, {
+      label: c.value.other,
+      to: record.value?.id === designedAgreementId && !restricted.value && !contributor.value
+        ? portalPath(`/agreements/${designedAgreementId}/forms/${designedAgreementFormId}`) : undefined
+    }]
   ]
 })
 const currency = computed(() => new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
@@ -239,7 +244,7 @@ function claimPath(preview: string, claim?: string, query: Record<string, string
 <template>
   <template v-if="record">
     <template v-if="state === 'inaccessible'">
-      <PortalPageHeading :title="c.inaccessible" />
+      <DemoPageHeading :title="c.inaccessible" />
       <gcds-notice :lang="locale" notice-role="danger" notice-title-tag="h2" :notice-title="c.inaccessibleTitle">
         <gcds-text margin-bottom="0">{{ c.inaccessibleHint }}</gcds-text>
       </gcds-notice>
@@ -248,7 +253,7 @@ function claimPath(preview: string, claim?: string, query: Record<string, string
     <template v-else>
       <div class="agreement-workspace">
         <div class="workspace-heading">
-          <PortalPageHeading :title="record.title[locale]" />
+          <DemoPageHeading :title="record.title[locale]" />
           <gcds-text size="small" text-role="secondary">{{ record.reference }}</gcds-text>
         </div>
         <PortalAgreementWorkNav class="workspace-navigation" :label="c.workspace" :items="workLinks" />
