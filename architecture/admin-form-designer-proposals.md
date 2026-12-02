@@ -26,8 +26,8 @@ The GCS development reference is `shared/types/schemas/admin-common.ts` in the s
 | --- | --- |
 | Add conditional visibility | Use a Qualtrics-style rule editor to show fields or groups based on answers. An author picks a source field, a type-appropriate operator, and a value. Preview and respondent rendering use the same evaluation. |
 | Add branching and exits | On leaving a page, evaluate rules in the author's displayed order and go to the first matching destination. Include a default next step and allow an explicit early ending with a bilingual message. An ineligible exit can end without submitting. |
-| Add compound rules | Support groups of conditions joined by AND or OR. For example, show a section when the applicant selected yes AND the requested amount exceeds a threshold. Check condition references and branch destinations before publication. |
-| Extend validation | Preserve required, length, repeat, and financial checks. Add typed rules such as date ranges, amount ranges, selection counts, and comparisons between answers, with bilingual messages. Validate questions on the active route and focus the affected control from the error summary. |
+| Add compound rules | Each group chooses AND or OR and can contain predicates or other groups. For example, request a detailed budget when the amount is over CAD 5,000 AND (physical space is selected OR delivery is in person). The simulator accepts three group levels, including the root, and up to 20 entries per group. Check condition references and branch destinations before publication. |
+| Extend validation | Preserve required, length, repeat, and financial checks. Add typed rules such as date ranges, amount ranges, selection counts, and comparisons between answers, with optional author-written messages in both official languages. Leave both blank to use the existing localized message. Validate questions on the active route and focus the affected control from the error summary. |
 | Keep randomization, quizzes, and scoring | Retain the current behavior. |
 
 The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com/support/survey-platform/survey-module/survey-flow/survey-flow-overview/) and [Qualtrics validation](https://www.qualtrics.com/support/survey-platform/survey-module/editing-questions/validation/).
@@ -47,6 +47,12 @@ The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com
 
 [Qualtrics incomplete responses](https://www.qualtrics.com/support/survey-platform/survey-module/survey-options/partial-completion/) is the save-and-resume reference. The [Portal lifecycle](portal-state.md) describes the current review and receipt pattern.
 
+## Production handoff
+
+- Nested conditions and per-rule bilingual error messages are in scope for the production designer. The schema accepts legacy flat groups and rules without message overrides. Validate the tree and all references on save, import, and publication. Rerun the same visibility, route and validation semantics on the server when submitting against a pinned revision.
+- Error messages are plain text. For a field with several failing authored rules, use the first failure in rule order. Ordinary format and static required errors take precedence. A matching conditional-required rule can supply its own message when an otherwise optional answer is missing. Keep stable machine-readable errors independent of the message and locale.
+- Open service decisions include publication and revision ownership, real user and organization permissions, edit-lock recovery, eligibility data and date boundaries, draft ownership and expiry, submission retries, GCS identity and address mapping, and actual file storage and retention. See [app boundaries](app-boundaries.md).
+
 ## Deferred items
 
 | Item | What it is and how it could work later |
@@ -62,7 +68,7 @@ The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com
 
 ## Try the simulation
 
-- In Administration, sign in as Camille Roy and open **Community access project** in **Forms → Agreement reporting**. Preview in either language, choose **No** for the early exit, or choose **Yes** to continue. A requested amount over CAD 5,000 and the **Physical space** choice reveal **Detailed budget**. Add a **Supporting documents** entry to test an upload in a repeat. Use a fictional PDF. The demo saves metadata only. For the address, try **123 Example Street, Ottawa, CA, ON, K1A 0B1**, phone **613-555-0100**, and fictional riding ID **35001**. For contact, use **Jamie Example**, **Project lead / Responsable du projet**, and **jamie@example.test**.
+- In Administration, sign in as Camille Roy and open **Community access project** in **Forms → Agreement reporting**. Preview in either language, choose **No** for the early exit, or choose **Yes** to continue. A requested amount over CAD 5,000 combined with **Physical space** or **In person** reveals **Detailed budget**. Enter a proposed start date before January 1, 2027 to see the authored validation message in the preview language. Add a **Supporting documents** entry to test an upload in a repeat. Use a fictional PDF. The demo saves metadata only. For the address, try **123 Example Street, Ottawa, CA, ON, K1A 0B1**, phone **613-555-0100**, and fictional riding ID **35001**. For contact, use **Jamie Example**, **Project lead / Responsable du projet**, and **jamie@example.test**.
 - Open **Form file and editing access** to export the definition, import it as a new draft, or hand editing to Éloïse Martin. Sign in as Éloïse to test the editor handoff, release, and take-up.
 - In Portal, open **Funding** to find **Community access project**, **Harbour service renewal**, **Cedar learning expansion**, and **Community outreach intake**. These cover open and resumable, open with saving disabled, upcoming, and closed examples. Portal fixture availability uses 2026-12-01 UTC.
 - In Portal, open **Agreements → Community connections → Other Forms** to resume the fictional progress check-in and submit it for that agreement.

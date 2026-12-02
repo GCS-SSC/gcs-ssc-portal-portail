@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import { addFormField, createFinancialConfig, fieldKinds, maximumFields, moveFormField, nestedGroups, removeFormField, validateDefinition } from '../../domain/forms'
 import type { DefinitionIssue, FieldKind } from '../../domain/forms'
-import { designerCurrencies, uploadDefaults } from '../../survey'
+import { conditionPredicates, designerCurrencies, uploadDefaults } from '../../survey'
 import type { SurveyDefinition, SurveyQuestion } from '../../survey'
 import { financialSourceFor } from '../../data/forms'
 import DesignerStructure from './DesignerStructure.vue'
@@ -146,7 +146,7 @@ function removeChoice(choiceValue: string) {
   const question = selectedQuestion.value
   if (!isChoice(question)) return
   if (question.options.length === 1) { status.value = 'keepChoice'; return }
-  const referenced = props.definition.questions.some(item => item.visibleWhen?.conditions.some(predicate => predicate.questionId === question.id && 'value' in predicate && predicate.value === choiceValue))
+  const referenced = props.definition.questions.some(item => conditionPredicates(item.visibleWhen).some(predicate => predicate.questionId === question.id && 'value' in predicate && predicate.value === choiceValue))
   if (referenced) { status.value = 'choiceReferenced'; return }
   const candidate = cloneDefinition()
   const item = candidate.questions.find(entry => entry.id === question.id)
@@ -208,6 +208,8 @@ function issueText(issue: DefinitionIssue) {
   const path = issue.path.join('.')
   if (path === 'designer.closesOn' && issue.message.includes('Closing date'))
     return locale.value === 'en' ? 'The closing date must be on or after the opening date.' : 'La date de fermeture doit suivre ou être égale à la date d’ouverture.'
+  if (path.includes('.rules.') && path.includes('.message'))
+    return locale.value === 'en' ? 'Enter the validation message in both languages, or leave both blank.' : 'Saisissez le message de validation dans les deux langues ou laissez les deux champs vides.'
   if (path.startsWith('title')) return copy.value.invalidTitle
   if (path.includes('.label')) return copy.value.invalidLabel
   if (path.includes('.hint')) return copy.value.invalidHint
@@ -226,6 +228,8 @@ function issueControl(issue: DefinitionIssue) {
     const option = isChoice(question) ? question.options[path[3]] : undefined
     if (option) return `forms-choice-${option.value}-${language}`
   }
+  if (path[2] === 'rules' && typeof path[3] === 'number' && path[4] === 'message')
+    return `question-rule-${path[3]}-message-${language}`
   if (path.includes('label')) return `forms-question-label-${language}`
   if (path.includes('hint')) return `forms-question-hint-${language}`
   if (path.includes('maxLength') || path.includes('maxItems')) return 'forms-question-limit'

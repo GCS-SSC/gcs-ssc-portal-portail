@@ -53,7 +53,7 @@ const comparisonOptions = computed(() => [
 const literal = () => kind.value === 'date' ? '2026-01-01' : numeric.value ? '0' : kind.value === 'email' ? 'demo@example.com' : 'yes'
 
 function plainCondition(condition: SurveyCondition): SurveyCondition {
-  return { match: condition.match, conditions: condition.conditions.map(item => ({ ...item })) }
+  return { match: condition.match, conditions: condition.conditions.map(item => 'conditions' in item ? plainCondition(item) : { ...item }) }
 }
 function setCondition(next: SurveyCondition | undefined) {
   const definition = structuredClone(toRaw(props.definition))
@@ -70,9 +70,10 @@ function setRules(next: FieldRule[]) {
   const item = definition.questions.find(entry => entry.id === props.questionId)
   if (!item || item.type === 'computed') return
   if (next.length) item.rules = next.map(rule => {
-    if (rule.kind === 'required') return { ...rule, when: plainCondition(rule.when) }
-    if (rule.kind === 'compare') return { ...rule, target: { ...rule.target } }
-    return structuredClone(toRaw(rule))
+    const message = rule.message ? { ...rule.message } : undefined
+    if (rule.kind === 'required') return { ...rule, message, when: plainCondition(rule.when) }
+    if (rule.kind === 'compare') return { ...rule, message, target: { ...rule.target } }
+    return structuredClone({ ...toRaw(rule), message })
   })
   else delete item.rules
   emit('update:definition', definition)
@@ -134,7 +135,15 @@ function changeComparison(index: number, rule: Compare, value: string) {
 }
 function changeFormat(index: number, value: string) {
   const format = formats.find(item => item.value === value)
-  if (format) changeRule(index, { kind: 'format', format: format.value })
+  const rule = rules.value[index]
+  if (format && rule?.kind === 'format') changeRule(index, { ...rule, format: format.value })
+}
+function changeMessage(index: number, rule: FieldRule, language: 'en' | 'fr', value: string) {
+  const message = { en: rule.message?.en ?? '', fr: rule.message?.fr ?? '', [language]: value }
+  const next = { ...rule }
+  if (message.en.trim() || message.fr.trim()) next.message = message
+  else delete next.message
+  changeRule(index, next)
 }
 </script>
 
@@ -147,7 +156,7 @@ function changeFormat(index: number, value: string) {
       <legend>{{ typeLabel(rule.kind) }} {{ index + 1 }}</legend>
       <DesignerCondition v-if="rule.kind === 'required'" :id="`question-rule-${index}`"
         :legend="words('Conditions', 'Conditions')" :locale="locale" :condition="rule.when" :sources="prior" required
-        @change="next => next && changeRule(index, { kind: 'required', when: next })" />
+        @change="next => next && changeRule(index, { ...rule, when: next })" />
       <template v-if="rule.kind === 'length' || rule.kind === 'count'">
         <gcds-input v-for="bound in (['min', 'max'] as const)" :key="bound" :input-id="`question-rule-${index}-${bound}`"
           :name="`question-rule-${index}-${bound}`" :label="bound === 'min' ? words('Minimum', 'Minimum') : words('Maximum', 'Maximum')"
@@ -171,6 +180,12 @@ function changeFormat(index: number, value: string) {
         :lang="locale" :label="words('Decimal places', 'Décimales')" :value="Number.isFinite(rule.decimalPlaces) ? String(rule.decimalPlaces) : ''"
         inputmode="numeric" validate-on="other"
         @gcdsInput="changeRule(index, { kind: 'precision', decimalPlaces: /^\d+$/.test(typeValue($event)) ? Number(typeValue($event)) : Number.NaN })" />
+      <gcds-textarea v-for="language in (['en', 'fr'] as const)" :key="language"
+        :textarea-id="`question-rule-${index}-message-${language}`" :name="`question-rule-${index}-message-${language}`"
+        :label="language === 'en' ? words('Error message in English', 'Message d’erreur en anglais') : words('Error message in French', 'Message d’erreur en français')"
+        :hint="words('Enter both languages or leave both blank to use the default message.', 'Saisissez les deux langues ou laissez les deux champs vides pour utiliser le message par défaut.')"
+        :value="rule.message?.[language] ?? ''" :lang="locale" rows="2" maxlength="2000" validate-on="other"
+        @gcdsInput="changeMessage(index, rule, language, typeValue($event))" />
       <gcds-button type="button" button-role="secondary" size="small" :lang="locale"
         @click="setRules(rules.filter((_, i) => i !== index))">{{ words('Remove rule', 'Supprimer la règle') }} {{ index + 1 }}</gcds-button>
     </fieldset>

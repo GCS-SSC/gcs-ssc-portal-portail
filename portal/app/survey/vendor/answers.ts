@@ -162,7 +162,7 @@ const validateAdvancedAnswers = (definition: AdvancedSurvey, answers: SurveyAnsw
     }
   }
   if (applyRules) {
-    for (const key of Object.keys(evaluateFieldRules(definition, answers, mode, errors, active, options))) errors[key] = 'rule'
+    for (const key of Object.keys(evaluateFieldRules(definition, answers, mode, errors, active, options))) errors[key] ??= 'rule'
   }
   return errors
 }

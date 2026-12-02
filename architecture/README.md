@@ -23,3 +23,9 @@
 - [UI conventions](ui-conventions.md): composition, navigation, forms, localization, verification.
 - [Repository README](../README.md): install, run, verify, generate.
 - [Agent guide](../AGENTS.md): scope, workflow, mandatory architecture upkeep.
+
+## Production proposal
+
+- [Implementation plan](implementation-plan.md) covers the two databases, Admin integration API, fresh GCS-SSC extension, delivery phases, documentation and lint gates.
+- [Editable architecture diagram](implementation-diagram.html) shows data ownership and exchange. Export review edits as JSON to share them.
+- [Research evidence](implementation-evidence.md) records the T3 coverage, legacy designs and current GCS financial contracts.

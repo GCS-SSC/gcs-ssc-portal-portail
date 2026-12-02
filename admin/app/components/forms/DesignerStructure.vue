@@ -137,7 +137,7 @@ function typeValue(event: Event) {
   return target && 'value' in target && typeof target.value === 'string' ? target.value : ''
 }
 function plainCondition(condition: SurveyCondition): SurveyCondition {
-  return { match: condition.match, conditions: condition.conditions.map(item => ({ ...item })) }
+  return { match: condition.match, conditions: condition.conditions.map(item => 'conditions' in item ? plainCondition(item) : { ...item }) }
 }
 function setGroupVisibility(next: SurveyCondition | undefined) {
   updatePage(item => {

@@ -58,7 +58,8 @@ const main = surveySchema.parse({
     { ...question('services', 'Proposed services', 'Services proposés', true), type: 'checkboxes', options: options([['training', 'Training', 'Formation'], ['equipment', 'Equipment loans', 'Prêts d’équipement']]), rules: [{ kind: 'count', min: 1 }] },
     { ...question('regions', 'Regions served', 'Régions desservies'), type: 'multiselect', options: options([['atlantic', 'Atlantic Canada', 'Canada atlantique'], ['north', 'Northern Canada', 'Nord du Canada'], ['central', 'Central Canada', 'Centre du Canada']]) },
     { ...question('requested', 'Funding requested (CAD)', 'Financement demandé (CAD)', true), type: 'currency', currency: 'CAD' },
-    { ...question('startDate', 'Proposed start date', 'Date de début proposée', true), type: 'date', rules: [{ kind: 'compare', operator: 'greaterThanOrEqual', target: { kind: 'value', value: '2027-01-01' } }] },
+    { ...question('startDate', 'Proposed start date', 'Date de début proposée', true), type: 'date', rules: [{ kind: 'compare', operator: 'greaterThanOrEqual', target: { kind: 'value', value: '2027-01-01' },
+        message: text('Choose a start date on or after January 1, 2027 for this intake.', 'Pour cet appel, choisissez une date de début le 1er janvier 2027 ou après.') }] },
     { ...question('site', 'Project site address', 'Adresse du lieu du projet', true), type: 'address' },
     { ...question('contact', 'Lead contact', 'Personne-ressource principale'), type: 'contact' },
     { ...question('partners', 'Supporting partners', 'Partenaires d’appui'), type: 'repeat', maxItems: 3 },
@@ -66,7 +67,9 @@ const main = surveySchema.parse({
     { ...question('partnerLetter', 'Partner letter', 'Lettre du partenaire'), type: 'upload', accept: ['.pdf'], maxFiles: 1 },
     { ...question('projectPlan', 'Project plan', 'Plan du projet'), type: 'upload', accept: ['.pdf'], maxFiles: 1 },
     { ...question('trainingDetails', 'Describe the in-person training', 'Décrivez la formation en personne', true), type: 'textarea', maxLength: 800,
-      visibleWhen: { match: 'all', conditions: [{ questionId: 'deliveryMode', operator: 'equals', value: 'onsite' }, { questionId: 'services', operator: 'contains', value: 'training' }] } },
+      visibleWhen: { match: 'all', conditions: [{ questionId: 'deliveryMode', operator: 'equals', value: 'onsite' }, { match: 'any', conditions: [
+        { questionId: 'services', operator: 'contains', value: 'training' }, { questionId: 'regions', operator: 'contains', value: 'north' },
+      ] }] } },
     { ...question('attestation', 'I confirm that this information is accurate.', 'Je confirme que ces renseignements sont exacts.', true), type: 'attestation' }
   ],
   pages: [

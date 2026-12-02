@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { extensionFormOpportunityId, extensionFormSection, extensionFormSeeds, financialSourceFor, manualFormSection, rawFormSeeds, seedSavedAt } from '../data/forms'
-import { designerSurveySchema, financialConfigurationReady } from '../survey'
+import { conditionPredicates, designerSurveySchema, financialConfigurationReady } from '../survey'
 import type { AdvancedGroup, FinancialConfig, SurveyDefinition, SurveyQuestion } from '../survey'
 
 export const fieldKinds = ['text', 'textarea', 'select', 'multiselect', 'checkboxes', 'date', 'currency', 'address', 'contact', 'attestation', 'upload', 'repeat', 'claim', 'forecast'] as const
@@ -312,9 +312,9 @@ export function removeFormField({ definition, questionId }: { definition: Survey
     for (const child of [group, ...nestedGroups(group.groups)]) child.questionIds.forEach(id => removed.add(id))
   })
   const dependents = definition.questions.filter(question => !removed.has(question.id)
-    && question.visibleWhen?.conditions.some(predicate => removed.has(predicate.questionId)))
-  const structuralReference = definition.pages.some(page => page.branches.some(branch => branch.when.conditions.some(predicate => removed.has(predicate.questionId))))
-    || groups.some(group => group.visibleWhen?.conditions.some(predicate => removed.has(predicate.questionId)))
+    && conditionPredicates(question.visibleWhen).some(predicate => removed.has(predicate.questionId)))
+  const structuralReference = definition.pages.some(page => page.branches.some(branch => conditionPredicates(branch.when).some(predicate => removed.has(predicate.questionId))))
+    || groups.some(group => conditionPredicates(group.visibleWhen).some(predicate => removed.has(predicate.questionId)))
   if (structuralReference) return { kind: 'referenced', questionIds: [questionId] }
   if (dependents.length) return { kind: 'referenced', questionIds: dependents.map(question => question.id) }
   if (groups.some(group => group.questionIds.includes(questionId) && group.questionIds.length === 1

@@ -102,8 +102,9 @@ const isDecimal = (value: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) &
 
 /** Conditions in a repeated group resolve against the nearest repeated instance. */
 export const matchesAdvancedCondition = (condition: SurveyCondition, path: string[],
-  answers: SurveyAnswers, active: ReadonlySet<string>, questions: Map<string, AdvancedQuestion>) => {
+  answers: SurveyAnswers, active: ReadonlySet<string>, questions: Map<string, AdvancedQuestion>): boolean => {
   const results = condition.conditions.map((predicate) => {
+    if ('conditions' in predicate) return matchesAdvancedCondition(predicate, path, answers, active, questions)
     const key = sourceKey(predicate.questionId, path, active)
     if (!key) return false
     const question = questions.get(predicate.questionId)

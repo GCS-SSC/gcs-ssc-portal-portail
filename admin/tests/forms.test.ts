@@ -170,6 +170,34 @@ describe('form definition boundaries', () => {
     expect(resolveAdvancedSurvey(definition, { q_1: 'yes', q_2: '2500', q_4: '["space"]' }).questionIds).not.toContain('q_7')
   })
 
+  test('nested conditions control visibility, exits and conditional validation with localized author messages', () => {
+    const sample = createFormsState().forms.find(record => record.id === 'form-community-access')
+    if (!sample) throw new Error('Missing designer fixture')
+    const definition = structuredClone(sample.draft.definition)
+    const upload = definition.questions.find(question => question.id === 'q_7')
+    const condition = upload?.visibleWhen
+    const first = definition.pages[0]
+    if (!upload || upload.type !== 'upload' || !condition || !first) throw new Error('Missing nested condition fixture')
+    upload.required = false
+    delete upload.visibleWhen
+    upload.rules = [{ kind: 'required', when: condition, message: { en: 'Attach the detailed budget.', fr: 'Joignez le budget détaillé.' } }]
+    first.branches = [{
+      when: { match: 'all', conditions: [{ match: 'any', conditions: [{ questionId: 'q_1', operator: 'equals', value: 'no' }] }] },
+      destination: { kind: 'end', message: { en: 'Ended', fr: 'Terminé' } },
+    }]
+    expect(validateDefinition(definition).kind).toBe('valid')
+    expect(resolveAdvancedSurvey(definition, { q_1: 'no' }).ending?.en).toBe('Ended')
+    const inPerson = { q_1: 'yes', q_2: '6500', q_4: '["digital"]', q_12: '["in_person"]', q_3: '2026-12-01' }
+    expect(validateAnswers(definition, inPerson).q_7).toBe('required')
+    expect(fieldRuleErrors(definition, inPerson).q_7).toBe('Attach the detailed budget.')
+    expect(fieldRuleErrors(definition, inPerson, 'submit', 'fr').q_7).toBe('Joignez le budget détaillé.')
+    expect(fieldRuleErrors(definition, inPerson).q_3).toContain('January 1, 2027')
+    expect(fieldRuleErrors(definition, { ...inPerson, q_2: '2500' }).q_7).toBeUndefined()
+    expect(fieldRuleErrors(definition, inPerson, 'draft').q_7).toBeUndefined()
+    if (upload.rules[0]?.message) upload.rules[0].message.fr = ''
+    expect(validateDefinition(definition).kind).toBe('invalid')
+  })
+
   test('corrupt restored records cannot replace source-backed financial values', () => {
     const state = structuredClone(createFormsState())
     const question = state.forms[1]?.draft.definition.questions.find(value => value.type === 'claim')

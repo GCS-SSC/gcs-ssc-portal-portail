@@ -43,16 +43,24 @@ const predicateSchema = z.discriminatedUnion('operator', [
     .strict(),
   z.object({ questionId: identifier, operator: z.enum(['answered', 'notAnswered']) }).strict()
 ])
-export const conditionSchema = z
-  .object({ match: z.enum(['all', 'any']), conditions: z.array(predicateSchema).min(1).max(20) })
-  .strict()
-export type SurveyCondition = z.infer<typeof conditionSchema>
+export type SurveyPredicate = z.infer<typeof predicateSchema>
+export type SurveyCondition = { match: 'all' | 'any'; conditions: (SurveyPredicate | SurveyCondition)[] }
+export const maxConditionDepth = 3
+function conditionGroupSchema(depth: number): z.ZodType<SurveyCondition> {
+  const entry = depth < maxConditionDepth ? z.union([predicateSchema, conditionGroupSchema(depth + 1)]) : predicateSchema
+  return z.object({ match: z.enum(['all', 'any']), conditions: z.array(entry).min(1).max(20) }).strict()
+}
+export const conditionSchema = conditionGroupSchema(1)
+export function conditionPredicates(condition?: SurveyCondition): SurveyPredicate[] {
+  return condition?.conditions.flatMap(entry => 'conditions' in entry ? conditionPredicates(entry) : [entry]) ?? []
+}
 export const comparisonOperators = ['equals', 'notEquals', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual'] as const
 const bounds = { min: z.number().int().min(0).max(5000).optional(), max: z.number().int().min(0).max(5000).optional() }
-const boundRule = <T extends 'length' | 'count'>(kind: T) => z.object({ kind: z.literal(kind), ...bounds }).strict()
+const ruleMessageShape = { message: bilingualDescription.optional() }
+const boundRule = <T extends 'length' | 'count'>(kind: T) => z.object({ kind: z.literal(kind), ...ruleMessageShape, ...bounds }).strict()
   .refine(value => value.min !== undefined || value.max !== undefined, 'Set at least one bound')
   .refine(value => value.min === undefined || value.max === undefined || value.min <= value.max, 'Minimum exceeds maximum')
-export type FieldRule =
+export type FieldRule = (
   | { kind: 'compare'; operator: typeof comparisonOperators[number]; target:
     { kind: 'question'; questionId: string; offsetDays?: number } | { kind: 'today'; offsetDays?: number } |
     { kind: 'column'; columnId: string } | { kind: 'value'; value: string } }
@@ -66,23 +74,24 @@ export type FieldRule =
   | { kind: 'unique'; columnIds?: string[]; questionIds?: string[] }
   | { kind: 'total'; columnIds: string[]; operator: 'equals' | 'lessThanOrEqual'; target:
     { kind: 'question'; questionId: string } | { kind: 'value'; value: string } }
+) & { message?: z.infer<typeof bilingualDescription> }
 export const fieldRuleSchema: z.ZodType<FieldRule> = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('compare'), operator: z.enum(comparisonOperators), target: z.discriminatedUnion('kind', [
+  z.object({ ...ruleMessageShape, kind: z.literal('compare'), operator: z.enum(comparisonOperators), target: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('question'), questionId: identifier, offsetDays: z.number().int().min(-36500).max(36500).optional() }).strict(),
     z.object({ kind: z.literal('today'), offsetDays: z.number().int().min(-36500).max(36500).optional() }).strict(),
     z.object({ kind: z.literal('column'), columnId: identifier }).strict(),
     z.object({ kind: z.literal('value'), value: z.string().min(1).max(5000) }).strict()
   ]) }).strict(),
   boundRule('length'), boundRule('count'),
-  z.object({ kind: z.literal('precision'), decimalPlaces: z.number().int().min(0).max(20) }).strict(),
-  z.object({ kind: z.literal('required'), when: conditionSchema }).strict(),
-  z.object({ kind: z.literal('format'), format: z.enum(['url', 'postalCode', 'phone', 'identifier']) }).strict(),
-  z.object({ kind: z.literal('choice'), value: identifier }).strict(),
-  z.object({ kind: z.literal('group'), mode: z.enum(['atLeastOne', 'exactlyOne', 'all', 'allOrNone']),
+  z.object({ ...ruleMessageShape, kind: z.literal('precision'), decimalPlaces: z.number().int().min(0).max(20) }).strict(),
+  z.object({ ...ruleMessageShape, kind: z.literal('required'), when: conditionSchema }).strict(),
+  z.object({ ...ruleMessageShape, kind: z.literal('format'), format: z.enum(['url', 'postalCode', 'phone', 'identifier']) }).strict(),
+  z.object({ ...ruleMessageShape, kind: z.literal('choice'), value: identifier }).strict(),
+  z.object({ ...ruleMessageShape, kind: z.literal('group'), mode: z.enum(['atLeastOne', 'exactlyOne', 'all', 'allOrNone']),
     questionIds: z.array(identifier).min(2).max(20).refine(ids => new Set(ids).size === ids.length, 'Group references must be unique') }).strict(),
-  z.object({ kind: z.literal('unique'), columnIds: z.array(identifier).min(1).max(20).optional(),
+  z.object({ ...ruleMessageShape, kind: z.literal('unique'), columnIds: z.array(identifier).min(1).max(20).optional(),
     questionIds: z.array(identifier).min(1).max(20).optional() }).strict(),
-  z.object({ kind: z.literal('total'), columnIds: z.array(identifier).min(1).max(20), operator: z.enum(['equals', 'lessThanOrEqual']),
+  z.object({ ...ruleMessageShape, kind: z.literal('total'), columnIds: z.array(identifier).min(1).max(20), operator: z.enum(['equals', 'lessThanOrEqual']),
     target: z.discriminatedUnion('kind', [z.object({ kind: z.literal('question'), questionId: identifier }).strict(),
       z.object({ kind: z.literal('value'), value: z.string().min(1).max(5000) }).strict()]) }).strict()
 ])
@@ -219,7 +228,7 @@ const validateAdvancedDefinition = (value: AdvancedSurvey, context: z.Refinement
     return source && source.every((part, index) => scope[index] === part)
   }
   const checkCondition = (when: SurveyCondition | undefined, scope: string[]) => {
-    for (const predicate of when?.conditions ?? []) {
+    for (const predicate of conditionPredicates(when)) {
       if (!placed.has(predicate.questionId) || !accessible(predicate.questionId, scope)) {
         fail('Conditions must reference an earlier accessible question'); continue
       }

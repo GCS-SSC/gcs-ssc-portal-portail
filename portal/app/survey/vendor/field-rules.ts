@@ -303,7 +303,15 @@ export const evaluateFieldRules = (definition: AdvancedSurvey, answers: SurveyAn
   }
   for (const key of active) {
     const question = questions.get(baseQuestionId(key))!
-    if (baseErrors[key]) continue
+    if (baseErrors[key]) {
+      if (mode === 'submit' && baseErrors[key] === 'required' && !question.required) {
+        const path = key.split('@').slice(1)
+        const required = rulesFor(question).find(rule =>
+          rule.kind === 'required' && matchesAdvancedCondition(rule.when, path, answers, active, questions))
+        if (required?.message) failures[key] = { rule: required, type: question.type }
+      }
+      continue
+    }
     const value = getAnswer(answers, key)
     check(question, key, question, value)
     if (question.type === 'table' && !failures[key]) {
@@ -322,6 +330,7 @@ export const evaluateFieldRules = (definition: AdvancedSurvey, answers: SurveyAn
 /** Rule messages are plain text; each host owns the error markup and escaping. */
 export const ruleMessage = (failure: RuleFailure, locale: 'en' | 'fr') => {
   const { rule, bound } = failure
+  if (rule.message) return rule.message[locale]
   let message = ''
   if (rule.kind === 'length' || rule.kind === 'count') {
     const amount = bound === 'min' ? rule.min : rule.max

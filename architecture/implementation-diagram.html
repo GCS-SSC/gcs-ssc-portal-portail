@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GCS-SSC Portal implementation diagram</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: var(--foreground, light-dark(#172439, #edf2fa));
+      --subtle: var(--muted-foreground, light-dark(#45576c, #bac7d7));
+      --surface: var(--card, light-dark(#f4f7fb, #1d2634));
+      --field: var(--background, light-dark(#fff, #141c28));
+      --line: var(--border, light-dark(#b4c0d0, #4c5c72));
+      --route: var(--info-foreground, light-dark(#1d5c92, #a8cef4));
+      --focus: var(--ring, light-dark(#005da8, #9fd0ff));
+      --curve: var(--radius, 0.65rem);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font: 0.9375rem/1.42 var(--font-sans, system-ui, sans-serif);
+      overflow-wrap: anywhere;
+    }
+    main { max-inline-size: 52rem; margin-inline: auto; }
+    header { margin-block-end: 1rem; }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1 { font-size: clamp(1.5rem, 1.15rem + 1.4vw, 2.125rem); line-height: 1.12; }
+    h2 { font-size: 1.2rem; }
+    h3 { font-size: 1rem; line-height: 1.25; }
+    header p, .hint, .box p, figcaption { color: var(--subtle); }
+    header p, .box p, figcaption { margin-block-start: 0.25rem; }
+    .box p { white-space: pre-wrap; }
+    .box, .decisions, .editor, .transfer { padding: 16px; }
+    .box, .editor, .transfer {
+      border: 1px solid var(--line);
+      border-radius: var(--curve);
+    }
+    .box { background: var(--surface); }
+    .inset {
+      margin-block-start: 0.625rem;
+      padding-block-start: 0.625rem;
+      border-block-start: 1px solid var(--line);
+    }
+    .inset h3 { color: var(--route); }
+    .branches, .decisions, .box-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem;
+    }
+    .edge-band {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.375rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .edge {
+      display: grid;
+      grid-template-rows: 0.5625rem 1fr 0.625rem;
+      justify-items: center;
+      align-items: center;
+      position: relative;
+      min-inline-size: 0;
+      color: var(--route);
+      text-align: center;
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .edge::before, .edge::after {
+      content: "";
+      block-size: 100%;
+      border-inline-start: 1px solid;
+    }
+    .edge-text { padding: 0.3rem 0.15rem; white-space: pre-wrap; }
+    .arrow {
+      position: absolute;
+      inset-block-end: 2px;
+      inline-size: 7px;
+      block-size: 7px;
+      border: solid currentColor;
+      border-width: 0 1px 1px 0;
+      transform: rotate(45deg);
+    }
+    .up .arrow { inset-block: 2px auto; transform: rotate(225deg); }
+    .branch { display: grid; align-content: start; grid-template-rows: subgrid; }
+    .branches { grid-template-rows: repeat(4, auto); row-gap: 0; }
+    .branches > div { grid-row: 1 / 5; }
+    .branch-admin { grid-column: 1; }
+    .branch-portal { grid-column: 2; }
+    figcaption { font-size: 0.875rem; margin-block-start: 0.625rem; }
+    section { margin-block-start: 1.25rem; }
+    details { margin-block: 0.5rem; }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+      padding-block: 0.625rem;
+    }
+    summary + div { margin-block-start: 0.25rem; }
+    .editor, .transfer { display: grid; gap: 0.625rem; }
+    .decisions {
+      margin: 0.5rem 0 0;
+      border: 1px solid var(--line);
+      border-radius: var(--curve);
+      min-inline-size: 0;
+    }
+    legend { padding-inline: 0.35rem; font-weight: 700; }
+    label { display: block; font-weight: 650; margin-block-end: 0.25rem; }
+    .hint { font-size: 0.875rem; font-weight: 400; }
+    .decisions > div { display: flex; flex-direction: column; }
+    .decisions .hint { margin-block-end: 0.375rem; }
+    .decisions textarea { margin-block-start: auto; }
+    input, select, textarea, button {
+      font: inherit;
+      color: var(--ink);
+      background: var(--field);
+      border: 1px solid var(--line);
+      border-radius: var(--curve);
+    }
+    input, select, textarea {
+      display: block;
+      inline-size: 100%;
+      min-inline-size: 0;
+      padding: 0.4rem 0.5rem;
+    }
+    textarea { resize: vertical; }
+    button {
+      min-block-size: 2.75rem;
+      padding: 0.375rem 0.75rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button:hover { background: var(--surface); }
+    button.primary {
+      background: var(--primary, light-dark(#1c507f, #b9d8f7));
+      color: var(--primary-foreground, light-dark(#fff, #122438));
+    }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.5rem; }
+    #edits-json { font: 0.85rem/1.4 var(--font-mono, ui-monospace, monospace); }
+    #transfer-status { margin-block: 0.375rem; }
+    #transfer-status:empty { margin: 0; }
+    [aria-invalid="true"] { border-color: currentColor; }
+    [hidden] { display: none !important; }
+    .sr-only {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 30rem) {
+      .decisions, .box-fields { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>GCS-SSC Portal implementation</h1>
+      <p>Proposed integration for review. The current demo runs on static files and local fixtures.</p>
+    </header>
+
+    <figure aria-labelledby="diagram-title">
+      <h2 id="diagram-title" class="sr-only">Proposed integration and data access</h2>
+      <div class="box">
+        <h3 data-edit="gcs.label">GCS-SSC</h3>
+        <p data-edit="gcs.description">A valid Claim or Forecast receipt creates a native draft. GCS owns review, approvals, payments, and official balances.</p>
+        <div class="inset">
+          <h3 data-edit="extension.label">Fresh GCS-SSC extension</h3>
+          <p data-edit="extension.description">Uses the public extension SDK to read GCS context. Pulls and stages applicant submissions for GCS receipt.</p>
+        </div>
+      </div>
+
+      <ul role="list" class="edge-band" aria-label="Extension and Admin API flows">
+        <li class="edge" data-from="extension" data-to="api">
+          <span class="edge-text"><span class="sr-only">Fresh GCS-SSC extension to Scoped Admin API. </span><span data-edit="publish-context.text">Publish source context</span></span>
+          <span class="arrow" aria-hidden="true"></span>
+        </li>
+        <li class="edge up" data-from="api" data-to="extension">
+          <span class="edge-text"><span class="sr-only">Scoped Admin API to Fresh GCS-SSC extension. </span><span data-edit="pull-submissions.text">Return immutable submissions on pull</span></span>
+          <span class="arrow" aria-hidden="true"></span>
+        </li>
+        <li class="edge" data-from="extension" data-to="api">
+          <span class="edge-text"><span class="sr-only">Fresh GCS-SSC extension to Scoped Admin API. </span><span data-edit="acknowledge.text">Acknowledge after durable import</span></span>
+          <span class="arrow" aria-hidden="true"></span>
+        </li>
+      </ul>
+
+      <div class="box">
+        <h3 data-edit="app-admin.label">Admin application</h3>
+        <p data-edit="app-admin.description">Configures manual and GCS-connected agencies. Staff manage forms, publication, and organization links.</p>
+        <div class="inset">
+          <h3 data-edit="api.label">Scoped Admin API</h3>
+          <p data-edit="api.description">Scopes context, submission exports, and delivery acknowledgements to the agency.</p>
+        </div>
+      </div>
+
+      <div class="branches">
+        <div class="branch branch-admin">
+          <div class="edge" data-from="app-admin" data-to="db-admin">
+            <span class="edge-text"><span class="sr-only">Admin application to Admin DB. </span><span data-edit="admin-control.text">Read and write agency configuration</span></span>
+            <span class="arrow" aria-hidden="true"></span>
+          </div>
+          <div class="box">
+            <h3 data-edit="db-admin.label">Admin DB</h3>
+            <p data-edit="db-admin.description">Agency settings, organization links, form drafts, publication jobs, audit, and import receipts.</p>
+          </div>
+        </div>
+
+        <div class="branch branch-portal">
+          <div class="edge" data-from="app-admin" data-to="db-portal">
+            <span class="edge-text"><span class="sr-only">Admin application to Portal DB. </span><span data-edit="admin-publications.text">Write publications · Read submission exports</span></span>
+            <span class="arrow" aria-hidden="true"></span>
+          </div>
+          <div class="box">
+            <h3 data-edit="db-portal.label">Portal DB</h3>
+            <p data-edit="db-portal.description">Published context and immutable submission snapshots with answers and attachment metadata.</p>
+          </div>
+          <div class="edge up" data-from="app-portal" data-to="db-portal">
+            <span class="edge-text"><span class="sr-only">Portal application to Portal DB. </span><span data-edit="portal-access.text">Read publications · Write submissions</span></span>
+            <span class="arrow" aria-hidden="true"></span>
+          </div>
+          <div class="box">
+            <h3 data-edit="app-portal.label">Portal application</h3>
+            <p data-edit="app-portal.description">Shows published forms and captures submissions. Its server connects only to Portal DB.</p>
+          </div>
+        </div>
+      </div>
+
+      <figcaption>Database arrows point from the app to the store it accesses. No direct Admin–Portal calls or direct database access to GCS-SSC.</figcaption>
+    </figure>
+
+    <section aria-labelledby="review-title" id="review" hidden>
+      <h2 id="review-title">Architecture review</h2>
+      <p class="hint">Export your edits as JSON before closing or reloading. Attach the file or paste its contents into the T3 thread.</p>
+
+      <details>
+        <summary>Edit diagram text</summary>
+        <div class="editor">
+          <div>
+            <label for="edit-target">Diagram item</label>
+            <select id="edit-target" autocomplete="off">
+              <optgroup label="Boxes">
+                <option value="gcs">GCS-SSC</option>
+                <option value="extension">Fresh GCS-SSC extension</option>
+                <option value="app-admin">Admin application</option>
+                <option value="api">Scoped Admin API</option>
+                <option value="db-admin">Admin DB</option>
+                <option value="db-portal">Portal DB</option>
+                <option value="app-portal">Portal application</option>
+              </optgroup>
+              <optgroup label="Flows">
+                <option value="publish-context">Publish source context</option>
+                <option value="pull-submissions">Pull submissions</option>
+                <option value="acknowledge">Acknowledge submissions</option>
+                <option value="admin-control">Admin application to Admin DB</option>
+                <option value="admin-publications">Admin application to Portal DB</option>
+                <option value="portal-access">Portal application to Portal DB</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="box-fields" id="box-fields">
+            <div>
+              <label for="box-label">Box label</label>
+              <input id="box-label" maxlength="100" autocomplete="off">
+            </div>
+            <div>
+              <label for="box-description">Box description</label>
+              <textarea id="box-description" rows="2" maxlength="320" autocomplete="off"></textarea>
+            </div>
+          </div>
+          <div id="flow-field" hidden>
+            <label for="flow-text">Flow text</label>
+            <textarea id="flow-text" rows="2" maxlength="160" autocomplete="off"></textarea>
+          </div>
+          <div>
+            <label for="diagram-note">Changes to connections or ownership</label>
+            <textarea id="diagram-note" data-edit="diagram.note" rows="2" maxlength="1200" autocomplete="off"></textarea>
+          </div>
+        </div>
+      </details>
+
+      <fieldset class="decisions">
+        <legend>Review decisions</legend>
+        <div>
+          <label for="auth-note">Authentication</label>
+          <p class="hint" id="auth-prompt">Which identity providers and agency roles apply? Who issues and rotates integration credentials?</p>
+          <textarea id="auth-note" data-edit="auth.note" aria-describedby="auth-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+        </div>
+        <div>
+          <label for="import-note">Import ownership</label>
+          <p class="hint" id="import-prompt">Who resolves blocked financial imports? How should GCS handle general forms and applications?</p>
+          <textarea id="import-note" data-edit="import.note" aria-describedby="import-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+        </div>
+        <div>
+          <label for="cutover-note">Legacy cutover</label>
+          <p class="hint" id="cutover-prompt">What migrates or stays read-only? Who owns reconciliation and rollback?</p>
+          <textarea id="cutover-note" data-edit="cutover.note" aria-describedby="cutover-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+        </div>
+        <div>
+          <label for="financial-note">Financial contract</label>
+          <p class="hint" id="financial-prompt">Agree on source IDs, exact money, Claim fields, Forecast cadence, and when balance changes require review.</p>
+          <textarea id="financial-note" data-edit="financial.note" aria-describedby="financial-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+        </div>
+      </fieldset>
+
+      <div class="actions">
+        <button type="button" class="primary" id="export">Export edits JSON</button>
+        <button type="button" id="choose-file" aria-describedby="import-hint">Import edits JSON</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+      <p class="hint" id="import-hint">Import replaces the diagram text and all review notes in this tab.</p>
+
+      <details id="json-transfer">
+        <summary>Copy or paste JSON</summary>
+        <div class="transfer">
+          <div>
+            <label for="edits-json">Edits JSON</label>
+            <p class="hint" id="json-hint">Show the current JSON to select it for copying, or paste exported JSON to import it.</p>
+            <textarea id="edits-json" rows="3" spellcheck="false" autocomplete="off" aria-describedby="json-hint"></textarea>
+          </div>
+          <div class="actions">
+            <button type="button" id="show-json">Show current JSON</button>
+            <button type="button" id="import-paste" aria-describedby="import-hint">Import pasted JSON</button>
+          </div>
+        </div>
+      </details>
+
+      <p role="status" id="transfer-status"></p>
+    </section>
+  </main>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const fields = new Map(
+      Array.from(document.querySelectorAll("[data-edit]"), (element) => [element.dataset.edit, element])
+    );
+    const edges = document.querySelectorAll("[data-from]");
+    const target = byId("edit-target");
+    const boxLabel = byId("box-label");
+    const boxDescription = byId("box-description");
+    const flowText = byId("flow-text");
+    const paste = byId("edits-json");
+    const fileInput = byId("import-file");
+    const status = byId("transfer-status");
+    const maxJsonSize = 65536;
+    const controls = { label: boxLabel, description: boxDescription, text: flowText };
+
+    function read(element) {
+      return element instanceof HTMLTextAreaElement ? element.value : element.textContent;
+    }
+
+    function write(element, value) {
+      if (element instanceof HTMLTextAreaElement) {
+        element.value = value;
+      } else {
+        element.textContent = value;
+      }
+    }
+
+    function syncEditor() {
+      const isFlow = fields.has(target.value + ".text");
+      byId("box-fields").hidden = isFlow;
+      byId("flow-field").hidden = !isFlow;
+      for (const [part, control] of Object.entries(controls)) {
+        const element = fields.get(target.value + "." + part);
+        control.value = element ? read(element) : "";
+      }
+    }
+
+    function syncEndpoints() {
+      for (const edge of edges) {
+        const from = fields.get(edge.dataset.from + ".label").textContent.trim() || edge.dataset.from;
+        const to = fields.get(edge.dataset.to + ".label").textContent.trim() || edge.dataset.to;
+        edge.querySelector(".sr-only").textContent = from + " to " + to + ". ";
+      }
+    }
+
+    target.addEventListener("change", syncEditor);
+    for (const [part, control] of Object.entries(controls)) {
+      control.addEventListener("input", () => {
+        write(fields.get(target.value + "." + part), control.value);
+        if (part === "label") syncEndpoints();
+      });
+    }
+
+    function exportJson() {
+      const edits = Object.fromEntries(Array.from(fields, ([key, element]) => [key, read(element)]));
+      return JSON.stringify({ version: 1, edits }, null, 2);
+    }
+
+    function importJson(source) {
+      if (new Blob([source]).size > maxJsonSize) throw new Error("Edits JSON exceeds 64 KB.");
+      let data;
+      try {
+        data = JSON.parse(source);
+      } catch {
+        throw new Error("The text is not valid JSON.");
+      }
+      if (data?.version !== 1 || !data.edits || typeof data.edits !== "object" || Array.isArray(data.edits)) {
+        throw new Error("Choose a version 1 export from this diagram.");
+      }
+      if (Object.keys(data.edits).length !== fields.size) {
+        throw new Error("The export must contain every diagram field and review note.");
+      }
+      for (const [key, element] of fields) {
+        const part = key.split(".")[1];
+        const max = element instanceof HTMLTextAreaElement ? element.maxLength : controls[part].maxLength;
+        const value = data.edits[key];
+        if (typeof value !== "string" || value.length > max || (part === "label" && /[\r\n]/.test(value))) {
+          throw new Error("Check " + key + ". Use text of up to " + max + " characters and keep box labels to one line.");
+        }
+      }
+      for (const [key, element] of fields) write(element, data.edits[key]);
+      syncEndpoints();
+      syncEditor();
+    }
+
+    byId("export").addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([exportJson()], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "gcs-ssc-implementation-edits.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = "Download requested. You can also copy the JSON below.";
+    });
+
+    byId("choose-file").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      try {
+        if (file.size > maxJsonSize) throw new Error("Edits JSON exceeds 64 KB.");
+        const source = await file.text().catch(() => {
+          throw new Error("Could not read the file. Try pasting its JSON.");
+        });
+        importJson(source);
+        status.textContent = "File imported. Diagram text and review notes are updated.";
+      } catch (error) {
+        status.textContent = "File import failed. " + error.message;
+      }
+    });
+
+    byId("show-json").addEventListener("click", () => {
+      paste.value = exportJson();
+      paste.removeAttribute("aria-invalid");
+      paste.focus();
+      paste.select();
+      status.textContent = "Current JSON selected. Use your device’s copy command.";
+    });
+
+    paste.addEventListener("input", () => paste.removeAttribute("aria-invalid"));
+    byId("import-paste").addEventListener("click", () => {
+      try {
+        importJson(paste.value);
+        paste.removeAttribute("aria-invalid");
+        status.textContent = "Pasted edits imported. Diagram text and review notes are updated.";
+      } catch (error) {
+        paste.setAttribute("aria-invalid", "true");
+        status.textContent = "Paste import failed. " + error.message;
+      }
+    });
+
+    syncEditor();
+    byId("review").hidden = false;
+  </script>
+</body>
+</html>
