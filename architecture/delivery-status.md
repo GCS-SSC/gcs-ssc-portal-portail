@@ -16,7 +16,7 @@ The Portal rebuild implements bilingual simulated sign-in, Home, and Agreements,
 
 ## Administration tenant demo verification
 
-The [Administration scope](admin-scope.md) adds tenant and agency delegation, manual and extension setup, funding, Portal setup, bilingual agreement-stream form sections, and an Admin journey map.
+The [Administration scope](admin-scope.md) adds tenant and agency delegation, manual and extension setup, funding, Portal setup, and bilingual agreement-stream form sections.
 
 - Both apps passed configured tests, independent Nuxt type checks, and static generation. Admin passed 64 tests, the GCDS component contract check, and 355 static-host assertions. Portal passed its two configured tests and the currency lint within its test command.
 - Chromium on the generated Admin artifact covered agency creation, delegation and revocation, staff creation, tenant isolation, manual Portal profile validation and reload, and dismissed dirty persona switching. It covered manual funding from program through agreement budget line item, exact cents, and Back/Forward. It also covered read-only extension context, local opportunity form creation, bilingual agreement-stream section and form creation, reload, locale switching, and direct section return focus.

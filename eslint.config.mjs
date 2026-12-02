@@ -1,0 +1,94 @@
+import typescriptParser from '@typescript-eslint/parser'
+import typescriptPlugin from '@typescript-eslint/eslint-plugin'
+import vueParser from 'vue-eslint-parser'
+import recordIdPresentation from './eslint-rules/record-id-presentation.js'
+import noDirectAuthorize from './eslint-rules/no-direct-authorize.js'
+import noServerSecrets from './eslint-rules/no-server-secrets.js'
+import requireAuthorizationGuard from './eslint-rules/require-authorization-guard.js'
+import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
+
+const source = '{admin,portal,shared,packages,extensions,scripts,tests}/**/*'
+const browser = '{admin,portal}/{app,shared}/**/*'
+const extensions = '{js,mjs,cjs,jsx,ts,mts,cts,tsx,vue}'
+const typescript = '{ts,mts,cts,tsx}'
+
+export default [
+  {
+    ignores: ['**/.nuxt*/', '**/.output*/', '**/.data/', '**/.nitro/', '**/dist/', '**/coverage/', '**/test-results/', '**/playwright-report/', '**/.audit/']
+  },
+  {
+    files: [`${source}.${extensions}`],
+    linterOptions: { noInlineConfig: true },
+    plugins: {
+      local: {
+        rules: {
+          'workspace-boundaries': workspaceBoundaries,
+          'record-id-presentation': recordIdPresentation,
+          'no-direct-authorize': noDirectAuthorize,
+          'no-server-secrets': noServerSecrets,
+          'require-authorization-guard': requireAuthorizationGuard
+        }
+      }
+    },
+    rules: {
+      'local/workspace-boundaries': 'error',
+      'local/no-direct-authorize': 'error'
+    }
+  },
+  {
+    files: [`${source}.${typescript}`, '{vitest,playwright}.config.ts'],
+    languageOptions: { parser: typescriptParser }
+  },
+  {
+    files: [`${source}.jsx`],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } }
+  },
+  {
+    files: [`${source}.vue`],
+    languageOptions: { parser: vueParser, parserOptions: { parser: typescriptParser } }
+  },
+  {
+    files: [`${browser}.${extensions}`, `{shared,packages}/**/*.${extensions}`, `extensions/*/{app,client}/**/*.${extensions}`],
+    ignores: ['packages/authorization/**'],
+    rules: {
+      'local/no-server-secrets': 'error',
+      'no-restricted-globals': ['error', {
+        globals: ['process', 'Bun', 'Deno'].map(name => ({ name, message: 'Read server environment variables from server code.' })),
+        checkGlobalObject: true
+      }]
+    }
+  },
+  {
+    files: [`${browser}.${extensions}`, `shared/**/*.${extensions}`],
+    rules: {
+      'local/record-id-presentation': 'error',
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'sqids', message: 'Use the shared record-ids package for entity prefixes and the approved alphabet.' }]
+      }]
+    }
+  },
+  {
+    files: ['{admin,portal}/nuxt.config.{js,mjs,cjs,ts,mts,cts}'],
+    rules: { 'local/no-server-secrets': 'error', 'local/record-id-presentation': 'error' }
+  },
+  {
+    files: [`{admin,portal}/server/{api,routes}/**/*.${extensions}`],
+    rules: { 'local/require-authorization-guard': 'error' }
+  },
+  {
+    files: [
+      `{admin,portal}/server/**/*.${typescript}`,
+      `{admin,portal}/app/components/production/**/*.vue`,
+      `{packages,extensions,scripts,tests}/**/*.${typescript}`
+    ],
+    plugins: { '@typescript-eslint': typescriptPlugin },
+    rules: {
+      eqeqeq: 'error',
+      'no-debugger': 'error',
+      'no-var': 'error',
+      '@typescript-eslint/ban-ts-comment': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+      '@typescript-eslint/no-explicit-any': 'error'
+    }
+  }
+]

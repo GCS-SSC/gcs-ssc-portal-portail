@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { claimTitle, homeClaimRecords as records } from '~/preview/claim'
 const { locale, portalPath } = usePortalLocale()
 const copy = computed(() => locale.value === 'fr' ? {
@@ -38,7 +39,7 @@ const copy = computed(() => locale.value === 'fr' ? {
 })
 
 function claimPath(record: { id: string; preview: string }) {
-  return portalPath('/agreements/community-connections/claims', { claim: record.id, preview: record.preview })
+  return portalPath('/agreements/101/claims', { claim: record.id, preview: record.preview })
 }
 const dates = computed(() => new Intl.DateTimeFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
   dateStyle: 'long',
@@ -49,7 +50,7 @@ function recordMetadata(record: { id: string; date?: string }) {
   const update = record.date
     ? `${copy.value.updated} ${dates.value.format(new Date(record.date))}`
     : copy.value.unsaved
-  return `${update} · ${copy.value.recordId}: ${record.id}`
+  return `${update} · ${copy.value.recordId}: ${displayRecordId('claim', record.id)}`
 }
 
 useHead(() => ({ title: copy.value.title }))

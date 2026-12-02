@@ -20,7 +20,7 @@ function canSelectActor(id: string) {
 function restoreActor() {
   let savedActor: string | null = null
   try { savedActor = window.sessionStorage.getItem(actorSessionKey) }
-  catch { /* Persona selection still works for this page. */ }
+  catch {  }
   actorId.value = savedActor && canSelectActor(savedActor) ? savedActor : ''
 }
 
@@ -96,14 +96,14 @@ export function useAdminTenancy() {
   function signOut() {
     actorId.value = ''
     try { window.sessionStorage.removeItem(actorSessionKey) }
-    catch { /* The in-memory persona is already cleared. */ }
+    catch {  }
   }
 
   function selectActor(id: string) {
     if (!canSelectActor(id)) return false
     actorId.value = id
     try { window.sessionStorage.setItem(actorSessionKey, id) }
-    catch { /* Persona selection still works for this page. */ }
+    catch {  }
     return true
   }
 

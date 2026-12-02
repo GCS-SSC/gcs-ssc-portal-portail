@@ -4,7 +4,6 @@ import { agreementPreview } from '~/preview/agreements'
 
 definePageMeta({ designPreview: { options: agreementPreview, resetQuery: ['agreement'] } })
 
-const route = useRoute()
 const { selected: preview, select: selectPreview } = usePortalPreview()
 
 const { locale, portalPath } = usePortalLocale()
@@ -17,14 +16,6 @@ watch(() => preview.value?.id, id => {
   keyword.value = id === 'no-results' ? 'north' : ''
 }, { immediate: true })
 
-const router = useRouter()
-watch(() => route.query.agreement, id => {
-  if (id === undefined) return
-  const query = { ...route.query }
-  delete query.agreement
-  const record = agreements.find(agreement => agreement.id === id)
-  void router.replace({ path: record ? `/agreements/${record.id}` : route.path, query })
-}, { immediate: true })
 const blocked = computed(() => {
   switch (preview.value?.id) {
     case 'none-assigned':

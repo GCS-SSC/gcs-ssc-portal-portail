@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { RouteLocationRaw } from 'vue-router'
-defineProps<{ label: string; journeyLabel: string; journeyPath: RouteLocationRaw }>()
+defineProps<{ label: string }>()
 const panel = useTemplateRef<HTMLDetailsElement>('panel')
 const toggle = useTemplateRef<HTMLElement>('toggle')
 
@@ -15,7 +14,6 @@ function close() {
   <details ref="panel" class="preview-switcher" @keydown.esc.stop="close">
     <summary ref="toggle">{{ label }}</summary>
     <slot :close="close" />
-    <NuxtLink class="journey-link" :to="journeyPath" @click="close">{{ journeyLabel }}</NuxtLink>
   </details>
 </template>
 
@@ -34,6 +32,5 @@ function close() {
 }
 
 summary { cursor: pointer; }
-.journey-link { display: block; color: #fff; padding-block: .5rem .125rem; }
 
 </style>

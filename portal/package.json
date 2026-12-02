@@ -9,16 +9,28 @@
     "prepare": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "lint:currency": "bun scripts/lint-currency.ts",
-    "test": "bun run lint:currency && bun test tests"
+    "test": "bun run lint:currency && bun test tests",
+    "dev:server": "GCS_PORTAL_MODE=production nuxt dev --port 3000",
+    "build:server": "GCS_PORTAL_MODE=production nuxt build",
+    "typecheck:server": "GCS_PORTAL_MODE=production nuxt typecheck",
+    "migrate": "bun ../scripts/migrate.ts portal"
   },
   "dependencies": {
     "@gcds-core/components": "1.7.0",
+    "@gcs-ssc-portal-portail/authorization": "workspace:*",
+    "@gcs-ssc-portal-portail/forms": "workspace:*",
+    "@gcs-ssc-portal-portail/record-ids": "workspace:*",
+    "better-auth": "1.7.29",
+    "h3": "1.15.11",
+    "kysely": "0.28.20",
     "nuxt": "^4.6.3",
+    "pg": "8.18.0",
     "vue": "^3.5.44",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "vue-tsc": "^3.3.13"
+    "vue-tsc": "^3.3.13",
+    "@types/pg": "8.16.0"
   }
 }

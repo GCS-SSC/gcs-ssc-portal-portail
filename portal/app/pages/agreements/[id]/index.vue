@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreements } from '~/fixtures/agreements'
 import { designedAgreementFormId, designedAgreementId } from '~/fixtures/designed-forms'
 import { notificationAgreement, notifications } from '~/fixtures/notifications'
@@ -12,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 const { locale, portalPath } = usePortalLocale()
 const { active } = usePortalPreview()
-const record = computed(() => agreements.find(item => item.id === route.params.id))
+const record = computed(() => agreements.find(item => item.id === readRouteId('agreement', route.params.id)))
 watch(record, value => {
   if (!value) void router.replace(portalPath('/agreements'))
 }, { immediate: true })
@@ -21,7 +22,7 @@ const state = computed(() => active.value?.id ?? 'profile')
 const { resolved } = usePortalNotifications()
 const tableSearch = ref('')
 const filters = ref({ topic: '', status: '', date: '' })
-watch([() => route.params.id, () => route.query.section, state], () => {
+watch([() => readRouteId('agreement', route.params.id), () => route.query.section, state], () => {
   tableSearch.value = ''
   filters.value = { topic: '', status: '', date: '' }
 })

@@ -1,0 +1,95 @@
+<script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { z } from 'zod'
+import { applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import type { ApplicantTarget } from '~/domain/applicant-business'
+import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
+import ApplicantSubmissionDraft from './ApplicantSubmissionDraft.vue'
+import ApplicantSubmissionList from './ApplicantSubmissionList.vue'
+
+const props = defineProps<{
+  target: ApplicantTarget
+  workspacePath: string
+  draftId?: string
+  formId?: string
+}>()
+const { t, locale, portalPath } = usePortalLocale()
+const subjectLabel = useApplicantSubjectLabels()
+const { data: publication, status, load } = useApplicantResource(applicantEndpoint(props.target, 'publication'), publicationSchema)
+const { data: drafts, status: draftStatus } = useApplicantResource(
+  applicantEndpoint(props.target, 'drafts'), z.array(z.object({ id: z.string(), revision: z.number() })),
+)
+const bundle = computed(() => publication.value?.bundles.find(item => item.subject === props.target.subject &&
+  (!props.formId || item.forms.some(form => form.formId === props.formId))))
+const startId = ref('')
+const starting = ref(false)
+const startError = ref<unknown>()
+const query = computed(() => ({
+  organization: props.target.organizationId,
+  ...(publication.value?.agencyId ? { agency: publication.value.agencyId } : {}),
+}))
+const isOpen = computed(() => {
+  const context = publication.value?.context
+  return context && Date.parse(context.opensAt) <= Date.now() && Date.now() < Date.parse(context.closesAt)
+})
+
+async function start() {
+  if (!publication.value || !bundle.value || starting.value) return
+  starting.value = true
+  startError.value = undefined
+  startId.value ||= crypto.randomUUID()
+  const target = { ...props.target, agencyId: publication.value.agencyId }
+  const endpoint = applicantEndpoint(target, `drafts/${startId.value}`)
+  try {
+    try {
+      await $fetch<unknown>(endpoint, { method: 'PUT', body: {
+        expectedRevision: 0, publicationId: publication.value.publicationId,
+        forms: bundle.value.forms.map(({ formId }) => ({ formId, answers: {} })),
+      } }).then(draftSchema.parse)
+    } catch (error) {
+      if (applicantStatus(error) !== 409) throw error
+      await $fetch<unknown>(endpoint).then(draftSchema.parse)
+    }
+    await navigateTo(portalPath(props.workspacePath, { ...query.value, draft: startId.value }))
+  } catch (error) {
+    startError.value = error
+  } finally {
+    starting.value = false
+  }
+}
+</script>
+
+<template>
+  <DemoPageHeading :title="publication?.context.title[locale] ?? subjectLabel(target.subject)"
+    :description="publication ? subjectLabel(target.subject) : undefined" />
+  <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
+  <ApplicantResourceNotice v-else-if="!publication || !bundle" state="unavailable" />
+  <ApplicantSubmissionDraft v-else-if="draftId" :key="draftId" :publication="publication" :bundle="bundle"
+    :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" :draft-id="draftId" />
+  <template v-else>
+    <div class="funding-actions">
+      <gcds-button v-if="isOpen && draftStatus === 'ready'" :lang="locale" :disabled="starting" @gcdsClick="start">{{ t('Start a draft', 'Commencer un brouillon') }}</gcds-button>
+      <p v-else-if="!isOpen">{{ t('The submission window is closed.', 'La période de soumission est fermée.') }}</p>
+    </div>
+    <gcds-error-message v-if="startError" message-id="draft-start-error" role="alert">
+      {{ applicantStatus(startError) === 403
+        ? t('You do not have access to create a draft.', 'Vous n’avez pas l’accès nécessaire pour créer un brouillon.')
+        : t('The draft could not be started. Refresh the page or try again.', 'Impossible de commencer le brouillon. Actualisez la page ou réessayez.') }}
+    </gcds-error-message>
+    <template v-if="drafts?.length">
+      <gcds-heading tag="h2">{{ t('Saved drafts', 'Brouillons enregistrés') }}</gcds-heading>
+      <ul class="applicant-drafts">
+        <li v-for="draft in drafts" :key="draft.id">
+          <NuxtLink :to="portalPath(workspacePath, { ...query, draft: draft.id })">
+            {{ t('Continue draft', 'Reprendre le brouillon') }} · {{ displayRecordId('draft', draft.id) }}
+          </NuxtLink>
+        </li>
+      </ul>
+    </template>
+    <ApplicantSubmissionList :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" />
+  </template>
+</template>
+
+<style scoped>
+.applicant-drafts a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+</style>

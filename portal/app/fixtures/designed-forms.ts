@@ -1,11 +1,10 @@
 import type { Opportunity } from './funding'
-import { surveySchema } from '../survey/vendor/model'
-import type { SurveyDefinition } from '../survey/vendor/model'
-import type { AttachmentMetadata, SurveyAnswers } from '../survey'
+import { surveySchema } from '@gcs-ssc-portal-portail/forms'
+import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
+import type { AttachmentMetadata, SurveyAnswers } from '@gcs-ssc-portal-portail/forms'
 
 const text = (en: string, fr: string) => ({ en, fr })
 
-// Stable simulated date so the open, upcoming, and closed examples stay testable.
 export const designedFormDemoDate = '2026-12-01'
 export const designedOrganizationTypes = {
   nonprofit: text('Non-profit organization', 'Organisme sans but lucratif'),
@@ -14,26 +13,26 @@ export const designedOrganizationTypes = {
   government: text('Government organization', 'Organisme gouvernemental')
 }
 
-const maple = { id: 'org-maple', type: 'nonprofit' as const, name: text('Maple Community Collective', 'Collectif communautaire Maple'), programs: ['program-community'], streams: ['stream-access'] }
-const harbour = { id: 'org-harbour', type: 'municipality' as const, name: text('Harbour Township', 'Municipalité de Harbour'), programs: ['program-community'], streams: ['stream-access'] }
-const cedar = { id: 'org-cedar', type: 'indigenous' as const, name: text('Cedar Learning Council', 'Conseil d’apprentissage Cedar'), programs: ['program-digital'], streams: ['stream-equipment'] }
+const maple = { id: '701', type: 'nonprofit' as const, name: text('Maple Community Collective', 'Collectif communautaire Maple'), programs: ['704'], streams: ['706'] }
+const harbour = { id: '702', type: 'municipality' as const, name: text('Harbour Township', 'Municipalité de Harbour'), programs: ['704'], streams: ['706'] }
+const cedar = { id: '703', type: 'indigenous' as const, name: text('Cedar Learning Council', 'Conseil d’apprentissage Cedar'), programs: ['705'], streams: ['707'] }
 
 type DemoApplicantOrganization = typeof maple | typeof harbour | typeof cedar
 const organizations: Record<string, DemoApplicantOrganization> = {
-  'person-alex': maple,
-  'person-taylor': maple,
-  'person-sam': harbour,
-  'person-jules': cedar,
-  'person-river': cedar
+  '601': maple,
+  '604': maple,
+  '602': harbour,
+  '603': cedar,
+  '605': cedar
 }
 export function designedFormOrganization(personId: string) {
   return organizations[personId] ?? maple
 }
 
 export const designedFormAgreements = [
-  { recipientId: maple.id, programId: 'program-community', streamId: 'stream-access', counterpartId: 'org-community-secretariat', counterpartType: 'government', status: 'active' },
-  { recipientId: harbour.id, programId: 'program-community', streamId: 'stream-access', counterpartId: 'org-community-secretariat', counterpartType: 'government', status: 'inactive' },
-  { recipientId: cedar.id, programId: 'program-digital', streamId: 'stream-equipment', counterpartId: 'org-digital-office', counterpartType: 'government', status: 'active' }
+  { recipientId: maple.id, programId: '704', streamId: '706', counterpartId: 'org-community-secretariat', counterpartType: 'government', status: 'active' },
+  { recipientId: harbour.id, programId: '704', streamId: '706', counterpartId: 'org-community-secretariat', counterpartType: 'government', status: 'inactive' },
+  { recipientId: cedar.id, programId: '705', streamId: '707', counterpartId: 'org-digital-office', counterpartType: 'government', status: 'active' }
 ] as const
 
 const options = (records: [string, string, string][]) => records.map(([value, en, fr]) => ({ value, label: text(en, fr) }))
@@ -49,7 +48,7 @@ const main = surveySchema.parse({
     confirmation: text('Thank you. Your community access project has been received in this simulation.', 'Merci. Votre projet d’accès communautaire a été reçu dans cette simulation.'),
     saveAndResume: true,
     opensOn: '2026-11-16', closesOn: '2027-03-31',
-    audience: { organizationTypeIds: ['nonprofit'], programIds: ['program-community'], streamIds: ['stream-access'], agreementStatus: 'active', agreementOrganizationIds: ['org-community-secretariat'] }
+    audience: { organizationTypeIds: ['nonprofit'], programIds: ['704'], streamIds: ['706'], agreementStatus: 'active', agreementOrganizationIds: ['org-community-secretariat'] }
   },
   questions: [
     { ...question('projectName', 'Project name', 'Nom du projet', true), type: 'text', maxLength: 150 },
@@ -100,26 +99,26 @@ function example(en: string, fr: string, designer: NonNullable<typeof main.desig
 }
 
 export const designedFundingForms = {
-  'designed-community-access': main,
-  'designed-harbour-renewal': example('Harbour service renewal', 'Renouvellement des services de Harbour', {
+  '412': main,
+  '413': example('Harbour service renewal', 'Renouvellement des services de Harbour', {
     opensOn: '2026-11-01', closesOn: '2027-02-01', saveAndResume: false,
     intro: text('Renew an inactive agreement with the Community Programs Secretariat.', 'Renouvelez une entente inactive avec le Secrétariat des programmes communautaires.'),
     confirmation: text('Your renewal request was recorded in the demo.', 'Votre demande de renouvellement a été enregistrée dans la démonstration.'),
     audience: { organizationIds: [harbour.id], agreementStatus: 'inactive', agreementOrganizationTypeIds: ['government'] }
   }),
-  'designed-learning-upcoming': example('Cedar learning expansion', 'Expansion de l’apprentissage Cedar', {
+  '414': example('Cedar learning expansion', 'Expansion de l’apprentissage Cedar', {
     opensOn: '2027-01-10', closesOn: '2027-04-30',
     intro: text('Plan a future expansion of community learning services.', 'Planifiez l’expansion future des services d’apprentissage communautaires.'),
-    audience: { organizationTypeIds: ['indigenous'], programIds: ['program-digital'] }
+    audience: { organizationTypeIds: ['indigenous'], programIds: ['705'] }
   }),
-  'designed-outreach-closed': example('Community outreach intake', 'Appel de projets de mobilisation communautaire', {
+  '415': example('Community outreach intake', 'Appel de projets de mobilisation communautaire', {
     opensOn: '2026-08-01', closesOn: '2026-09-30',
     intro: text('Support an outreach project for your neighbourhood.', 'Soutenez un projet de mobilisation dans votre quartier.'),
     confirmation: text('Your outreach application was received in the demo.', 'Votre demande de mobilisation a été reçue dans la démonstration.')
   })
 }
-export const designedAgreementId = 'community-connections'
-export const designedAgreementFormId = 'designed-agreement-checkin'
+export const designedAgreementId = '101'
+export const designedAgreementFormId = '501'
 const agreementCheckIn = surveySchema.parse({
   schemaVersion: 6,
   title: text('Community connections progress check-in', 'Point d’avancement des liens communautaires'),
@@ -129,7 +128,7 @@ const agreementCheckIn = surveySchema.parse({
     privacy: main.designer?.privacy,
     confirmation: text('Your agreement check-in was received in this simulation.', 'Votre point d’avancement de l’entente a été reçu dans cette simulation.'),
     saveAndResume: true, opensOn: '2026-11-16', closesOn: '2027-03-31',
-    audience: { organizationIds: [maple.id], programIds: ['program-community'], streamIds: ['stream-access'], agreementStatus: 'active', agreementOrganizationIds: ['org-community-secretariat'] }
+    audience: { organizationIds: [maple.id], programIds: ['704'], streamIds: ['706'], agreementStatus: 'active', agreementOrganizationIds: ['org-community-secretariat'] }
   },
   questions: [
     { ...question('activity', 'Activity name', 'Nom de l’activité', true), type: 'text', maxLength: 150 },
@@ -151,7 +150,7 @@ export function designedFundingForm(id: string) {
 export const designedOpportunities = Object.entries(designedFundingForms).map(([id, form]): Opportunity => ({
   id, title: form.title, description: form.designer?.intro ?? form.title,
   objectives: [form.title],
-  applicants: id === 'designed-harbour-renewal' ? ['municipality'] : id === 'designed-learning-upcoming' ? ['indigenous'] : id === 'designed-community-access' ? ['nonprofit'] : ['nonprofit', 'municipality', 'indigenous'],
+  applicants: id === '413' ? ['municipality'] : id === '414' ? ['indigenous'] : id === '412' ? ['nonprofit'] : ['nonprofit', 'municipality', 'indigenous'],
   regions: ['canada'], funder: 'community', minimum: 5000, maximum: 50000,
   opens: form.designer?.opensOn ?? designedFormDemoDate,
   closes: form.designer?.closesOn ?? designedFormDemoDate,
@@ -167,19 +166,19 @@ export const designedApplicationExamples: {
   attachments: AttachmentMetadata[]
   submittedAt: string | null
 }[] = [
-  { personId: 'person-alex', opportunityId: 'designed-community-access', definition: main, pageId: 'documents',
+  { personId: '601', opportunityId: '412', definition: main, pageId: 'documents',
     answers: { projectName: 'Maple lending library', eligible: 'yes', deliveryMode: 'remote', services: '["equipment"]', requested: '18000' },
     attachments: [], submittedAt: null },
-  { personId: 'person-taylor', opportunityId: 'designed-community-access', definition: main, pageId: 'onsite',
+  { personId: '604', opportunityId: '412', definition: main, pageId: 'onsite',
     answers: {
       projectName: 'Maple training studio', eligible: 'yes', deliveryMode: 'onsite', services: '["training"]',
       site: JSON.stringify({ street1: '20 Example Avenue', city: 'Ottawa', country: 'ca', subdivision: 'ON', postalCode: 'K1A 0A1', mainPhone: '6135550100', federalRidingId: '35075' }),
       contact: JSON.stringify({ name: 'Avery Dubois', jobTitleEn: 'Coordinator', jobTitleFr: 'Coordonnateur', language: 'eng', email: 'avery@example.test', primaryAccount: 'yes' })
     },
     attachments: [], submittedAt: null },
-  { personId: 'person-alex', opportunityId: designedAgreementFormId, definition: agreementCheckIn, pageId: 'nextSteps',
+  { personId: '601', opportunityId: designedAgreementFormId, definition: agreementCheckIn, pageId: 'nextSteps',
     answers: { activity: 'Neighbourhood drop-in sessions', progress: 'Two fictional sessions have taken place.' },
     attachments: [], submittedAt: null },
-  { personId: 'person-alex', opportunityId: 'designed-outreach-closed', definition: designedFundingForms['designed-outreach-closed'],
+  { personId: '601', opportunityId: '415', definition: designedFundingForms['415'],
     answers: { summary: 'Fictional outreach workshops for neighbourhood groups.' }, attachments: [], submittedAt: '2026-09-14T16:00:00.000Z' }
 ]

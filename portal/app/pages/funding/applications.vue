@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { fundingOpportunities } from '~/fixtures/funding'
 import { applicationListPreview } from '~/preview/funding'
-import { submissionTitle } from '~/survey'
+import { submissionTitle } from '@gcs-ssc-portal-portail/forms'
 
 definePageMeta({ designPreview: { options: applicationListPreview } })
 
@@ -32,7 +32,6 @@ const groups = computed(() => [{
 }])
 
 function applicationId(personId: string, opportunityId: string) {
-  // Derive the mock reference from the existing record key so saved drafts keep it.
   let hash = 2166136261
   for (const character of JSON.stringify([personId, opportunityId])) {
     hash = Math.imul(hash ^ character.charCodeAt(0), 16777619)

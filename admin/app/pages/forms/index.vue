@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteUpdate } from 'vue-router'
 import { agencyAccessCopy } from '../../locales/common'
@@ -13,12 +14,12 @@ const access = computed(() => agencyAccessCopy[locale.value])
 const copy = computed(() => formsCopy[locale.value])
 const scope = computed(() => formScopeCopy[locale.value])
 const demo = useAdminDemo()
-const hasOpportunityQuery = computed(() => route.query.opportunity !== undefined)
-const hasStreamQuery = computed(() => route.query.stream !== undefined)
+const hasOpportunityQuery = computed(() => readRouteId('opportunity', route.query.opportunity) !== undefined)
+const hasStreamQuery = computed(() => readRouteId('stream', route.query.stream) !== undefined)
 const opportunity = computed(() => hasStreamQuery.value ? undefined
-  : store.opportunities.value.find(item => item.id === route.query.opportunity))
+  : store.opportunities.value.find(item => item.id === readRouteId('opportunity', route.query.opportunity)))
 const stream = computed(() => hasOpportunityQuery.value ? undefined
-  : store.streams.value.find(item => item.id === route.query.stream))
+  : store.streams.value.find(item => item.id === readRouteId('stream', route.query.stream)))
 const invalidFilter = computed(() => (hasOpportunityQuery.value || hasStreamQuery.value) && !opportunity.value && !stream.value)
 const search = ref('')
 const names = ref({ en: '', fr: '' })
@@ -68,7 +69,7 @@ watch([stream, opportunity], ([nextStream, nextOpportunity], [previousStream, pr
 onBeforeUnmount(() => demo.setDirty(false))
 
 async function focusSelectedSection() {
-  const id = route.query.section
+  const id = readRouteId('section', route.query.section)
   if (!stream.value || !visibleSections.value.some(section => section.id === id)) return
   await nextTick()
   if (typeof id === 'string') document.getElementById(id)?.focus()
@@ -159,7 +160,7 @@ async function recover() {
           <article v-for="record in opportunityForms" :key="record.id" class="form-row">
             <h3>{{ record.draft.definition.title[locale] }}</h3>
             <p v-if="!opportunity">{{ opportunityTitle(record.opportunityId) ?? scope.unavailableTitle }}</p>
-            <p class="metadata">{{ record.id }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
+            <p class="metadata">{{ displayRecordId('form', record.id) }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
             <p>{{ copy.fields }}: {{ record.draft.definition.questions.length }} · {{ copy.versions }}: {{ record.published.length }}</p>
             <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${record.id}`">{{ copy.open }}</NuxtLink>
           </article>
@@ -187,7 +188,7 @@ async function recover() {
             <p v-if="!visibleForms.some(record => record.sectionId === section.id)" role="status">{{ scope.noSectionForms }}</p>
             <article v-for="record in visibleForms.filter(item => item.sectionId === section.id)" :key="record.id" class="form-row">
               <h3>{{ record.draft.definition.title[locale] }}</h3>
-              <p class="metadata">{{ record.id }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
+              <p class="metadata">{{ displayRecordId('form', record.id) }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
             <p>{{ copy.fields }}: {{ record.draft.definition.questions.length }} · {{ copy.versions }}: {{ record.published.length }}</p>
               <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${record.id}`">{{ copy.open }}</NuxtLink>
             </article>

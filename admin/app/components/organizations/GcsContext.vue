@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { computed } from 'vue'
 import type { GcsAgreementId, OrganizationDetail } from '~/domain/organizations'
 import { organizationCopy } from '~/locales/organizations'
@@ -7,9 +8,9 @@ const props = defineProps<{ detail: Extract<OrganizationDetail, { kind: 'found' 
 const { locale } = useLocale()
 const messages = computed(() => organizationCopy(locale.value))
 const financialSections = computed(() => [
-  { key: 'claims', title: messages.value.claims, records: props.detail.claims },
-  { key: 'forecasts', title: messages.value.forecasts, records: props.detail.forecasts },
-])
+  { key: 'claim', title: messages.value.claims, records: props.detail.claims },
+  { key: 'forecast', title: messages.value.forecasts, records: props.detail.forecasts },
+] as const)
 
 function amount(amountMinor: number) {
   return new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { style: 'currency', currency: 'CAD' }).format(amountMinor / 100)
@@ -17,7 +18,7 @@ function amount(amountMinor: number) {
 
 function agreementLabel(agreementId: GcsAgreementId) {
   const agreement = props.detail.agreements.find(candidate => candidate.id === agreementId)
-  return agreement ? `${agreement.reference} — ${agreement.title[locale.value]}` : agreementId
+  return agreement ? `${agreement.reference} — ${agreement.title[locale.value]}` : displayRecordId('agreement', agreementId)
 }
 </script>
 
@@ -35,7 +36,7 @@ function agreementLabel(agreementId: GcsAgreementId) {
               <h4>{{ agreement.title[locale] }}</h4>
               <p>{{ agreement.reference }} · {{ agreement.status[locale] }}</p>
               <p class="source-amount">{{ messages.amount }}: {{ amount(agreement.amountMinor) }} <span class="muted">CAD</span></p>
-              <p class="record-id"><span class="visually-hidden">{{ messages.sourceId }}: </span>{{ agreement.id }}</p>
+              <p class="record-id"><span class="visually-hidden">{{ messages.sourceId }}: </span>{{ displayRecordId('agreement', agreement.id) }}</p>
             </li>
           </ul>
         </section>
@@ -47,7 +48,7 @@ function agreementLabel(agreementId: GcsAgreementId) {
               <p>{{ record.reference }} · {{ record.status[locale] }}</p>
               <p class="muted">{{ messages.agreement }}: {{ agreementLabel(record.agreementId) }}</p>
               <p class="source-amount">{{ messages.amount }}: {{ amount(record.amountMinor) }} <span class="muted">CAD</span></p>
-              <p class="record-id"><span class="visually-hidden">{{ messages.sourceId }}: </span>{{ record.id }}</p>
+              <p class="record-id"><span class="visually-hidden">{{ messages.sourceId }}: </span>{{ displayRecordId(section.key, record.id) }}</p>
             </li>
           </ul>
           <p v-else class="muted">{{ messages.noRecords }}</p>

@@ -14,9 +14,9 @@ const demo = useAdminDemo()
 const emptyProfile: PortalProfile = { displayEn: '', displayFr: '', welcomeEn: '', welcomeFr: '', email: '' }
 const committed = computed(() => {
   if (agency.value?.source === 'extension') {
-    return agency.value.id === 'agency-extension' ? extensionPortalProfile : undefined
+    return agency.value.id === '802' ? extensionPortalProfile : undefined
   }
-  return savedProfile.value ?? (agency.value?.id === 'agency-manual' ? manualPortalProfile : undefined)
+  return savedProfile.value ?? (agency.value?.id === '801' ? manualPortalProfile : undefined)
 })
 const draft = ref<PortalProfile>({ ...emptyProfile })
 const attempted = ref(false)

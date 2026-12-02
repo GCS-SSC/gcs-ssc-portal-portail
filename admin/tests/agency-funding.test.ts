@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
-import { fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
+import { fundingCatalogueWrite, fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
 
 test('both fictional catalogues keep agreements under streams independently of opportunities', () => {
   for (const [agencyId, records] of [
-    ['agency-manual', manualFundingRecords],
-    ['agency-extension', extensionFundingRecords],
+    ['801', manualFundingRecords],
+    ['802', extensionFundingRecords],
   ] as const) {
     const withoutOpportunity = records.filter(item => item.kind !== 'opportunity')
     expect(fundingStorageSchema.safeParse({ version: 1, agencies: { [agencyId]: withoutOpportunity } }).success).toBe(true)
@@ -16,7 +16,7 @@ test('both fictional catalogues keep agreements under streams independently of o
 
 test('funding storage rejects broken financial ancestry and keeps zero amounts', () => {
   const envelope = (records: typeof manualFundingRecords) => ({
-    version: 1, agencies: { 'agency-manual': records },
+    version: 1, agencies: { '801': records },
   })
   const missingParent = manualFundingRecords.filter(item => item.kind !== 'subsection')
   const zeroAmount = manualFundingRecords.map(item => item.kind === 'lineItem' ? { ...item, amountCents: 0 } : item)
@@ -42,9 +42,16 @@ test('agreement activities require an outcome from the agreement stream', () => 
     ...manualFundingRecords.find(item => item.kind === 'stream')!, id: 'other-stream',
   }]
   const valid = (outcomeId: string) => fundingStorageSchema.safeParse({
-    version: 1, agencies: { 'agency-manual': records.map(item => item.id === activity.id ? { ...item, outcomeId } : item) },
+    version: 1, agencies: { '801': records.map(item => item.id === activity.id ? { ...item, outcomeId } : item) },
   }).success
   expect(valid(outcome.id)).toBe(true)
   expect(valid('other-outcome')).toBe(false)
   expect(valid('missing-outcome')).toBe(false)
+})
+
+test('production catalogue requires bilingual program descriptions and preserves the demo recovery contract', () => {
+  const records = manualFundingRecords.map(item => item.kind === 'program' ? { ...item, description: undefined } : item)
+  expect(fundingCatalogueWrite.safeParse({ expectedRevision: 0, records }).success).toBe(false)
+  expect(fundingStorageSchema.safeParse({ version: 1, agencies: { '801': records } }).success).toBe(true)
+  expect(fundingCatalogueWrite.safeParse({ expectedRevision: 0, records: manualFundingRecords }).success).toBe(true)
 })

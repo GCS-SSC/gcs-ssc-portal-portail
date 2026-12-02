@@ -1,6 +1,6 @@
 # Portal and Administration production implementation plan
 
-**Proposal for review, 2026-12-01.** The [app boundaries](app-boundaries.md) still describe the static demo. Review the [editable architecture diagram](implementation-diagram.html) before production implementation.
+**Approved direction, 2026-12-02.** This document records the production contracts and delivery order. The [app boundaries](app-boundaries.md) also describe the preserved static demo. The [editable architecture diagram](implementation-diagram.html) shows the integration.
 
 ## Direction
 
@@ -42,7 +42,7 @@ Run Admin database migrations and Portal database migrations as separate jobs. T
 
 1. Portal validates answers and attachments. Its submit transaction stores the receipt, pinned definitions, answers, attachment references, source identities and durable export entry together. Withdrawal and follow-up record new events. Prior evidence stays readable.
 2. The extension pulls a bounded page through the Admin API using an opaque continuation. The versioned envelope carries tenant, submission and item IDs, source identities, revisions, timestamps, answers and attachment references. The feed order observes committed rows. The importer advances its checkpoint after recording the page in its durable inbox.
-3. The extension stages each item and source revision under a unique connection/submission/item/revision key. Valid Claim and Forecast items proceed automatically to the GCS Agreement Submissions receipt operation. The first receipt creates the native draft and receipt in one host transaction. The current route requires Agency Manager authority and the Agreement's primary assignee. Exact replays return the existing receipt. Verify a supported, scoped invocation path for the fresh extension before enabling writes. If the SDK needs a new capability, add a host adapter and prove it through SDK dispatch. Unmapped and unsupported items stay visible for review while unrelated items continue.
+3. The extension stages each item and source revision under a unique connection/submission/item/revision key. Valid Claim and Forecast items proceed automatically to the GCS Agreement Submissions receipt operation when the host exposes that capability. The first receipt creates the native draft and receipt in one host transaction. The current native route requires Agency Manager authority and the Agreement's primary assignee. Exact replays return the existing receipt. The connector retains staged evidence when the installed host lacks the SDK operation. See [deferred host capabilities](../deferred.md).
 4. The extension sends an idempotent acknowledgment after the GCS commit. Admin records the GCS reference and outcome. Track transport receipt, blocked import, native record and business status separately. A later GCS-to-Portal status projection needs an explicit mapping. Preserve follow-up authorship and timestamps as immutable history.
 
 Agree on a machine-readable API contract before wiring the UI. The first contract covers context push, submission list and detail, attachment retrieval and acknowledgment. Define version negotiation, request scopes, stable errors, retryable causes and replay keys. Reusing a key with a different payload returns a conflict. Exercise interrupted publication, duplicate pull, acknowledgment loss and tenant isolation on disposable databases.
@@ -64,7 +64,7 @@ The first implementation uses app-owned `server/api/`, `server/domain/` and `ser
 | Identity | Carry agency/connection, stream, agreement, submitting proponent, stable fiscal year and budget-line IDs, plus separate Portal submission and item IDs. Check current GCS links on import and preserve submitted identities in the evidence. |
 | Money and limits | Use GCS Money objects with `amount` as an integer minor-unit string and explicit uppercase `currency`. Use the host currency subdivisions. Distinguish blank, invalid and zero. Portal shows captured balances and handles re-review after changes. GCS enforces native limits in its own transaction, with cumulative Claim reservations and independent Forecast version checks. |
 | Claim | Freeze reporting dates, final-for-year selection, category and line references, expense rows, and attachments. Preserve a stable source row ID through corrections, including rows sharing a budget line. One proponent submits. Eligible lines can belong to other proponents on the same agreement. GCS owns review, adjustments, approvals and payments. |
-| Forecast | Preserve stable budget year, proponent, line identity and cadence. The host assigns versions and consumes native monthly lines from April through March. A quarterly answer stays quarterly evidence until the agency approves a conversion or the host supports equivalent native periods. Start native import with monthly forecasts. |
+| Forecast | Preserve stable budget year, proponent, line identity and applicant cadence. Offer monthly and quarterly entry. Keep quarterly answers in the evidence and place each quarterly total in the last month of that quarter in the GCS monthly payload. The host assigns versions and consumes native monthly lines from April through March. |
 | Connected definitions | Publish GCS Stream Claim and Forecast assignments independently, with stable field/section IDs, bilingual content, requiredness, options and order. Place sections with `egcs_tp_beforeentity` before Amounts and the remaining sections after. Map answers to Agency field IDs in `payload.customFields` and preserve stable table and repeat row IDs. Admin separately owns designer-authored forms and their versions. |
 | Compatibility | Demo form schema v6, legacy financial export schema v2, and current GCS receipt `formatVersion: 1` have independent versions. Commit representative fixtures and explicit mappings. Resolve Stream definition changes between Portal draft start and first GCS receipt, when GCS pins the active definitions. Preserve unsupported or stale payloads in a recoverable review state. |
 
@@ -116,15 +116,12 @@ Add per-app lint, typecheck, tests and builds, plus contract checks and managed 
 
 Add a root `check:docs` for local links, heading fragments and current commands. First reconcile approved Portal routes with generated pages and record any missing journeys explicitly. Use `bun install --frozen-lockfile` on clean CI jobs. Drive application checks independently and retain the artifact identity and browser failure traces. Keep server-route absence and off-origin request checks on the demo build while both modes exist.
 
-## Decisions for review
+## Approved production decisions
 
-- Confirm which nonfinancial submissions reach the GCS inbox and which receive a native mapping. Identify who resolves blocked financial imports. Valid Claim and Forecast receipts create their native drafts automatically.
-- Select identity providers and confirm who can onboard agencies, approve organization links, publish, import and rotate credentials.
-- Confirm which prior deployments and data need migration or read-only retention. Inventory in-flight drafts, pending exports, submission snapshots and file references. Demo browser storage stays disposable.
-- Confirm organization verification scope and link cardinality. Confirm whether an applicant can reapply after withdrawal, and whether any new draft links to the prior receipt. GCS return pickup has its own revision workflow.
-- Confirm Claim fields by agency, quarterly Forecast handling and when a balance change requires a second review.
-- Confirm whether the pilot must deliver the full financial return and information request workflows. Decide attachment transfer and retention, hosting, and operational ownership.
-- Confirm where extension-backed opportunities and forms originate. The proposed pilot puts authoring and publication in Admin and consumes upstream opportunities as source context where available.
+- Use Better Auth in both apps, with independent sessions and an authorization workspace package. A database administrator provisions the first Admin root. Root creates Admin accounts, assigns access, and issues agency integration API keys for staff configuring the extension. Portal users register, create organizations, and invite members. Organization owners assign subject grants.
+- General forms submit against agreements only. The extension retains these submissions as evidence. A GCS view for general forms is deferred. Funding application forms attach to opportunities. For connected agencies, the opportunity comes from GCS. The extension consumes those applications and preserves the evidence for future opportunity submission and Funding Case Intake creation.
+- Start the production databases from clean baselines. There are no legacy records to migrate. Connect an existing GCS agency and sync source context through the extension. Admin publishes the relevant context to Portal.
+- Launch connected financial entry with Claims and both monthly and quarterly Forecasts. Require review again when a balance change affects a submission. GCS enforces final limits. Include returns and external information requests in the contract. [Deferred work](../deferred.md) lists the capabilities required from a later GCS-SSC host release.
 
 ## Evidence
 

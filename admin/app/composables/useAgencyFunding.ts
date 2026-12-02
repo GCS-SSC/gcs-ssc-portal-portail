@@ -1,18 +1,10 @@
 import { extensionFundingRecords, manualFundingRecords } from '~/data/agencyFunding'
 import { childKinds, fundingFields, fundingStorageSchema } from '~/domain/agencyFunding'
-import type { FundingCatalogueRecord, FundingKind, FundingRecord, AgencyFundingState } from '~/domain/agencyFunding'
+import type { FundingCatalogueRecord, AgencyFundingState, SaveFunding } from '~/domain/agencyFunding'
 import { ADMIN_DEMO_STORAGE_KEYS } from '~/composables/useAdminDemo'
 
-type SaveFunding = {
-  agencyId: string
-  kind: FundingKind
-  parentId: string | null
-  id: string | null
-  fields: Pick<FundingRecord, 'title' | 'amountCents' | 'description' | 'outcomeId'>
-}
-
 function initialFunding(): AgencyFundingState {
-  return { version: 1, agencies: { 'agency-manual': structuredClone(manualFundingRecords) } }
+  return { version: 1, agencies: { '801': structuredClone(manualFundingRecords) } }
 }
 
 export function useAgencyFunding() {
@@ -41,7 +33,7 @@ export function useAgencyFunding() {
         state.value = parsed.data
         return
       }
-    } catch { /* Recovery keeps the original storage intact until Reset demo. */ }
+    } catch {  }
     storageStatus.value = 'recovery'
   }
   syncGeneration(resetGeneration.value)
@@ -50,7 +42,7 @@ export function useAgencyFunding() {
   const records = computed(() => {
     const agency = activeAgency.value
     if (!agency) return []
-    if (agency.source === 'extension') return agency.id === 'agency-extension' ? extensionFundingRecords : []
+    if (agency.source === 'extension') return agency.id === '802' ? extensionFundingRecords : []
     return Object.hasOwn(state.value.agencies, agency.id) ? state.value.agencies[agency.id] ?? [] : []
   })
   const opportunities = computed<readonly FundingCatalogueRecord<'opportunity'>[]>(() => records.value.flatMap(item =>

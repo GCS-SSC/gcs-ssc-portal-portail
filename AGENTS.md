@@ -2,15 +2,15 @@
 
 ## Scope and boundaries
 
-- Static GCS–SSC UX demo. Administration in `admin/` and Portal in `portal/` are independent Nuxt 4 and Vue 3 Bun workspaces. The Portal rebuild includes simulated sign-in, Home, and Agreements mockups.
-- Each app owns its config, shell, routes, components, state, fixtures, and static output. No cross-app imports or calls; directory names do not impose URL prefixes.
-- Use deterministic, fictional, app-owned fixtures and local reactive state. Label simulated sign-in, permissions, saves, and submissions. Browser persistence requires an explicit UX need and a reset path.
-- Generate static sites; no server routes, APIs, databases, authentication services, or external integrations during this phase.
-- Use siblings as development references. The sibling `gcs-ssc` is a future extension or API integration point. Keep docs local; avoid sibling symlinks and private tooling. Add a browser-safe shared workspace only for behavior both apps actually need.
-- Read [Portal scope](architecture/portal-scope.md) for Portal journeys. Read [Administration scope](architecture/admin-scope.md) for the Admin journey, tenant and agency delegation, manual and extension setup, forms, organization links, and routes.
-- Persist demo changes in each app's own local state with **Reset demo** and storage recovery. Keep submitted form definitions, answers, and attachment metadata as snapshots. Simulate upstream GCS catalogue, organizations, agreements, claims, and forecasts with app-owned read-only fixtures; add no connector or database access. Claim and Forecast remain configurable field types, never dedicated forms or editors.
+- Administration in `admin/` and Portal in `portal/` are independent Nuxt 4 and Vue 3 Bun workspaces. Each owns its routes, server code, shell, fixtures and deployments. Keep cross-app access at the documented database boundary.
+- Production Admin connects to the Admin database and the restricted Portal database role. Portal connects only to the Portal database. Route identity through Better Auth and use the shared authorization package before protected business reads or writes. Read the [production implementation plan](architecture/implementation-plan.md) for ownership, authorization, publication and receipt contracts.
+- The fresh extension uses the public GCS SDK and the scoped Admin integration API. Keep the sibling host unchanged and use [deferred work](deferred.md) for missing host capabilities. Keep builds independent of sibling checkouts and private tooling.
+- The static demos use fictional fixtures and app-owned browser state with **Reset demo** and storage recovery. Static builds contain no runtime APIs. Label simulated actions and retain the contracts in [Portal scope](architecture/portal-scope.md) and [Administration scope](architecture/admin-scope.md).
+- Preserve immutable submitted definitions, answers and attachment metadata. Claim and Forecast remain configurable field types within forms.
 
 ## Workflow and documentation
+
+- Treat every change as a clean break. Update all callers, fixtures, tests, and documentation to the current contract. Remove replaced paths and formats instead of adding compatibility shims, fallbacks, or redirects. Preserve compatibility only when the user explicitly requests it.
 
 - Read [architecture/README.md](architecture/README.md), task-relevant contracts, source, and package scripts before changes; recheck docs against the final result.
 - Update `architecture/` in the same change as boundaries, routes, navigation, shared code, state, fixtures, UI conventions, dependencies, or verification commands. Maintain its index; distinguish implemented behavior from proposals.
@@ -18,6 +18,7 @@
 - Repair verified stale guidance and links; consolidate duplicates while preserving unique current contracts. Use compact bullets and keep detailed rules in their owning document.
 - Preserve unrelated work. Commit, publish, or push only when asked. Keep review-only work read-only unless fixes are requested; invoke CodeRabbit only on explicit request.
 - Read root/app `package.json` for commands. Exclude dependencies, outputs, caches, reports, secrets, and local environment files from authored source.
+- Read [Coding standards](CODING_STANDARDS.md) before implementation. Put an enforceable invariant in lint, schema constraints, or an executable check, and keep its explanation with the owning architecture contract.
 
 ## UI and engineering
 
@@ -29,9 +30,17 @@
 - Cover relevant empty, error, validation, and success states; reset record-dependent state when identity changes.
 - Use Composition API, `<script setup lang="ts">`, small typed functions/composables, `import type`, and named options/discriminated modes. Avoid unsafe casts, shadowing, and speculative abstractions.
 
+## Journey test requirements
+
+- When you identify a new or changed user story, journey, entry point, or exit, add its acceptance cases before implementation. Record the requirement source, actor, starting state, entry route, transitions, persisted result, and every reachable exit in the owning architecture contract.
+- Add unit tests for decisions and input boundaries, integration tests for API, authorization, database and cross-app effects, and browser E2E tests for user-visible paths. Test success, invalid or denied access, cancellation or alternate exits, and recovery or retry where reachable. Exercise direct entry, reload/resume, keyboard and focus, narrow layouts, and supported languages where the journey exposes them. Record why a layer or case cannot apply.
+- Run the relevant suites and the four-metric coverage gate. Preserve existing coverage scope and floors. Verify that tests observe outcomes and catch a representative failure. Follow [journey verification](architecture/verification.md#automated-journey-gates).
+
 ## Verification and delivery
 
-- Implementation/config changes: run configured type checks and static generation independently for each active app; confirm output works on a static host without an application server/API.
+- Keep source free of prose comments. Put decisions in the owning architecture contract and keep functional tool directives and required attribution. Use the [delete-comment workflow](.agents/skills/delete-comment/SKILL.md) for comment audits.
+
+- Implementation/config changes: verify each affected app in both build modes. Generate and serve the static output independently. Exercise production routes with disposable PostgreSQL and the configured runtime roles. See [verification](architecture/verification.md).
 - Changed journeys: exercise the built app's controls and recovery paths, keyboard/focus, narrow layouts, and both languages when implemented. Inspect console errors and failed requests; add meaningful behavior tests as interactions appear.
 - Documentation-only changes: check references and consistency; no app rebuild required. Do not claim unconfigured checks exist.
 - Before delivery, review app separation, accessibility, fictional data, architecture accuracy, and scope. Report changes, verification, and skipped/unavailable checks.

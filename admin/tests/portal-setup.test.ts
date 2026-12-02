@@ -12,11 +12,11 @@ test('restore preserves distinct agency profiles and rejects invalid saved envel
   const saved = {
     version: 1,
     profiles: {
-      'agency-manual': manualPortalProfile,
+      '801': manualPortalProfile,
       'agency-other': { ...manualPortalProfile, email: 'other@example.test' }
     }
   }
   expect(portalSetupSchema.parse(saved)).toEqual(saved)
   expect(portalSetupSchema.safeParse({ ...saved, version: 2 }).success).toBe(false)
-  expect(portalSetupSchema.safeParse({ version: 1, profiles: { 'agency-manual': { email: 'invalid' } } }).success).toBe(false)
+  expect(portalSetupSchema.safeParse({ version: 1, profiles: { '801': { email: 'invalid' } } }).success).toBe(false)
 })

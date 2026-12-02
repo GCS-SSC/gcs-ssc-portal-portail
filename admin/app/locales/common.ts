@@ -1,8 +1,10 @@
+import { encodeRecordPath, routeRecordId, recordQueryKind } from '@gcs-ssc-portal-portail/record-ids'
+
 export type Locale = 'en' | 'fr'
 
 const en = {
   administration: 'GCS–SSC Administration', forms: 'Forms', organizations: 'Organizations', navigation: 'Administration',
-  workspace: 'Workspace', access: 'Access', funding: 'Funding', portalSetup: 'Portal setup', journey: 'Journey map',
+  workspace: 'Workspace', access: 'Access', funding: 'Funding', portalSetup: 'Portal setup',
   activePersona: 'Active persona', signOut: 'Sign out', signIn: 'Sign in',
   demo: 'Local demo', demoHint: 'Fictional records. Saves, publications and organization links stay in this browser.',
   reset: 'Reset demo', cancel: 'Cancel', discardTitle: 'Discard unsaved changes?',
@@ -15,7 +17,7 @@ const en = {
 }
 const fr: typeof en = {
   administration: 'Administration GCS–SSC', forms: 'Formulaires', organizations: 'Organisations', navigation: 'Administration',
-  workspace: 'Espace de travail', access: 'Accès', funding: 'Financement', portalSetup: 'Configuration du portail', journey: 'Parcours',
+  workspace: 'Espace de travail', access: 'Accès', funding: 'Financement', portalSetup: 'Configuration du portail',
   activePersona: 'Identité active', signOut: 'Se déconnecter', signIn: 'Se connecter',
   demo: 'Démo locale', demoHint: 'Dossiers fictifs. Les enregistrements, publications et liens d’organisation restent dans ce navigateur.',
   reset: 'Réinitialiser la démo', cancel: 'Annuler', discardTitle: 'Abandonner les modifications non enregistrées?',
@@ -33,8 +35,13 @@ export function localePathFor(path: string, locale: Locale): string {
   const base = new URL('https://admin.example.invalid')
   const url = new URL(path, base)
   if (url.origin !== base.origin) throw new Error('Expected an internal Administration destination.')
+  for (const key of new Set(url.searchParams.keys())) {
+    const value = url.searchParams.get(key)
+    const kind = recordQueryKind(key, url.pathname)
+    if (value && kind && url.searchParams.getAll(key).length === 1) url.searchParams.set(key, routeRecordId(kind, value))
+  }
   url.searchParams.set('lang', locale)
-  return `${url.pathname}${url.search}${url.hash}`
+  return `${encodeRecordPath(url.pathname)}${url.search}${url.hash}`
 }
 
 export const agencyAccessCopy = {

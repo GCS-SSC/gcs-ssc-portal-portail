@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { computed } from 'vue'
 import OrganizationLinkEditor from '~/components/organizations/OrganizationLinkEditor.vue'
 import GcsContext from '~/components/organizations/GcsContext.vue'
@@ -11,7 +12,7 @@ const organizations = useOrganizations()
 const { activeAgency, actorId, isRoot } = useAdminTenancy()
 const access = computed(() => agencyAccessCopy[locale.value])
 const messages = computed(() => organizationCopy(locale.value))
-const requestedId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const requestedId = computed(() => typeof route.params.id === 'string' ? readRouteId('organization', route.params.id) : '')
 const detail = computed(() => organizations.detail(requestedId.value))
 </script>
 
@@ -33,7 +34,7 @@ const detail = computed(() => organizations.detail(requestedId.value))
     <template v-if="detail.kind === 'found'">
       <DemoPageHeading :title="detail.portalOrganization.name[locale]" />
       <dl class="organization-summary">
-        <div><dt>{{ messages.portalId }}</dt><dd class="record-id">{{ detail.portalOrganization.id }}</dd></div>
+        <div><dt>{{ messages.portalId }}</dt><dd class="record-id">{{ displayRecordId('organization', detail.portalOrganization.id) }}</dd></div>
         <div><dt>{{ messages.portalReference }}</dt><dd>{{ detail.portalOrganization.reference }}</dd></div>
         <div><dt>{{ messages.location }}</dt><dd>{{ detail.portalOrganization.city[locale] }}</dd></div>
       </dl>
@@ -57,7 +58,7 @@ const detail = computed(() => organizations.detail(requestedId.value))
     <template v-else>
       <DemoPageHeading :title="messages.missingHeading" />
       <p>{{ messages.missingText }}</p>
-      <p class="record-id">{{ requestedId }}</p>
+      <p class="record-id">{{ displayRecordId('organization', requestedId) }}</p>
     </template>
     </template>
   </div>

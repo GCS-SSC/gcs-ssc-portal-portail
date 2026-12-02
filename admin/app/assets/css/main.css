@@ -38,3 +38,20 @@ dialog h2 { margin-top: 0; }
   dialog[open] { animation: dialog-in .14s ease-out; }
   @keyframes dialog-in { from { opacity: 0; transform: translateY(.4rem); } to { opacity: 1; transform: translateY(0); } }
 }
+
+.production-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gcds-spacing-300);
+  margin-block: var(--gcds-spacing-400);
+  max-width: min(100%, 47rem);
+}
+.production-admin :is(code, dd, li) { overflow-wrap: anywhere; }
+.production-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.production-records { padding-inline-start: 1.25rem; }
+.production-records > li { margin-block: 1rem; }
+.production-meta { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: .5rem 1rem; }
+.production-meta dt { font-weight: bold; }
+.production-meta dd { margin: 0; }
+.production-admin gcds-select { min-width: 0; max-width: min(100%, 47rem); }
+.production-admin gcds-select::part(select) { max-width: 100%; }

@@ -1,0 +1,29 @@
+import { defineConfig } from 'vitest/config'
+
+const floors = { lines: 80, statements: 80, functions: 80, branches: 80 }
+const formSources = 'packages/forms/src/{builder,json,money,preview-presentation}.ts'
+const authorizationSources = 'packages/authorization/src/**/*.ts'
+const adminSources = 'admin/app/domain/**/*.ts'
+const recordIdSources = 'packages/record-ids/index.ts'
+const portalSources = 'portal/app/domain/**/*.ts'
+
+export default defineConfig({
+  resolve: { alias: { 'bun:test': 'vitest' } },
+  test: {
+    allowOnly: false,
+    include: ['packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources],
+      reporter: ['text', 'json-summary'],
+      thresholds: {
+        ...floors,
+        [authorizationSources]: floors,
+        [formSources]: floors,
+        [adminSources]: floors,
+        [portalSources]: floors,
+        [recordIdSources]: floors
+      }
+    }
+  }
+})

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
 import { fundingAmountQuestionId, fundingApplicationDefinition, fundingForm, fundingOpportunities } from '~/fixtures/funding'
 import { fundingPreviewAnswers } from '~/preview/funding'
 import { designedAgreementForm, designedFormOrganization } from '~/fixtures/designed-forms'
 import { designedAvailability } from '~/domain/designed-funding'
-import { resolveSurvey, validateAnswers } from '~/survey'
-import type { AttachmentMetadata, SurveyAnswers } from '~/survey'
-import type { EditorErrorContext } from '~/composables/useLocalErrorIndex'
+import { resolveSurvey, validateAnswers } from '@gcs-ssc-portal-portail/forms'
+import type { AttachmentMetadata, SurveyAnswers } from '@gcs-ssc-portal-portail/forms'
+import type { EditorErrorContext } from '@gcs-ssc-portal-portail/forms/useLocalErrorIndex'
 
 const props = defineProps<{ applicationId?: string; agreement?: { id: string; title: { en: string; fr: string } } }>()
 

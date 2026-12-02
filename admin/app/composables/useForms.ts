@@ -2,7 +2,7 @@ import { computed, toRaw, watch } from 'vue'
 import { z } from 'zod'
 import { createFormSection, createFormsState, createLocalForm, maximumForms, parseFormsState, validateDefinition, publishFormRevision, saveFormDraft } from '../domain/forms'
 import type { FormAssociation, FormCollaboration, FormRecord, FormsEnvelope, OrganizationType } from '../domain/forms'
-import type { SurveyDefinition } from '../survey'
+import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { ADMIN_DEMO_STORAGE_KEYS } from './useAdminDemo'
 
 type StorageStatus = 'ready' | 'temporary' | 'recovery'
@@ -21,7 +21,7 @@ export function useForms() {
   const generation = useState('admin-form-buckets-generation', () => resetGeneration.value)
   const savedAgencyGeneration = useState<number>('admin-agency-forms-saved-generation', () => 0)
   const bucket = computed(() => agencyId.value ? buckets.value[agencyId.value] : undefined)
-  const storageKey = (id: string) => id === 'agency-manual' ? ADMIN_DEMO_STORAGE_KEYS.forms : ADMIN_DEMO_STORAGE_KEYS.agencyForms
+  const storageKey = (id: string) => id === '801' ? ADMIN_DEMO_STORAGE_KEYS.forms : ADMIN_DEMO_STORAGE_KEYS.agencyForms
 
   function readAgencyBuckets(raw: string | null) {
     return raw === null ? {} : agencyBucketsSchema.parse(JSON.parse(raw))
@@ -34,14 +34,14 @@ export function useForms() {
     try { raw = localStorage.getItem(storageKey(id)) }
     catch { return { state, status: 'temporary' } }
     if (raw === null) return { state, status: 'ready' }
-    if (resetGeneration.value !== 0 && (id === 'agency-manual' || savedAgencyGeneration.value !== resetGeneration.value))
+    if (resetGeneration.value !== 0 && (id === '801' || savedAgencyGeneration.value !== resetGeneration.value))
       return { state, status: 'temporary' }
     try {
-      const input: unknown = id === 'agency-manual' ? JSON.parse(raw) : readAgencyBuckets(raw)[id]
+      const input: unknown = id === '801' ? JSON.parse(raw) : readAgencyBuckets(raw)[id]
       if (input === undefined) return { state, status: 'ready' }
       const restored = parseFormsState(input, id)
       if (restored.kind === 'valid') return { state: restored.state, status: 'ready' }
-    } catch { /* Keep corrupt storage until explicit recovery. */ }
+    } catch {  }
     return { state, status: 'recovery' }
   }
 
@@ -58,7 +58,7 @@ export function useForms() {
     if (!import.meta.client || current.status === 'recovery' && !explicitRecovery) return
     try {
       const key = storageKey(id)
-      if (id === 'agency-manual') localStorage.setItem(key, JSON.stringify(current.state))
+      if (id === '801') localStorage.setItem(key, JSON.stringify(current.state))
       else {
         const raw = localStorage.getItem(key)
         const stored = agencyBucketsSchema.safeParse(parseJson(raw))

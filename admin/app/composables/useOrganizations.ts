@@ -6,7 +6,6 @@ import { initialOrganizationLinks, organizationSources } from '~/data/organizati
 const emptySources: OrganizationSources = { portalOrganizations: [], gcsOrganizations: [], agreements: [], claims: [], forecasts: [] }
 const emptyState: OrganizationLinkState = { version: 1, links: [] }
 
-// This app is client-only. One owner keeps temporary saved links across route changes.
 let repository: ReturnType<typeof createOrganizationRepository> | null = null
 let appliedResetGeneration = 0
 const savedState = shallowRef<OrganizationLinkState>(structuredClone(initialOrganizationLinks))
@@ -21,7 +20,7 @@ function sync() {
 function initialize() {
   if (repository || !import.meta.client) return
   let storage: Pick<Storage, 'getItem' | 'setItem'> | null = null
-  try { storage = window.localStorage } catch { /* The repository reports temporary mode. */ }
+  try { storage = window.localStorage } catch {  }
   repository = createOrganizationRepository({ sources: organizationSources, initialState: initialOrganizationLinks, storage })
   sync()
 }
@@ -29,7 +28,7 @@ function initialize() {
 export function useOrganizations() {
   const { resetGeneration } = useAdminDemo()
   const { activeAgency, isRoot } = useAdminTenancy()
-  const available = computed(() => !isRoot.value && activeAgency.value?.id === 'agency-manual')
+  const available = computed(() => !isRoot.value && activeAgency.value?.id === '801')
   const sources = computed(() => available.value ? organizationSources : emptySources)
   const state = computed(() => available.value ? savedState.value : emptyState)
 

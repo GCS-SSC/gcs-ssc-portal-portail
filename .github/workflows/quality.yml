@@ -1,0 +1,54 @@
+name: Repository checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Static demo (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, portal]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd "${{ matrix.app }}" typecheck
+      - run: bun run --cwd "${{ matrix.app }}" test
+      - run: bun run --cwd "${{ matrix.app }}" build
+      - run: test -f "${{ matrix.app }}/.output/public/200.html"
+
+  production:
+    name: Production runtime and policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run check:docs
+      - run: bun run lint
+      - run: bun run test:coverage
+      - run: bun run lint:rules
+      - run: bun run typecheck:server
+      - run: bun run build:admin:server
+      - run: bun run build:portal:server
+      - run: bun run test:production
+      - run: DEMO_VERIFY_ONLY=1 bun run demo:postgres
+      - run: bun x playwright install --with-deps chromium
+      - run: bun run test:e2e

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { computed, ref, watch } from 'vue'
 import { agencyAccessCopy } from '~/locales/common'
 import { organizationCopy } from '~/locales/organizations'
@@ -75,14 +76,14 @@ watch(actorId, clearFilters)
       <li v-for="row in rows" :key="row.portalOrganization.id">
         <div>
           <h2><NuxtLink :to="localePath(`/organizations/${row.portalOrganization.id}`)">{{ row.portalOrganization.name[locale] }}</NuxtLink></h2>
-          <p class="record-id">{{ row.portalOrganization.id }}</p>
+          <p class="record-id">{{ displayRecordId('organization', row.portalOrganization.id) }}</p>
           <p class="muted">{{ row.portalOrganization.city[locale] }}</p>
         </div>
         <div>
           <p class="link-status">{{ row.link ? messages.linked : messages.unlinked }}</p>
           <template v-if="row.gcsOrganization">
             <p>{{ row.gcsOrganization.name[locale] }}</p>
-            <p class="record-id">{{ row.gcsOrganization.id }}</p>
+            <p class="record-id">{{ displayRecordId('organization', row.gcsOrganization.id) }}</p>
           </template>
         </div>
       </li>

@@ -1,4 +1,4 @@
-import type { SurveyDefinition } from '../survey'
+import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { designedFormAgreements, designedFormDemoDate, designedFormOrganization } from '../fixtures/designed-forms'
 
 export type DesignedAvailability = 'available' | 'upcoming' | 'closed' | 'ineligible'

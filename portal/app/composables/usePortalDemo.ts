@@ -1,11 +1,11 @@
-const defaultPerson = { id: 'person-alex', name: 'Alex Morgan' }
+const defaultPerson = { id: '601', name: 'Alex Morgan' }
 
 export const demoPeople = [
   defaultPerson,
-  { id: 'person-sam', name: 'Sam Chen' },
-  { id: 'person-jules', name: 'Jules Martin' },
-  { id: 'person-taylor', name: 'Taylor Singh' },
-  { id: 'person-river', name: 'River Campbell' }
+  { id: '602', name: 'Sam Chen' },
+  { id: '603', name: 'Jules Martin' },
+  { id: '604', name: 'Taylor Singh' },
+  { id: '605', name: 'River Campbell' }
 ]
 
 export function usePortalDemo() {

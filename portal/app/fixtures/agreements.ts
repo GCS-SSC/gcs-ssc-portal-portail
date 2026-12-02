@@ -1,6 +1,6 @@
 export const agreements = [
   {
-    id: 'community-connections',
+    id: '101',
     reference: 'DEMO-GC-2026-001',
     title: { en: 'Community connections', fr: 'Liens communautaires' },
     description: {
@@ -14,7 +14,7 @@ export const agreements = [
     paid: 25000
   },
   {
-    id: 'digital-skills',
+    id: '102',
     reference: 'DEMO-GC-2026-002',
     title: { en: 'Digital skills for everyone', fr: 'Compétences numériques pour tous' },
     description: {

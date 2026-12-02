@@ -6,22 +6,26 @@ const fixtureParents: Record<FundingKind, FundingKind | null> = {
   streamCategory: 'stream', streamLineItem: 'streamCategory', outcome: 'stream', activity: 'agreement',
 }
 
-function seed(prefix: string, entries: [FundingKind, string, string][]): FundingRecord[] {
-  return entries.map(([kind, en, fr]) => ({
-    id: `${prefix}-${kind}`,
-    kind,
-    parentId: fixtureParents[kind] ? `${prefix}-${fixtureParents[kind]}` : null,
-    title: { en, fr },
-    description: kind === 'program' ? {
-      en: 'Supports local projects that respond to community needs.',
-      fr: 'Soutient les projets locaux qui répondent aux besoins des collectivités.',
-    } : undefined,
-    outcomeId: kind === 'activity' ? `${prefix}-outcome` : undefined,
-    amountCents: kind === 'lineItem' ? 1_850_000 : null,
-  }))
+function seed(firstId: number, entries: [FundingKind, string, string][]): FundingRecord[] {
+  const ids = new Map(entries.map(([kind], index) => [kind, String(firstId + index)]))
+  return entries.map(([kind, en, fr], index) => {
+    const parent = fixtureParents[kind]
+    return {
+      id: String(firstId + index),
+      kind,
+      parentId: parent ? ids.get(parent) ?? null : null,
+      title: { en, fr },
+      description: kind === 'program' ? {
+        en: 'Supports local projects that respond to community needs.',
+        fr: 'Soutient les projets locaux qui répondent aux besoins des collectivités.',
+      } : undefined,
+      outcomeId: kind === 'activity' ? ids.get('outcome') : undefined,
+      amountCents: kind === 'lineItem' ? 1_850_000 : null,
+    }
+  })
 }
 
-export const manualFundingRecords = seed('manual', [
+export const manualFundingRecords = seed(1101, [
   ['program', 'Community Facilities', 'Installations communautaires'],
   ['stream', 'Accessible Spaces', 'Espaces accessibles'],
   ['opportunity', '2027 Accessibility Improvements', 'Améliorations de l’accessibilité 2027'],
@@ -36,7 +40,7 @@ export const manualFundingRecords = seed('manual', [
   ['activity', 'Retrofit the main entrance', 'Réaménager l’entrée principale'],
 ])
 
-export const extensionFundingRecords = seed('GCS-041', [
+export const extensionFundingRecords = seed(1201, [
   ['program', 'Regional Resilience', 'Résilience régionale'],
   ['stream', 'Flood Preparedness', 'Préparation aux inondations'],
   ['opportunity', '2027 Shoreline Safety', 'Sécurité riveraine 2027'],

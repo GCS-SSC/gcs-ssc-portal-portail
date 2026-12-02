@@ -18,8 +18,8 @@ test('root creates a funding organization and delegates and revokes its administ
 
 test('agency administration can manage its own staff without granting administration or crossing tenants', () => {
   expect(createFundingAgency({ state: initialTenancy, actorId: DEFAULT_ACTOR_ID, agency }).kind).toBe('error')
-  expect(changeAgencyMember({ state: initialTenancy, actorId: DEFAULT_ACTOR_ID, agencyId: 'agency-extension', change }).kind).toBe('error')
-  const added = changeAgencyMember({ state: initialTenancy, actorId: DEFAULT_ACTOR_ID, agencyId: 'agency-manual', change })
+  expect(changeAgencyMember({ state: initialTenancy, actorId: DEFAULT_ACTOR_ID, agencyId: '802', change }).kind).toBe('error')
+  const added = changeAgencyMember({ state: initialTenancy, actorId: DEFAULT_ACTOR_ID, agencyId: '801', change })
   if (added.kind !== 'saved') throw new Error(added.error)
   expect(added.state.members.find(member => member.id === change.id)?.role).toBe('staff')
   expect(agencyForActor(added.state, change.id)).toBeNull()

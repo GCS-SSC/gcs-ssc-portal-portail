@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreements } from '~/fixtures/agreements'
 import type { PermissionLevel } from '~/composables/usePortalPeoplePreview'
 
@@ -19,7 +20,7 @@ const editingId = ref('')
 const selected = computed(() => isPeople.value && canManage.value
   ? members.value.find(member => member.id === editingId.value)
   : undefined)
-const agreement = computed(() => agreements.find(item => item.id === route.query.agreement) ?? agreements[0])
+const agreement = computed(() => agreements.find(item => item.id === readRouteId('agreement', route.query.agreement)) ?? agreements[0])
 const agreementId = computed(() => agreement.value?.id ?? '')
 const peoplePath = computed(() => settingsPath({ section: 'people' }))
 const sectionLabels = computed(() => ({
@@ -66,7 +67,7 @@ const editorHeading = useTemplateRef('editorHeading')
 const sectionTitle = computed(() => sectionLabels.value[section.value])
 useHead(() => ({ title: title.value }))
 
-watch([isPeople, agreementId, () => route.query.person], ([people, , id]) => {
+watch([isPeople, agreementId, () => readRouteId('person', route.query.person)], ([people, , id]) => {
   editingId.value = people && typeof id === 'string' ? id : ''
   savedName.value = ''
 }, { immediate: true })

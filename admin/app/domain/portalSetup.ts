@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { agencyIdSchema } from './tenancy'
 
 export const displayNameLimit = 100
 export const welcomeLimit = 500
@@ -16,7 +17,7 @@ export type PortalProfile = z.infer<typeof portalProfileSchema>
 
 export const portalSetupSchema = z.strictObject({
   version: z.literal(1),
-  profiles: z.record(z.string().startsWith('agency-').min(8), portalProfileSchema)
+  profiles: z.record(agencyIdSchema, portalProfileSchema)
 })
 
 export const manualPortalProfile: PortalProfile = {

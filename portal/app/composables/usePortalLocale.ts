@@ -1,3 +1,5 @@
+import { encodeRecordPath, encodeRecordQuery } from '@gcs-ssc-portal-portail/record-ids'
+
 export function usePortalLocale() {
   const route = useRoute()
   const locale = computed(() => route.query.lang === 'fr' ? 'fr' : 'en')
@@ -8,8 +10,10 @@ export function usePortalLocale() {
   }))
 
   function portalPath(path: string, query: Record<string, string> = {}) {
-    return { path, query: { ...query, lang: locale.value === 'fr' ? 'fr' : undefined } }
+    return { path: encodeRecordPath(path), query: { ...encodeRecordQuery(query), lang: locale.value === 'fr' ? 'fr' : undefined } }
   }
 
-  return { locale, alternate, portalPath }
+  const t = (en: string, fr: string) => locale.value === 'fr' ? fr : en
+
+  return { locale, alternate, portalPath, t }
 }

@@ -1,5 +1,9 @@
+import { encodeRecordPath } from '@gcs-ssc-portal-portail/record-ids'
+const production = process.env.GCS_PORTAL_MODE === 'production'
 
 export default defineNuxtConfig({
+  serverDir: production ? 'server' : 'server-demo',
+  runtimeConfig: { public: { production } },
   compatibilityDate: '2026-09-19',
   ssr: false,
   devtools: { enabled: false },
@@ -11,17 +15,17 @@ export default defineNuxtConfig({
     head: {
       title: 'GCS–SSC | Administration',
       htmlAttrs: { lang: 'en' },
-      meta: [{ name: 'description', content: 'Fictional, locally saved GCS–SSC Administration demonstration.' }]
+      meta: [{ name: 'description', content: production ? 'GCS–SSC Administration.' : 'Fictional, locally saved GCS–SSC Administration demonstration.' }]
     }
   },
-  nitro: {
+  nitro: production ? { output: { dir: '.output-server' } } : {
     prerender: {
       routes: [
-        '/workspace', '/access', '/portal-setup', '/funding', '/preview/journey',
-        '/forms', '/forms/form-activity-update', '/forms/form-financial-outlook', '/forms/form-community-access',
-        '/forms/form-extension-activity', '/forms/form-extension-application',
-        '/organizations', '/organizations/portal-org-maple', '/organizations/portal-org-north', '/organizations/portal-org-harbour'
-      ]
+        '/workspace', '/access', '/portal-setup', '/funding',
+        '/forms', '/forms/1001', '/forms/1002', '/forms/1003',
+        '/forms/1004', '/forms/1005',
+        '/organizations', '/organizations/901', '/organizations/902', '/organizations/903'
+      ].map(encodeRecordPath)
     }
   },
   typescript: { strict: true }

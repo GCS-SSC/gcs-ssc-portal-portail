@@ -28,7 +28,7 @@ const { locale, localePath } = useLocale()
 const { actorOptions, selectActor } = useAdminTenancy()
 const copy = computed(() => locale.value === 'fr' ? fr : en)
 const alias = (id: string) => `admin-${id}@example.test`
-const selectedId = ref(actorOptions.value.find(actor => actor.id === 'member-admin-manual')?.id ?? actorOptions.value[0]?.id ?? '')
+const selectedId = ref(actorOptions.value.find(actor => actor.id === '806')?.id ?? actorOptions.value[0]?.id ?? '')
 const email = ref(selectedId.value ? alias(selectedId.value) : '')
 const error = ref(false)
 const options = computed(() => actorOptions.value.map(actor => ({ id: actor.id, label: `${actor.label} · ${alias(actor.id)}` })))

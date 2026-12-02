@@ -1,7 +1,7 @@
-import type { FinancialConfig, SurveyDefinition } from '../survey'
+import type { FinancialConfig, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 
 const text = (en: string, fr: string) => ({ en, fr })
-const financialSourceId = 'gcs-agreement-2026-001'
+const financialSourceId = '908'
 
 function freezeFixture<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -13,7 +13,7 @@ function freezeFixture<T>(value: T): T {
 
 export const financialSource = freezeFixture({
   id: financialSourceId,
-  gcsOrganizationId: 'gcs-org-1001',
+  gcsOrganizationId: '904',
   reference: 'DEMO-GC-2026-001',
   title: text('Community connections', 'Liens communautaires'),
   currency: 'CAD', agreementValue: '125000.00', alreadyClaimed: '25000.00',
@@ -118,13 +118,13 @@ const communityAccess: SurveyDefinition = {
 
 export const seedSavedAt = '2026-11-11T12:00:00.000Z'
 export const rawFormSeeds = freezeFixture([
-  { id: 'form-activity-update', nextQuestionSequence: 7, definition: activity },
-  { id: 'form-financial-outlook', nextQuestionSequence: 4, definition: financial },
-  { id: 'form-community-access', nextQuestionSequence: 13, definition: communityAccess },
+  { id: '1001', nextQuestionSequence: 7, definition: activity },
+  { id: '1002', nextQuestionSequence: 4, definition: financial },
+  { id: '1003', nextQuestionSequence: 13, definition: communityAccess },
 ])
 
 export function financialSourceFor(agencyId: string): FinancialConfig & { id: string; reference: string } {
-  if (agencyId === 'agency-manual') return financialSource
+  if (agencyId === '801') return financialSource
   return {
     currency: 'CAD', asOf: financialSource.asOf, periodStart: financialSource.periodStart,
     id: `demo-agreement-${agencyId}`,
@@ -138,18 +138,18 @@ export function financialSourceFor(agencyId: string): FinancialConfig & { id: st
 }
 
 export const extensionFormSeeds = [
-  { id: 'form-extension-activity', nextQuestionSequence: 7, definition: activity },
-  { id: 'form-extension-application', nextQuestionSequence: 7, definition: {
+  { id: '1004', nextQuestionSequence: 7, definition: activity },
+  { id: '1005', nextQuestionSequence: 7, definition: {
     ...activity, title: text('Project application', 'Demande de projet'),
   } },
 ]
 
 export const manualFormSection = {
-  id: 'section-agreement-reporting', streamId: 'manual-stream',
+  id: '1006', streamId: '1102',
   name: text('Agreement reporting', 'Rapports d’entente'),
 }
 export const extensionFormSection = {
-  id: 'section-extension-reporting', streamId: 'GCS-041-stream',
+  id: '1007', streamId: '1202',
   name: text('Project reporting', 'Rapports de projet'),
 }
-export const extensionFormOpportunityId = 'GCS-041-opportunity'
+export const extensionFormOpportunityId = '1203'

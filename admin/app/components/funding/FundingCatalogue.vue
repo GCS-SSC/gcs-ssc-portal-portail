@@ -2,8 +2,7 @@
 import type { FundingRecord } from '~/domain/agencyFunding'
 import { fundingCopy } from '~/locales/funding'
 
-const props = defineProps<{ records: readonly Readonly<FundingRecord>[]; locale: 'en' | 'fr' }>()
-const { localePath } = useLocale()
+const props = defineProps<{ records: readonly Readonly<FundingRecord>[]; locale: 'en' | 'fr'; recordPath: (id: string) => string }>()
 const copy = computed(() => fundingCopy[props.locale])
 const programs = computed(() => props.records.filter(item => item.kind === 'program').map(program => ({
   ...program,
@@ -15,7 +14,6 @@ const programs = computed(() => props.records.filter(item => item.kind === 'prog
     })),
   })),
 })))
-const recordPath = (id: string) => localePath(`/funding?record=${encodeURIComponent(id)}`)
 </script>
 
 <template>

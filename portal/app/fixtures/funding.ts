@@ -1,5 +1,5 @@
-import type { SurveyDefinition, SurveyQuestion } from '../survey/vendor/model'
-import { surveySchema } from '../survey/vendor/model'
+import type { SurveyDefinition, SurveyQuestion } from '@gcs-ssc-portal-portail/forms'
+import { surveySchema } from '@gcs-ssc-portal-portail/forms'
 import { designedFundingForm, designedOpportunities } from './designed-forms'
 
 const t = (en: string, fr: string) => ({ en, fr })
@@ -43,7 +43,7 @@ export const amountBands = [
 
 export const opportunities: Opportunity[] = [
   {
-    id: 'inclusive-communities',
+    id: '401',
     title: t('Inclusive Communities Fund', 'Fonds pour des communautés inclusives'),
     description: t('Funding for local projects that make community spaces, services and programs more accessible to people with disabilities.', 'Financement de projets locaux qui rendent les espaces, les services et les programmes communautaires plus accessibles aux personnes handicapées.'),
     objectives: [
@@ -54,7 +54,7 @@ export const opportunities: Opportunity[] = [
     minimum: 10000, maximum: 150000, funder: 'community', opens: '2026-11-02', closes: '2027-03-31', closed: false
   },
   {
-    id: 'digital-access',
+    id: '402',
     title: t('Digital Access Partnerships', 'Partenariats pour l’accès numérique'),
     description: t('Funding for community partnerships that provide hands-on digital learning, shared equipment and help accessing online services.', 'Financement de partenariats communautaires qui offrent une formation numérique pratique, de l’équipement partagé et de l’aide pour accéder aux services en ligne.'),
     objectives: [t('Expand access to digital services and training.', 'Élargir l’accès aux services et à la formation numériques.')],
@@ -62,7 +62,7 @@ export const opportunities: Opportunity[] = [
     minimum: 5000, maximum: 100000, funder: 'digital', opens: '2026-11-16', closes: '2027-06-30', closed: false
   },
   {
-    id: 'community-innovation',
+    id: '403',
     title: t('Community Innovation Pilot', 'Projet pilote d’innovation communautaire'),
     description: t('A pilot intake for projects testing new ways to deliver local community services.', 'Un appel de projets pilote pour mettre à l’essai de nouvelles façons d’offrir des services communautaires locaux.'),
     objectives: [t('Test a new approach to delivering local services.', 'Mettre à l’essai une nouvelle approche de prestation de services locaux.')],
@@ -72,14 +72,14 @@ export const opportunities: Opportunity[] = [
 ]
 
 export const archivedApplicationExamples = [
-  { id: 'library-outreach', title: t('Library Outreach Fund', 'Fonds de rayonnement des bibliothèques'), project: 'Pop-up library visits', description: t('Bring library services to underserved neighbourhoods.', 'Offrir des services de bibliothèque dans les quartiers mal desservis.') },
-  { id: 'volunteer-training', title: t('Volunteer Training Fund', 'Fonds de formation des bénévoles'), project: 'Volunteer mentor training', description: t('Train volunteers to mentor new community members.', 'Former des bénévoles pour accompagner les nouveaux membres de la collectivité.') },
-  { id: 'community-gardens', title: t('Community Gardens Fund', 'Fonds des jardins communautaires'), project: 'Accessible garden plots', description: t('Build accessible growing spaces for local residents.', 'Aménager des espaces de jardinage accessibles pour les résidents.') },
-  { id: 'youth-arts', title: t('Youth Arts Fund', 'Fonds des arts pour les jeunes'), project: 'After-school arts studio', description: t('Offer free arts workshops to young people.', 'Offrir des ateliers d’art gratuits aux jeunes.') },
-  { id: 'public-spaces', title: t('Public Spaces Fund', 'Fonds des espaces publics'), project: 'Neighbourhood gathering space', description: t('Improve shared outdoor gathering spaces.', 'Améliorer les espaces de rencontre extérieurs partagés.') },
-  { id: 'language-support', title: t('Community Language Fund', 'Fonds linguistique communautaire'), project: 'Community conversation groups', description: t('Create welcoming spaces to practise a new language.', 'Créer des espaces accueillants pour pratiquer une nouvelle langue.') },
-  { id: 'skills-exchange', title: t('Local Skills Exchange Fund', 'Fonds d’échange de compétences locales'), project: 'Community repair workshops', description: t('Share practical repair skills through local workshops.', 'Partager des compétences pratiques en réparation lors d’ateliers locaux.') },
-  { id: 'northern-learning', title: t('Northern Learning Fund', 'Fonds d’apprentissage du Nord'), project: 'Northern mobile learning hub', description: t('Bring mobile learning resources to northern communities.', 'Offrir des ressources d’apprentissage mobiles aux collectivités du Nord.') }
+  { id: '404', title: t('Library Outreach Fund', 'Fonds de rayonnement des bibliothèques'), project: 'Pop-up library visits', description: t('Bring library services to underserved neighbourhoods.', 'Offrir des services de bibliothèque dans les quartiers mal desservis.') },
+  { id: '405', title: t('Volunteer Training Fund', 'Fonds de formation des bénévoles'), project: 'Volunteer mentor training', description: t('Train volunteers to mentor new community members.', 'Former des bénévoles pour accompagner les nouveaux membres de la collectivité.') },
+  { id: '406', title: t('Community Gardens Fund', 'Fonds des jardins communautaires'), project: 'Accessible garden plots', description: t('Build accessible growing spaces for local residents.', 'Aménager des espaces de jardinage accessibles pour les résidents.') },
+  { id: '407', title: t('Youth Arts Fund', 'Fonds des arts pour les jeunes'), project: 'After-school arts studio', description: t('Offer free arts workshops to young people.', 'Offrir des ateliers d’art gratuits aux jeunes.') },
+  { id: '408', title: t('Public Spaces Fund', 'Fonds des espaces publics'), project: 'Neighbourhood gathering space', description: t('Improve shared outdoor gathering spaces.', 'Améliorer les espaces de rencontre extérieurs partagés.') },
+  { id: '409', title: t('Community Language Fund', 'Fonds linguistique communautaire'), project: 'Community conversation groups', description: t('Create welcoming spaces to practise a new language.', 'Créer des espaces accueillants pour pratiquer une nouvelle langue.') },
+  { id: '410', title: t('Local Skills Exchange Fund', 'Fonds d’échange de compétences locales'), project: 'Community repair workshops', description: t('Share practical repair skills through local workshops.', 'Partager des compétences pratiques en réparation lors d’ateliers locaux.') },
+  { id: '411', title: t('Northern Learning Fund', 'Fonds d’apprentissage du Nord'), project: 'Northern mobile learning hub', description: t('Bring mobile learning resources to northern communities.', 'Offrir des ressources d’apprentissage mobiles aux collectivités du Nord.') }
 ]
 
 export const fundingOpportunities: Opportunity[] = [
@@ -110,7 +110,6 @@ export function fundingApplicationDefinition(definition: SurveyDefinition): Surv
   }
 }
 
-// A local copy of a published schema-v6 definition.
 export const applicationForm = surveySchema.parse({
   schemaVersion: 6, title, submissionTitleQuestionId: 'projectName', attachments: { enabled: true },
   questions: [
@@ -162,5 +161,5 @@ const digitalForm = surveySchema.parse({
 })
 
 export function fundingForm(opportunityId: string) {
-  return designedFundingForm(opportunityId) ?? (opportunityId === 'digital-access' ? digitalForm : applicationForm)
+  return designedFundingForm(opportunityId) ?? (opportunityId === '402' ? digitalForm : applicationForm)
 }

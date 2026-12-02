@@ -1,16 +1,26 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreements } from '~/fixtures/agreements'
 
 const route = useRoute()
 const router = useRouter()
-const { locale, alternate, portalPath } = usePortalLocale()
+const { locale, alternate, portalPath: localizedPath } = usePortalLocale()
 const { resetDemo } = usePortalDemo()
 const { resetPermissions } = usePortalPeoplePreview()
 const { pending, resetNotifications } = usePortalNotifications()
-const { resetApplications } = useFundingApplications()
+const production = usePortalProduction()
+function portalPath(path: string) {
+  const organization = readRouteId('organization', route.query.organization)
+  return localizedPath(path, production && path !== '/' && typeof organization === 'string' ? { organization } : {})
+}
+const fundingDemo = production ? undefined : useFundingApplications()
+const session = useApplicantSession()
+const signOutFailed = ref(false)
+if (production) onMounted(session.refresh)
 const main = useTemplateRef<{ focus: () => void }>('main')
 const resetDialog = useTemplateRef('resetDialog')
-const isLogin = computed(() => route.name === 'index')
+const isLogin = computed(() => production ? !session.user.value : route.name === 'index')
+const signedInHome = computed(() => isLogin.value ? '/' : '/home')
 const copy = computed(() => locale.value === 'fr' ? {
   portal: 'Portail GCS–SSC',
   home: 'Accueil',
@@ -58,10 +68,11 @@ const agreementRoute = computed(() => route.name === 'agreements-id' || agreemen
 const fundingRoute = computed(() => route.path === '/funding' || route.path.startsWith('/funding/'))
 const applicationRoute = computed(() => route.name === 'funding-applications' || route.name === 'funding-id-apply')
 const breadcrumbs = computed(() => {
+  if (production && isLogin.value) return []
   if (!agreementRoute.value && route.name !== 'agreements' && route.name !== 'notifications' && route.name !== 'people-and-profile' && !fundingRoute.value) return []
   const items = [{ label: copy.value.home, to: portalPath('/home') }]
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
-  const agreement = agreements.find(item => item.id === route.params.id)
+  const agreement = production ? undefined : agreements.find(item => item.id === readRouteId('agreement', route.params.id))
   if (agreementWorkspace.value && agreement) {
     items.push({ label: agreement.title[locale.value], to: portalPath(`/agreements/${agreement.id}`) })
   }
@@ -71,10 +82,20 @@ const hasBreadcrumbs = computed(() => breadcrumbs.value.length > 0)
 const languageHref = computed(() => router.resolve(alternate.value).href)
 
 useHead(() => ({ htmlAttrs: { lang: locale.value } }))
-watch([() => route.path, () => route.query.agreement], async () => {
+watch([() => route.path, () => readRouteId('agreement', route.query.agreement)], async () => {
   await nextTick()
   main.value?.focus()
 }, { flush: 'post' })
+
+async function signOut() {
+  signOutFailed.value = false
+  try {
+    if (production) await session.signOut()
+    await navigateTo(portalPath('/'))
+  } catch {
+    signOutFailed.value = true
+  }
+}
 
 function follow(event: Event, destination: ReturnType<typeof portalPath>) {
   if (!(event instanceof MouseEvent) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -87,7 +108,7 @@ async function confirmReset() {
   resetDemo()
   resetNotifications()
   resetPermissions()
-  resetApplications()
+  fundingDemo?.resetApplications()
   if (isLogin.value) {
     await nextTick()
     main.value?.focus()
@@ -102,22 +123,22 @@ async function confirmReset() {
     <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
       <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click.prevent="navigateTo(alternate)" />
       <DemoTopNav slot="menu" :label="copy.portal" :locale="locale"
-        :home="router.resolve(portalPath(isLogin ? '/' : '/home')).href" @home-click="follow($event, portalPath(isLogin ? '/' : '/home'))">
+        :home="router.resolve(portalPath(signedInHome)).href" @home-click="follow($event, portalPath(signedInHome))">
         <template v-if="!isLogin">
           <template v-for="item in navigation" :key="item.path">
-            <gcds-nav-group v-if="item.name === 'funding'" :menu-label="copy.fundingMenu" :open-trigger="item.label" :lang="locale">
+            <gcds-nav-group v-if="item.name === 'funding' && !production" :menu-label="copy.fundingMenu" :open-trigger="item.label" :lang="locale">
               <gcds-nav-link :href="router.resolve(portalPath('/funding')).href" :current="fundingRoute && !applicationRoute" @click="follow($event, portalPath('/funding'))">{{ copy.fundingOpportunities }}</gcds-nav-link>
               <gcds-nav-link :href="router.resolve(portalPath('/funding/applications')).href" :current="applicationRoute" @click="follow($event, portalPath('/funding/applications'))">{{ copy.fundingApplications }}</gcds-nav-link>
             </gcds-nav-group>
             <gcds-nav-link v-else :href="router.resolve(portalPath(item.path)).href" :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
               {{ item.label }}
-              <template v-if="item.name === 'notifications' && pending.length">
+              <template v-if="!production && item.name === 'notifications' && pending.length">
                 <span class="notification-badge" aria-hidden="true">{{ pending.length }}</span>
                 <span class="notification-sr-only"> {{ pending.length }} {{ locale === 'fr' ? 'en attente' : 'pending' }}</span>
               </template>
             </gcds-nav-link>
           </template>
-          <DemoAccountButton @activate="navigateTo(portalPath('/'))">{{ copy.signOut }}</DemoAccountButton>
+          <DemoAccountButton @activate="signOut">{{ copy.signOut }}</DemoAccountButton>
         </template>
         <DemoAccountButton v-else href="#main-content">{{ copy.signIn }}</DemoAccountButton>
       </DemoTopNav>
@@ -129,9 +150,14 @@ async function confirmReset() {
       />
     </gcds-header>
 
-    <DemoMain ref="main" :with-breadcrumbs="hasBreadcrumbs"><slot /></DemoMain>
+    <DemoMain ref="main" :with-breadcrumbs="hasBreadcrumbs">
+      <gcds-error-message v-if="signOutFailed" message-id="applicant-sign-out-error" role="alert">
+        {{ locale === 'fr' ? 'La déconnexion a échoué. Réessayez.' : 'Sign-out failed. Try again.' }}
+      </gcds-error-message>
+      <slot />
+    </DemoMain>
 
-    <aside class="demo-strip" :aria-label="copy.demo">
+    <aside v-if="!production" class="demo-strip" :aria-label="copy.demo">
       <gcds-container layout="page">
         <div class="demo-strip-inner">
           <p><strong>{{ copy.demo }}</strong><br>{{ copy.demoHint }}</p>
@@ -140,9 +166,9 @@ async function confirmReset() {
       </gcds-container>
     </aside>
     <gcds-footer :lang="locale" display="compact" />
-    <PortalPreviewSwitcher />
+    <PortalPreviewSwitcher v-if="!production" />
 
-    <dialog ref="resetDialog" aria-labelledby="reset-title">
+    <dialog v-if="!production" ref="resetDialog" aria-labelledby="reset-title">
       <gcds-heading id="reset-title" tag="h2">{{ copy.resetTitle }}</gcds-heading>
       <gcds-text>{{ copy.resetHint }}</gcds-text>
       <div class="reset-actions">

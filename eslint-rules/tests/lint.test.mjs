@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { ESLint } from 'eslint'
+
+const eslint = new ESLint({ cwd: fileURLToPath(new URL('../../', import.meta.url)) })
+
+const check = async (filename, code, expected = []) => {
+  const [result] = await eslint.lintText(code, { filePath: filename })
+  const issues = result.messages.map(({ ruleId, messageId, message }) => [ruleId, messageId ?? message])
+  assert.deepEqual(issues, expected)
+}
+
+const safeAdminRoute = (body, imports = "import { requireAdminAccess } from '#server/auth/access'") =>
+  `${imports}\nexport default defineEventHandler(async event => { ${body} })`
+
+const authDelegate = `
+import { defineEventHandler, toWebRequest } from 'h3'
+import { getAuthRuntime } from '../../auth/runtime'
+export default defineEventHandler(event => getAuthRuntime().auth.handler(toWebRequest(event)))`
+
+const valid = [
+  ['Admin owns its app aliases', 'admin/app/domain/example.ts', "import type { Row } from '~/domain/report'"],
+  ['Shared presentation uses the consuming app alias', 'shared/components/Example.vue', `<script setup lang="ts">import type { Row } from '~/domain/report'</script><template><gcds-text /></template>`],
+  ['Public Better Auth client exports', 'portal/app/composables/example.ts', "import { createAuthClient } from 'better-auth/vue'"],
+  ['Server reads environment and imports PostgreSQL', 'admin/server/auth/runtime.ts', "import { Pool } from 'pg'; export const db = new Pool({ connectionString: process.env.ADMIN_DATABASE_URL })"],
+  ['A production route can narrow an unknown input', 'admin/server/domain/example.ts', 'export const toLabel = (label: unknown) => typeof label === "string" ? label : ""'],
+  ['Server uses a live enum and a type from the policy contract', 'admin/server/domain/example.ts', "import { adminRoles, type AdminAccess } from '@gcs-ssc-portal-portail/authorization'"],
+  ['Extension uses the public host SDK', 'extensions/gcs-ssc-portal/server/example.ts', "import { defineGcsExtensionRouteHandler } from '@gcs-ssc/extensions/server'"],
+  ['Access adapter calls raw policy', 'portal/server/auth/access.ts', "import { authorize } from '@gcs-ssc-portal-portail/authorization'; authorize()"],
+  ['Policy package owns authorize calls', 'packages/authorization/src/example.ts', 'export const decide = (scope: Scope) => authorize(scope)'],
+  ['Browser uses explicit public config and build flags', 'portal/app/composables/example.ts', 'const { public: settings, app } = useRuntimeConfig(); const mode = import.meta.env.MODE; const enabled = useRuntimeConfig().public.enabled'],
+  ['Vue template reads public config', 'admin/app/components/Example.vue', '<template><gcds-text>{{ $config.public.title }}</gcds-text></template>'],
+  ['Nuxt config exposes public settings and keeps server config private', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { authSecret: process.env.PORTAL_AUTH_SECRET, public: { production: true, minPasswordLength: 12 } } })'],
+  ['Admin waits for the owning guard', 'admin/server/api/agencies/[id].get.ts', safeAdminRoute("const { userId } = await requireAdminAccess(event, { action: 'read', agencyId }); return { userId }")],
+  ['Portal can alias its guard import', 'portal/server/api/organizations/index.get.ts', `
+    import { requirePortalAccess as access } from '../../auth/access.ts'
+    import { eventHandler as handler } from 'h3'
+    export default handler(async event => { await access(event, { action: 'identity' }); return listOrganizations() })`],
+  ['Admin integration uses the integration guard', 'admin/server/api/integration/v1/context.put.ts', `
+    import { requireIntegrationAccess } from '~~/server/auth/access'
+    export default defineEventHandler(async event => { await requireIntegrationAccess(event, 'context:write'); return updateContext() })`],
+  ...['admin', 'portal'].map(app => [`${app} delegates the exact Better Auth catch-all`, `${app}/server/api/auth/[...auth].ts`, authDelegate])
+]
+
+const workspace = ['local/workspace-boundaries', 'workspace']
+const upstream = ['local/workspace-boundaries', 'upstream']
+const server = ['local/workspace-boundaries', 'server']
+const authorization = ['local/workspace-boundaries', 'authorization']
+const config = ['local/no-server-secrets', 'config']
+const env = ['local/no-server-secrets', 'env']
+const publicSecret = ['local/no-server-secrets', 'publicSecret']
+const direct = ['local/no-direct-authorize', 'direct']
+const missingGuard = ['local/require-authorization-guard', 'missing']
+const delegation = ['local/require-authorization-guard', 'delegation']
+
+const invalid = [
+  ['Production code cannot opt out of typing data', 'admin/server/domain/example.ts', 'export const toLabel = (label: any) => label',
+    ['@typescript-eslint/no-explicit-any', 'unexpectedAny']],
+  ['Relative cross-app import', 'admin/app/ex.ts', "import x from '../../portal/app/domain/report'", workspace],
+  ['Cross-app type re-export', 'portal/app/ex.ts', "export type { Row } from '@gcs-ssc-portal-portail/admin/app/domain/report'", workspace],
+  ['Cross-app Nuxt alias escape', 'admin/app/ex.ts', "const mod = import('~~/../portal/app/domain/report')", workspace],
+  ['Shared component escapes the consuming app', 'shared/components/Example.vue', `<script setup lang="ts">import type { Row } from '~~/../portal/app/domain/report'</script>`, workspace],
+  ['Forms package cannot use Nuxt aliases', 'packages/forms/src/example.ts', "import { useLocale } from '#imports'", workspace],
+  ['A package reaches through to another package source', 'packages/library/src/ex.ts', "import { authorize } from '../../authorization/src'", workspace],
+  ['Extension reaches into the Admin app', 'extensions/gcs-ssc-portal/server/ex.ts', "import x from '../../../admin/server/auth/runtime'", workspace],
+  ['Import from the sibling GCS-SSC checkout', 'portal/app/ex.ts', "import x from '../../../gcs-ssc/shared/types'", upstream],
+  ['Import from a GCS-SSC private package', 'portal/app/ex.ts', "import x from '@gcs-ssc/authorization'", upstream],
+  ['Browser imports from the Nuxt server alias', 'admin/app/ex.ts', "import x from '#server/auth/runtime'", server],
+  ['Browser re-exports server code through the Nuxt root alias', 'portal/app/ex.ts', "export { getAuthRuntime } from '@@/server/auth/runtime'", server],
+  ['Browser uses a TS import-type expression for a server module', 'portal/app/ex.ts', "type Db = import('../server/auth/runtime').Db", server],
+  ['Browser uses TypeScript import equals to load PostgreSQL', 'portal/app/ex.cts', "import pg = require('pg')", server],
+  ['Browser imports Kysely', 'portal/app/ex.ts', "import { Kysely } from 'kysely'", server],
+  ['Browser glob loads server files', 'portal/app/ex.ts', "const files = import.meta.glob(['./*.ts', '../server/**/*.ts'])", server],
+  ['Browser requires a Node built-in', 'portal/app/ex.cjs', "const fs = require('node:fs')", server],
+  ['Browser imports server Better Auth', 'portal/app/ex.ts', "import { betterAuth } from 'better-auth'", server],
+  ['Browser package cannot import auth policy contracts', 'packages/ui/src/ex.ts', "import type { AdminAccess } from '@gcs-ssc-portal-portail/authorization'", authorization],
+  ['Route imports policy under an alias', 'admin/server/domain/ex.ts', "import { adminAccessAllowed as check } from '@gcs-ssc-portal-portail/authorization'", authorization],
+  ['Server domain dynamically loads policy', 'admin/server/domain/ex.ts', "const policy = await import('@gcs-ssc-portal-portail/authorization')", authorization],
+  ['Route imports a raw authorization function from another module', 'portal/server/domain/ex.ts', "import { authorize } from './policy'; authorize()", direct],
+  ['Route calls a raw namespace authorization method', 'portal/server/domain/ex.ts', "policy['authorize']()", direct],
+  ['Vue setup reads a server environment variable', 'portal/app/components/Example.vue', '<script setup lang="ts">const secret = process.env.PORTAL_AUTH_SECRET</script>', ['no-restricted-globals', 'customMessage']],
+  ['Browser reads raw env through globalThis', 'portal/app/ex.ts', 'const secret = globalThis.process.env.PORTAL_AUTH_SECRET', ['no-restricted-globals', 'customMessage']],
+  ['Browser tries to read a Vite env secret', 'admin/app/ex.ts', 'const secret = import.meta.env.ADMIN_AUTH_SECRET', env],
+  ['Browser tries to unpack all Vite env keys', 'admin/app/ex.ts', 'const { ADMIN_AUTH_SECRET } = import.meta.env', env],
+  ['Browser reads private runtime config', 'admin/app/ex.ts', 'const secret = useRuntimeConfig().databaseUrl', config],
+  ['Browser config read uses a namespace import', 'admin/app/ex.ts', "import * as nuxt from '#imports'; const secret = nuxt.useRuntimeConfig().databaseUrl", config],
+  ['Vue template reads private runtime config', 'admin/app/components/Example.vue', '<template><gcds-text>{{ $config.authSecret }}</gcds-text></template>', config],
+  ['Nuxt config gives a public key a sensitive name', 'portal/nuxt.config.ts', "export default defineNuxtConfig({ runtimeConfig: { public: { nested: { authSecret: 'fictional' } } } })", publicSecret],
+  ['Nuxt config reads a server secret into a public setting', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { public: { title: process.env.PORTAL_AUTH_SECRET } } })', publicSecret],
+  ['Nuxt config exposes a named server secret in public settings', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { public: { title: portalAuthSecret } } })', publicSecret],
+  ['Admin route omits the guard', 'admin/server/api/ex.get.ts', safeAdminRoute('return data()'), missingGuard],
+  ['Admin guard comes from an unapproved module', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import { requireAdminAccess } from './fake'"), missingGuard],
+  ['Admin guard call is unawaited', 'admin/server/api/ex.get.ts', safeAdminRoute('requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard call uses the wrong event', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(otherEvent); return data()'), missingGuard],
+  ['Admin guard call is dead after a return', 'admin/server/api/ex.get.ts', safeAdminRoute('return data(); await requireAdminAccess(event)'), missingGuard],
+  ['Admin guard follows a conditional early response', 'admin/server/api/ex.get.ts', safeAdminRoute('if (input) return data(); await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard runs only in a branch', 'admin/server/api/ex.get.ts', safeAdminRoute('if (input) await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard runs only inside a nested function', 'admin/server/api/ex.get.ts', safeAdminRoute('const later = async () => { await requireAdminAccess(event) }; return data()'), missingGuard],
+  ['Admin guard is shadowed', 'admin/server/api/ex.get.ts', safeAdminRoute('const requireAdminAccess = async () => true; await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard is a type-only import', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import type { requireAdminAccess } from '#server/auth/access'"), missingGuard],
+  ['Admin integration rejects an Admin user guard', 'admin/server/api/integration/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()'), missingGuard],
+  ['Portal custom auth route is still protected', 'portal/server/api/auth/extra.get.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard],
+  ['Alternate Better Auth catch-all name is still protected', 'portal/server/api/auth/[...other].ts', authDelegate, missingGuard],
+  ['Exact Better Auth catch-all cannot replace delegation', 'admin/server/api/auth/[...auth].ts', 'export default defineEventHandler(() => ({ private: true }))', delegation],
+  ['Better Auth delegation must forward the current request', 'portal/server/api/auth/[...auth].ts', authDelegate.replace('toWebRequest(event)', 'toWebRequest(other)'), delegation],
+  ['Nitro server route outside the API directory still needs a guard', 'portal/server/routes/ex.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard]
+]
+
+for (const [title, filename, code] of valid) test(title, () => check(filename, code))
+for (const [title, filename, code, issue] of invalid) test(title, () => check(filename, code, [issue]))
+
+const presentation = message => ['local/record-id-presentation', message]
+
+test('record link helpers, typed IDs, collection links and reference labels pass', () => check(
+  'portal/app/components/Example.vue',
+  `<script setup lang="ts">
+    import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+    router.replace(portalPath('/agreements/' + record.id))
+  </script><template>
+    <NuxtLink :to="portalPath('/forms/' + record.formId)">{{ displayRecordId('form', record.formId) }}</NuxtLink>
+    <NuxtLink to="/funding/applications">Applications</NuxtLink>
+    <NuxtLink to="/agreements/">Agreements</NuxtLink><span>{{ copy.formId }} {{ record.reference }}</span>
+  </template>`
+))
+
+test('raw literal Vue links are rejected', () => check(
+  'portal/app/components/Example.vue', '<template><NuxtLink to="/agreements/raw-id" /></template>', [presentation('path')]
+))
+
+test('raw Vue route objects are rejected', () => check(
+  'admin/app/components/Example.vue', `<template><NuxtLink :to="{ path: '/forms/raw-id' }" /></template>`, [presentation('path')]
+))
+
+test('raw interpolated navigation is rejected', () => check(
+  'portal/app/example.ts', 'navigateTo(`/agreements/${record.id}/claims`)', [presentation('path')]
+))
+
+test('old marker paths are rejected by the same link rule', () => check(
+  'admin/app/example.ts', "router.push({ path: '/forms/~XFDUTQ7W' })", [presentation('path')]
+))
+
+test('raw visible identifiers are rejected but references remain labels', () => check(
+  'portal/app/components/Receipt.vue', '<template><p>{{ receipt.submissionId }} {{ receipt.reference }}</p></template>', [presentation('display')]
+))
+
+test('the retired journey map cannot be linked through a route helper', () => check(
+  'admin/app/example.ts', "const link = localePath('/preview/journey?lang=fr')", [presentation('retired')]
+))
+
+test('the retired journey map cannot be linked from a Vue template', () => check(
+  'portal/app/components/Example.vue', '<template><NuxtLink to="/preview/journey" /></template>', [presentation('retired')]
+))
+
+test('the UI cannot construct an independent Sqids codec', () => check(
+  'admin/app/example.ts', "import Sqids from 'sqids'", [['no-restricted-imports', 'pathWithCustomMessage']]
+))
+
+test('raw concatenated navigation is rejected', () => check(
+  'portal/app/example.ts', "router.replace('/agreements/' + record.id)", [presentation('path')]
+))
+
+test('the retired journey-map page cannot be recreated', () => check(
+  'portal/app/pages/preview/journey.vue', '<template><main>Journeys</main></template>', [presentation('retired')]
+))
+
+test('the retired journey map cannot reappear in the Nuxt prerender list', () => check(
+  'admin/nuxt.config.ts', "export default defineNuxtConfig({ nitro: { prerender: { routes: ['/preview/journey'] } } })", [presentation('retired')]
+))
+
+test('record IDs in literal query strings must also use the app route helper', () => check(
+  'admin/app/components/Example.vue', '<template><NuxtLink to="/forms?agency=raw-id" /></template>', [presentation('path')]
+))

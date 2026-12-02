@@ -55,16 +55,7 @@ The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com
 
 ## Deferred items
 
-| Item | What it is and how it could work later |
-| --- | --- |
-| Rating, ranking, and scales | **Rating** gives one score on a scale, such as 1–5. Store the chosen scale value. **Ranking** puts options in order of preference. Store an ordered list of option IDs and provide keyboard-accessible move controls. **Likert** asks respondents to apply the same labeled scale to several statements. Store a scale value per statement. **NPS** asks likelihood to recommend on a 0–10 scale. Store the answer and calculate aggregate NPS from completed responses if reporting is added. **Slider** captures a number at a defined step along a range, with keyboard and direct-entry support. **Constant sum** allocates a fixed total across choices, such as 100 points, and validates the sum. |
-| Repeat enhancements | A repeat lets a respondent add instances of a group, such as multiple contacts. Future options could include nested groups, minimum instance counts, or repeating a block for each earlier selection. The upload proposal includes placement in the designer's existing repeat model. |
-| Dynamic prompts and choices | Insert an earlier answer into a later prompt, or show choices based on earlier selections. Author these using stable question and option references with defined behavior when an earlier answer is empty or changes. |
-| Quotas and embedded metadata | Quotas limit submissions in a category, such as a region. A future service could enforce counts atomically. Embedded metadata attaches configured context, such as an invitation cohort, to a response and can serve as a rule input. |
-| Templates and duplication | Start from a reusable bilingual form or copy an existing form, page, or field. A copied definition needs its own identity and consistent rule references. |
-| Accessibility checker | Add an author-facing scan for issues such as missing accessible labels, missing image descriptions, and hard-to-navigate question designs. Baseline accessible rendering and controls still apply to proposed features. |
-| Retention and file storage | Decide later where file bytes and responses live, who can access them, how long they are retained, and how they are deleted and recovered. The current upload design covers simulated selection, validation, and metadata. |
-
+The [root deferred backlog](../deferred.md#form-designer-parity) owns the remaining GC Forms, Qualtrics, and Microsoft Forms parity items.
 
 ## Try the simulation
 

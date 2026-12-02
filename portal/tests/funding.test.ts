@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fundingForm, opportunities } from '../app/fixtures/funding'
-import { canonicalCurrencyInput, displayCurrencyInput, invalidCurrencyInput } from '../app/domain/money'
-import { surveySchema, validateAnswers } from '../app/survey'
+import { canonicalCurrencyInput, displayCurrencyInput, invalidCurrencyInput } from '@gcs-ssc-portal-portail/forms/money'
+import { surveySchema, validateAnswers } from '@gcs-ssc-portal-portail/forms'
 
 describe('funding form definitions', () => {
   test('each seeded opportunity resolves to a serializable schema-v6 application', () => {
@@ -14,7 +14,7 @@ describe('funding form definitions', () => {
   })
 
   test('the requested amount interprets separators using the selected language', () => {
-    const definition = fundingForm('inclusive-communities')
+    const definition = fundingForm('401')
     expect(definition.questions.some(question => question.id === 'fundingSummary')).toBe(false)
     expect(canonicalCurrencyInput('25,25256', 'en')).toBe('2525256')
     expect(canonicalCurrencyInput('25,25256', 'fr')).toBe('25.25')

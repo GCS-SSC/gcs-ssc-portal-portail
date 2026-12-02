@@ -7,11 +7,11 @@ import { extensionFormOpportunityId, extensionFormSection, financialSource, manu
 import {
   centsText, emptyClaimAnswer, emptyForecastAnswer, financialAdvisories, financialAnswerCents, financialIssues,
   financialMessage, financialPeriods, fieldRuleErrors, moneyCents, parseList, readClaimAnswer, resolveAdvancedSurvey, resolveSurvey, validateAnswers, validateSurveyAnswers,
-} from '../app/survey'
-import type { FinancialIssue, FinancialQuestion, SurveyAnswers, SurveyDefinition, SurveyQuestion } from '../app/survey'
+} from '@gcs-ssc-portal-portail/forms'
+import type { FinancialIssue, FinancialQuestion, SurveyAnswers, SurveyDefinition, SurveyQuestion } from '@gcs-ssc-portal-portail/forms'
 import type { FormRecord } from '../app/domain/forms'
 import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
-import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '../app/survey/presentation'
+import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '@gcs-ssc-portal-portail/forms'
 
 const at = '2026-11-11T13:00:00.000Z'
 const firstRecord = (): FormRecord => {
@@ -150,7 +150,7 @@ describe('form definition boundaries', () => {
 
   test('the authored fixture imports as a detached draft and routes eligibility and supporting documents', () => {
     const forms = createFormsState().forms
-    const sample = forms.find(record => record.id === 'form-community-access')
+    const sample = forms.find(record => record.id === '1003')
     if (!sample) throw new Error('Missing designer fixture')
     const parsed = validateDefinition(JSON.parse(JSON.stringify(sample.draft.definition)))
     if (parsed.kind !== 'valid') throw new Error('Fixture does not round-trip')
@@ -171,7 +171,7 @@ describe('form definition boundaries', () => {
   })
 
   test('nested conditions control visibility, exits and conditional validation with localized author messages', () => {
-    const sample = createFormsState().forms.find(record => record.id === 'form-community-access')
+    const sample = createFormsState().forms.find(record => record.id === '1003')
     if (!sample) throw new Error('Missing designer fixture')
     const definition = structuredClone(sample.draft.definition)
     const upload = definition.questions.find(question => question.id === 'q_7')
@@ -311,8 +311,8 @@ describe('draft and published revision identity', () => {
 
 describe('source-backed financial configuration and exact answers', () => {
   test('configuration is detached from frozen GCS fixtures', () => {
-    expect(financialSource.id).toBe('gcs-agreement-2026-001')
-    expect(financialSource.gcsOrganizationId).toBe('gcs-org-1001')
+    expect(financialSource.id).toBe('908')
+    expect(financialSource.gcsOrganizationId).toBe('904')
     expect(financialSource.reference).toBe('DEMO-GC-2026-001')
     expect(financialSource.title).toEqual({ en: 'Community connections', fr: 'Liens communautaires' })
     expect(financialSource.currency).toBe('CAD')
@@ -483,17 +483,17 @@ describe('agency form catalogues', () => {
   })
 
   test('extension seeds separate opportunity forms from stream sections and reject cross-agency restore', () => {
-    const extension = createFormsState('agency-extension')
+    const extension = createFormsState('802')
     expect(extension.forms.map(record => [record.sectionId, record.opportunityId])).toEqual([
       [extensionFormSection.id, undefined], [undefined, extensionFormOpportunityId],
     ])
     expect(extensionFundingRecords.some(item => item.kind === 'opportunity' && item.id === extensionFormOpportunityId && item.parentId === extensionFormSection.streamId)).toBe(true)
-    expect(parseFormsState(extension, 'agency-manual').kind).toBe('invalid')
-    expect(parseFormsState(createFormsState(), 'agency-extension').kind).toBe('invalid')
+    expect(parseFormsState(extension, '801').kind).toBe('invalid')
+    expect(parseFormsState(createFormsState(), '802').kind).toBe('invalid')
   })
 
   test('round trips bilingual sections and multiple forms without conflating their funding associations', () => {
-    const agencyId = 'agency-extension'
+    const agencyId = '802'
     const state = createFormsState(agencyId)
     const streamId = extensionFormSection.streamId
     const section = createFormSection({ sections: state.sections, streamId, input: { en: ' Wrap-up ', fr: ' Bilan ' } })
@@ -513,7 +513,7 @@ describe('agency form catalogues', () => {
   })
 
   test('draft saves and publications reject records from another agency and preserve the other catalogue', () => {
-    const agencyId = 'agency-extension'
+    const agencyId = '802'
     const manual = createFormsState()
     const before = structuredClone(manual)
     const extension = createFormsState(agencyId)
@@ -522,7 +522,7 @@ describe('agency form catalogues', () => {
     if (!manualRecord || !extensionRecord) throw new Error('Missing agency forms')
 
     for (const commit of [saveFormDraft, publishFormRevision]) {
-      for (const [record, activeAgencyId] of [[manualRecord, agencyId], [extensionRecord, 'agency-manual']] as const) {
+      for (const [record, activeAgencyId] of [[manualRecord, agencyId], [extensionRecord, '801']] as const) {
         expect(commit({ agencyId: activeAgencyId, record, definition: record.draft.definition,
           nextQuestionSequence: record.nextQuestionSequence, at }).kind).toBe('invalid')
       }
@@ -541,7 +541,7 @@ describe('agency form catalogues', () => {
   })
 
   test('configures financial fields with the active agency capture only', () => {
-    const agencyId = 'agency-extension'
+    const agencyId = '802'
     const state = createFormsState(agencyId)
     const record = state.forms[0]
     if (!record) throw new Error('Missing extension form')

@@ -13,7 +13,7 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 - [Portal setup](../admin/app/pages/portal-setup.vue) displays access guidance for root and the active agency profile for agency administrators. Manual agency administrators edit both display names, both welcome texts, and one contact email. Save validates required values, lengths, and email format. Cancel restores the last saved or seeded profile.
 - The seeded extension agency displays its fictional provided profile in read-only form. Additional extension agencies show an unavailable-profile message until they have a provided fixture.
-- [Portal setup state](../admin/app/composables/usePortalSetup.ts) keeps a versioned map keyed by manual agency ID in `gcs-ssc-admin-portal-setup-demo-v1`. Corrupt saved data requires Reset demo before editing. Failed writes leave saved settings available in the current session and show a storage warning. Reset clears this key and restores starting profiles with the other demo settings.
+- [Portal setup state](../admin/app/composables/usePortalSetup.ts) keeps a versioned map keyed by manual agency ID in `gcs-ssc-admin-portal-setup-demo-v2`. Corrupt saved data requires Reset demo before editing. Failed writes leave saved settings available in the current session and show a storage warning. Reset clears this key and restores starting profiles with the other demo settings.
 
 ## Owned records and boundaries
 
@@ -25,7 +25,7 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 ## Explicit organization links
 
-- Only the seeded `agency-manual` owns the existing Portal/GCS organization fixtures and local links. Its list and detail paths retain their existing IDs and actions. Other agencies receive localized empty-state guidance. Root receives Workspace guidance. Non-owning views and link commands do not expose the manual fixture, its stored links, or its derived GCS context.
+- Only the seeded `801` owns the existing Portal/GCS organization fixtures and local links. Its list and detail paths retain their existing IDs and actions. Other agencies receive localized empty-state guidance. Root receives Workspace guidance. Non-owning views and link commands do not expose the manual fixture, its stored links, or its derived GCS context.
 
 - A Portal organization has zero or one committed GCS target in this demo. Several Portal organizations may share a target. Production cardinality and reconciliation rules remain unresolved.
 - Selection changes an unsaved candidate. Link or Change commits only after a confirmation names the Portal organization and new target; Change also names the previous target. Cancel retains the selection without changing committed context.
@@ -46,12 +46,12 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 | Owned key | Saved content |
 | --- | --- |
-| `gcs-ssc-admin-forms-demo-v1` | Manual seed agency's version-1 form catalogue, stream sections, draft definitions, identity allocation, published definitions, collaborator assignments, and local organization types. |
-| `gcs-ssc-admin-agency-forms-demo-v1` | Form catalogues, collaborator assignments, local organization types, and stream sections keyed by agency ID for other agencies. |
-| `gcs-ssc-admin-organizations-demo-v1` | Version-1 committed organization links only. |
-| `gcs-ssc-admin-tenancy-demo-v1` | Funding organizations and simulated administrator and staff access. |
-| `gcs-ssc-admin-funding-demo-v1` | Manual funding and agreement records keyed by agency. |
-| `gcs-ssc-admin-portal-setup-demo-v1` | Manual Portal profiles keyed by agency. |
+| `gcs-ssc-admin-forms-demo-v2` | Manual seed agency's version-1 form catalogue, stream sections, draft definitions, identity allocation, published definitions, collaborator assignments, and local organization types. |
+| `gcs-ssc-admin-agency-forms-demo-v2` | Form catalogues, collaborator assignments, local organization types, and stream sections keyed by agency ID for other agencies. |
+| `gcs-ssc-admin-organizations-demo-v2` | Version-1 committed organization links only. |
+| `gcs-ssc-admin-tenancy-demo-v2` | Funding organizations and simulated administrator and staff access. |
+| `gcs-ssc-admin-funding-demo-v2` | Manual funding and agreement records keyed by agency. |
+| `gcs-ssc-admin-portal-setup-demo-v2` | Manual Portal profiles keyed by agency. |
 | `gcs-ssc-admin-actor-demo-v1` | Selected simulated persona for the current tab, held in session storage. |
 
 - Persistence serves explicit local resume. Locale, credentials, live sessions, unsaved edits, Preview answers, file bytes, source records, and unrelated storage are not serialized by these stores.
@@ -72,3 +72,5 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 - Domain tests cover relation cardinality, no-op/stale decisions, committed context, immutable source fixtures, schema rejection, saved-state reload, corrupt/denied storage, and reset boundaries. Form tests separately cover definitions/revisions. Test counts and command outcomes belong in delivery evidence.
 - Built-static verification must cover link/change/unlink, dirty Cancel/Discard, reset/recovery/reload, both languages, keyboard/focus, narrow layouts, direct entry/Back, and console/request inspection. [Administration scope](admin-scope.md) records configured commands; [Verification](verification.md) owns the coordinated proof rules.
+
+The static Admin shell owns one confirmation dialog. Organization links kept in memory remain available across route changes when browser storage is unavailable. Recovery retains corrupt storage until the user resets or explicitly replaces it. Historical form envelopes without sections map to the manual stream when imported.

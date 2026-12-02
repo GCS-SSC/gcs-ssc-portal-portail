@@ -1,0 +1,36 @@
+import { z } from 'zod'
+import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
+import { id, revision } from './http'
+
+export const subject = z.enum(['agreement', 'claim', 'forecast', 'application'])
+export const bilingual = z.strictObject({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) })
+const title = { title: bilingual, streamId: id, opensAt: z.iso.datetime(), closesAt: z.iso.datetime() }
+const nativeId = z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n)
+const financial = z.strictObject({
+  fiscalYearId: nativeId,
+  balance: financialConfigSchema,
+  lines: z.array(z.strictObject({ categoryId: id, subsectionId: id, lineItemId: id.optional(), budgetLineItemId: nativeId })).max(2000),
+}).refine(value => new Set(value.lines.map(line =>
+  JSON.stringify([line.categoryId, line.subsectionId, line.lineItemId]))).size === value.lines.length,
+'Budget-line mappings must be unique')
+export const context = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('agreement'), ...title, proponentIds: z.array(id).min(1).max(250),
+    financial: z.array(financial).max(12).default([]) }),
+  z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250) }),
+]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')
+  .refine(value => value.kind !== 'agreement' || new Set(value.financial.map(year => year.balance.periodStart)).size === value.financial.length,
+    'Fiscal periods must be unique')
+
+export const formPin = z.strictObject({ formId: id, revision })
+export const link = z.strictObject({
+  id, revision, contextId: id, organizationId: id, proponentId: id, connectionId: id.nullable(), active: z.boolean(),
+})
+export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema })).min(1).max(12) })
+export const publication = z.strictObject({
+  formatVersion: z.literal(1), agencyId: id, publicationId: id, contextRevision: revision,
+  link, context, bundles: z.array(bundle).max(3),
+})
+
+export type Subject = z.infer<typeof subject>
+export type Context = z.infer<typeof context>
+export type Publication = z.infer<typeof publication>

@@ -13,10 +13,10 @@ import {
 import type { LinkResult, OrganizationDetail, OrganizationLinkState, StoragePort } from '../app/domain/organizations'
 import { initialOrganizationLinks, organizationSources } from '../app/data/organizations'
 
-const north = portalOrganizationIdSchema.parse('portal-org-north')
-const maple = portalOrganizationIdSchema.parse('portal-org-maple')
-const northGcs = gcsOrganizationIdSchema.parse('gcs-org-1002')
-const mapleGcs = gcsOrganizationIdSchema.parse('gcs-org-1001')
+const north = portalOrganizationIdSchema.parse('902')
+const maple = portalOrganizationIdSchema.parse('901')
+const northGcs = gcsOrganizationIdSchema.parse('1402')
+const mapleGcs = gcsOrganizationIdSchema.parse('1401')
 const now = '2026-11-11T15:00:00.000Z'
 
 function change(state: OrganizationLinkState, portalOrganizationId = north, gcsOrganizationId: typeof northGcs | null = northGcs, expectedGcsOrganizationId: typeof northGcs | null = null): LinkResult {
@@ -48,9 +48,9 @@ function repository(storage: StoragePort | null) {
 
 describe('organization links', () => {
   test('keeps Portal and GCS identities in separate domains', () => {
-    expect(portalOrganizationIdSchema.safeParse('gcs-org-1001').success).toBe(false)
-    expect(gcsOrganizationIdSchema.safeParse('portal-org-maple').success).toBe(false)
-    expect(foundDetail(initialOrganizationLinks, maple).gcsOrganization?.id).toBe('gcs-org-1001')
+    expect(portalOrganizationIdSchema.safeParse('1401').success).toBe(false)
+    expect(gcsOrganizationIdSchema.safeParse('901').success).toBe(false)
+    expect(foundDetail(initialOrganizationLinks, maple).gcsOrganization?.id).toBe('1401')
   })
 
   test('keeps every source fixture immutable at runtime', () => {
@@ -68,10 +68,10 @@ describe('organization links', () => {
     expect(initialOrganizationLinks.links).toHaveLength(2)
     expect(state.links).toHaveLength(3)
     expect(state.links.filter(link => link.portalOrganizationId !== north)).toEqual(initialOrganizationLinks.links)
-    expect(detail.gcsOrganization?.id).toBe('gcs-org-1002')
-    expect(detail.agreements.map(agreement => agreement.id)).toEqual(['gcs-agreement-2026-003'])
-    expect(detail.claims.map(claim => claim.agreementId)).toEqual(['gcs-agreement-2026-003'])
-    expect(detail.forecasts.map(forecast => forecast.agreementId)).toEqual(['gcs-agreement-2026-003'])
+    expect(detail.gcsOrganization?.id).toBe('1402')
+    expect(detail.agreements.map(agreement => agreement.id)).toEqual(['1503'])
+    expect(detail.claims.map(claim => claim.agreementId)).toEqual(['1503'])
+    expect(detail.forecasts.map(forecast => forecast.agreementId)).toEqual(['1503'])
   })
 
   test('replaces only the selected relation and allows shared GCS targets in the demo', () => {
@@ -95,7 +95,7 @@ describe('organization links', () => {
     const before = structuredClone(state)
     expect(change(state, north, mapleGcs, null)).toEqual({ kind: 'stale' })
     expect(state).toEqual(before)
-    expect(foundDetail(state, north).gcsOrganization?.id).toBe('gcs-org-1002')
+    expect(foundDetail(state, north).gcsOrganization?.id).toBe('1402')
   })
 
   test('unlink removes only the relation and repeated unlink is unchanged', () => {
@@ -111,8 +111,8 @@ describe('organization links', () => {
   })
 
   test('rejects unknown references and invalid command timestamps', () => {
-    expect(change(initialOrganizationLinks, portalOrganizationIdSchema.parse('portal-org-missing'))).toEqual({ kind: 'invalid', reason: 'unknown-portal' })
-    expect(change(initialOrganizationLinks, north, gcsOrganizationIdSchema.parse('gcs-org-missing'))).toEqual({ kind: 'invalid', reason: 'unknown-gcs' })
+    expect(change(initialOrganizationLinks, portalOrganizationIdSchema.parse('951'))).toEqual({ kind: 'invalid', reason: 'unknown-portal' })
+    expect(change(initialOrganizationLinks, north, gcsOrganizationIdSchema.parse('1499'))).toEqual({ kind: 'invalid', reason: 'unknown-gcs' })
     expect(changeOrganizationLink({ state: initialOrganizationLinks, sources: organizationSources, portalOrganizationId: north, gcsOrganizationId: northGcs, expectedGcsOrganizationId: null, now: '2026-02-30T00:00:00.000Z' })).toEqual({ kind: 'invalid', reason: 'invalid-time' })
   })
 
@@ -121,9 +121,9 @@ describe('organization links', () => {
     if (mapleDraft.kind !== 'editing') throw new Error('Missing fixture draft')
     const unsaved = { ...mapleDraft, selectedGcsOrganizationId: northGcs }
     const northDraft = createOrganizationDraft({ state: initialOrganizationLinks, sources: organizationSources, portalOrganizationId: north })
-    expect(unsaved.selectedGcsOrganizationId).toBe('gcs-org-1002')
+    expect(unsaved.selectedGcsOrganizationId).toBe('1402')
     expect(northDraft).toEqual({ kind: 'editing', portalOrganizationId: north, selectedGcsOrganizationId: '' })
-    expect(foundDetail(initialOrganizationLinks, maple).gcsOrganization?.id).toBe('gcs-org-1001')
+    expect(foundDetail(initialOrganizationLinks, maple).gcsOrganization?.id).toBe('1401')
     expect(createOrganizationDraft({ state: initialOrganizationLinks, sources: organizationSources, portalOrganizationId: 'missing' }).kind).toBe('missing')
   })
 
@@ -139,9 +139,9 @@ describe('organization links', () => {
 describe('organization source and storage boundaries', () => {
   test('rejects duplicate source IDs and orphaned agreement/claim/forecast records', () => {
     const duplicate = { ...organizationSources, portalOrganizations: [...organizationSources.portalOrganizations, ...organizationSources.portalOrganizations] }
-    const orphanAgreement = { ...organizationSources, agreements: organizationSources.agreements.map(agreement => ({ ...agreement, gcsOrganizationId: 'gcs-org-missing' })) }
-    const orphanClaim = { ...organizationSources, claims: organizationSources.claims.map(claim => ({ ...claim, agreementId: 'gcs-agreement-missing' })) }
-    const orphanForecast = { ...organizationSources, forecasts: organizationSources.forecasts.map(forecast => ({ ...forecast, agreementId: 'gcs-agreement-missing' })) }
+    const orphanAgreement = { ...organizationSources, agreements: organizationSources.agreements.map(agreement => ({ ...agreement, gcsOrganizationId: '1499' })) }
+    const orphanClaim = { ...organizationSources, claims: organizationSources.claims.map(claim => ({ ...claim, agreementId: '1599' })) }
+    const orphanForecast = { ...organizationSources, forecasts: organizationSources.forecasts.map(forecast => ({ ...forecast, agreementId: '1599' })) }
     for (const input of [duplicate, orphanAgreement, orphanClaim, orphanForecast]) expect(organizationSourcesSchema.safeParse(input).success).toBe(false)
   })
 
@@ -149,7 +149,7 @@ describe('organization source and storage boundaries', () => {
     const schema = createOrganizationLinkStateSchema(organizationSources)
     const first = initialOrganizationLinks.links.find(link => link.portalOrganizationId === maple)
     if (!first) throw new Error('Missing fixture link')
-    const invalid: unknown[] = [null, [], {}, { ...initialOrganizationLinks, version: 2 }, { ...initialOrganizationLinks, sourceOrganizations: [] }, { version: 1, links: [first, first] }, { version: 1, links: [{ ...first, gcsOrganizationId: 'gcs-org-missing' }] }, { version: 1, links: [{ ...first, portalOrganizationId: 'gcs-org-1001' }] }, { version: 1, links: [{ ...first, linkedAt: '2026-02-30T00:00:00.000Z' }] }, { version: 1, links: [{ ...first, source: {} }] }]
+    const invalid: unknown[] = [null, [], {}, { ...initialOrganizationLinks, version: 2 }, { ...initialOrganizationLinks, sourceOrganizations: [] }, { version: 1, links: [first, first] }, { version: 1, links: [{ ...first, gcsOrganizationId: '1499' }] }, { version: 1, links: [{ ...first, portalOrganizationId: '1401' }] }, { version: 1, links: [{ ...first, linkedAt: '2026-02-30T00:00:00.000Z' }] }, { version: 1, links: [{ ...first, source: {} }] }]
     for (const input of invalid) expect(schema.safeParse(input).success).toBe(false)
     expect(schema.safeParse({ version: 1, links: [{ ...first, linkedAt: '2026-11-11T10:00:00-05:00' }] }).success).toBe(true)
   })
@@ -160,7 +160,7 @@ describe('organization source and storage boundaries', () => {
     expect(first.change({ portalOrganizationId: north, gcsOrganizationId: northGcs, expectedGcsOrganizationId: null }).kind).toBe('changed')
     const reopened = repository(storage)
     const detail = reopened.detail(north)
-    expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('gcs-org-1002')
+    expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('1402')
     const raw = storage.getItem(ORGANIZATION_STORAGE_KEY)
     if (raw === null) throw new Error('Expected saved link data')
     expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['links', 'version'])
@@ -184,16 +184,16 @@ describe('organization source and storage boundaries', () => {
     if (initial.kind !== 'found' || initial.link === null) throw new Error('Missing initial fixture link')
     Reflect.set(initial.link, 'gcsOrganizationId', northGcs)
     const initialAgain = saved.detail(maple)
-    expect(initialAgain.kind === 'found' ? initialAgain.link?.gcsOrganizationId : null).toBe('gcs-org-1001')
-    expect(initialAgain.kind === 'found' ? initialAgain.gcsOrganization?.id : null).toBe('gcs-org-1001')
+    expect(initialAgain.kind === 'found' ? initialAgain.link?.gcsOrganizationId : null).toBe('1401')
+    expect(initialAgain.kind === 'found' ? initialAgain.gcsOrganization?.id : null).toBe('1401')
 
     expect(saved.change({ portalOrganizationId: north, gcsOrganizationId: northGcs, expectedGcsOrganizationId: null }).kind).toBe('changed')
     const changed = saved.detail(north)
     if (changed.kind !== 'found' || changed.link === null) throw new Error('Missing saved link')
     Reflect.set(changed.link, 'gcsOrganizationId', mapleGcs)
     const changedAgain = saved.detail(north)
-    expect(changedAgain.kind === 'found' ? changedAgain.link?.gcsOrganizationId : null).toBe('gcs-org-1002')
-    expect(saved.state().links.find(link => link.portalOrganizationId === north)?.gcsOrganizationId).toBe('gcs-org-1002')
+    expect(changedAgain.kind === 'found' ? changedAgain.link?.gcsOrganizationId : null).toBe('1402')
+    expect(saved.state().links.find(link => link.portalOrganizationId === north)?.gcsOrganizationId).toBe('1402')
     expect(repository(storage).detail(north)).toEqual(changedAgain)
   })
 
@@ -205,7 +205,7 @@ describe('organization source and storage boundaries', () => {
     expect(saved.change({ portalOrganizationId: north, gcsOrganizationId: northGcs, expectedGcsOrganizationId: null }).persistence).toBe('recovery')
     expect(storage.getItem(ORGANIZATION_STORAGE_KEY)).toBe(raw)
     const detail = saved.detail(north)
-    expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('gcs-org-1002')
+    expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('1402')
     expect(saved.reset()).toBe('ready')
     expect(saved.state()).toEqual(initialOrganizationLinks)
     expect(repository(storage).state()).toEqual(initialOrganizationLinks)
@@ -231,7 +231,7 @@ describe('organization source and storage boundaries', () => {
       expect(saved.change({ portalOrganizationId: north, gcsOrganizationId: northGcs, expectedGcsOrganizationId: null }).kind).toBe('changed')
       expect(saved.status()).toBe('temporary')
       const detail = saved.detail(north)
-      expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('gcs-org-1002')
+      expect(detail.kind === 'found' ? detail.gcsOrganization?.id : null).toBe('1402')
     }
   })
 })

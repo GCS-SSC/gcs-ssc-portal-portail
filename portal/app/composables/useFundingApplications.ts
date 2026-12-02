@@ -2,9 +2,9 @@ import { z } from 'zod'
 import { archivedApplicationExamples, fundingApplicationDefinition, fundingForm, fundingOpportunities } from '~/fixtures/funding'
 import { designedAgreementForm, designedApplicationExamples, designedFormDemoDate } from '~/fixtures/designed-forms'
 import { designedAvailability } from '~/domain/designed-funding'
-import { answersSchema, attachmentMetadataSchema, resolveSurvey, surveySchema, validateAnswers } from '~/survey'
+import { answersSchema, attachmentMetadataSchema, resolveSurvey, surveySchema, validateAnswers } from '@gcs-ssc-portal-portail/forms'
 
-const storageKey = 'portal-funding-applications-v1'
+const storageKey = 'portal-funding-applications-v2'
 const recordSchema = z.object({
   personId: z.string(),
   opportunityId: z.string(),
@@ -18,15 +18,15 @@ type Application = z.infer<typeof recordSchema>
 type Responses = Pick<Application, 'answers' | 'attachments' | 'pageId'>
 
 const initialRecords = (): Application[] => [...designedApplicationExamples, {
-  personId: 'person-alex', opportunityId: 'community-innovation', definition: fundingForm('community-innovation'),
+  personId: '601', opportunityId: '403', definition: fundingForm('403'),
   answers: { projectName: 'Neighbourhood learning circles', projectSummary: 'Fictional workshops bringing neighbours together.', requestedAmount: '15000' },
   attachments: [], submittedAt: '2026-09-21T16:00:00.000Z'
 }, {
-  personId: 'person-alex', opportunityId: 'digital-access', definition: fundingForm('digital-access'),
+  personId: '601', opportunityId: '402', definition: fundingForm('402'),
   answers: { projectName: 'Community digital skills workshops', projectSummary: 'Fictional drop-in workshops and equipment lending.' },
   attachments: [], submittedAt: null
 }, ...archivedApplicationExamples.map((example, index): Application => ({
-  personId: 'person-alex', opportunityId: example.id, definition: fundingForm(example.id),
+  personId: '601', opportunityId: example.id, definition: fundingForm(example.id),
   answers: { projectName: example.project, projectSummary: example.description.en, requestedAmount: '15000' },
   attachments: [], submittedAt: `2026-08-${20 + index}T16:00:00.000Z`
 }))]
@@ -62,7 +62,6 @@ export function useFundingApplications() {
         return
       }
     } catch {
-      // Fall back to the fictional records for blocked storage or malformed JSON.
     }
     storageProblem.value = 'recovered'
     persist()

@@ -1,0 +1,61 @@
+import { hashPassword } from 'better-auth/crypto'
+import { sql } from 'kysely'
+import type { Migration } from 'kysely'
+import { designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
+
+export function demoMigration(app: 'admin' | 'portal', password: string): Migration {
+  const identity = app === 'admin' ? '1310' : '1311'
+  const email = app === 'admin' ? 'demo-admin@example.test' : 'demo-applicant@example.test'
+  const name = app === 'admin' ? 'Demo Administrator' : 'Demo Applicant'
+  const title = { en: 'Project progress report', fr: 'Rapport d’avancement du projet' }
+  const definition = designerSurveySchema.parse({
+    schemaVersion: 6, title, attachments: { enabled: false },
+    questions: [{ id: 'update', type: 'text', label: { en: 'Progress update', fr: 'État d’avancement' }, required: true, maxLength: 180 }],
+    pages: [{ id: 'report', title, questionIds: ['update'], groups: [], branches: [] }]
+  })
+  const payload = {
+    formatVersion: 1, agencyId: '1301', publicationId: '1302', contextRevision: 1,
+    link: { id: '1303', revision: 1, contextId: '1304', organizationId: '1305',
+      proponentId: '1306', connectionId: null, active: true },
+    context: { kind: 'agreement', title: { en: 'Community access agreement', fr: 'Entente d’accès communautaire' },
+      streamId: '1307', opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
+      proponentIds: ['1306'], financial: [] },
+    bundles: [{ subject: 'agreement', forms: [{ formId: '1308', revision: 1, definition }] }]
+  }
+  const { agencyId, publicationId, link, context } = payload
+  const request = {
+    publicationId, linkId: link.id, linkRevision: 1, contextRevision: 1,
+    bundles: [{ subject: 'agreement', forms: [{ formId: '1308', revision: 1 }] }]
+  }
+  return {
+    async up(db) {
+      await sql`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+        VALUES (${identity}, ${name}, ${email}, true, now(), now())`.execute(db)
+      await sql`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+        VALUES (${identity}, ${identity}, 'credential', ${identity}, ${await hashPassword(password)}, now(), now())`.execute(db)
+      if (app === 'admin') {
+        await sql`INSERT INTO admin_root (user_id) VALUES (${identity})`.execute(db)
+        await sql`INSERT INTO admin_agency (id, name_en, name_fr, source)
+          VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual')`.execute(db)
+        await sql`INSERT INTO business.contexts (agency_id, source_id, revision, context_id, context)
+          VALUES (${agencyId}, 'manual', 1, ${link.contextId}, ${JSON.stringify(context)})`.execute(db)
+        await sql`INSERT INTO business.links (agency_id, link_id, revision, context_id, organization_id, proponent_id, active)
+          VALUES (${agencyId}, ${link.id}, 1, ${link.contextId}, ${link.organizationId}, ${link.proponentId}, true)`.execute(db)
+        await sql`INSERT INTO business.forms (agency_id, form_id, revision, definition)
+          VALUES (${agencyId}, '1308', 1, ${JSON.stringify(definition)})`.execute(db)
+        const result = await sql<{ sequence: number }>`INSERT INTO business.publications (agency_id, publication_id, request, payload, delivered_at)
+          VALUES (${agencyId}, ${publicationId}, ${JSON.stringify(request)}, ${JSON.stringify(payload)}, now()) RETURNING sequence`.execute(db)
+        if (result.rows[0]?.sequence !== 1) throw new Error('The demo requires a fresh Admin database')
+      } else {
+        await sql`INSERT INTO portal_organization (id, name)
+          VALUES (${link.organizationId}, 'Community Access Society')`.execute(db)
+        await sql`INSERT INTO portal_membership (organization_id, user_id, role)
+          VALUES (${link.organizationId}, ${identity}, 'owner')`.execute(db)
+        await sql`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
+          VALUES (${link.organizationId}, ${identity}, ${agencyId}, 'agreement', ${link.contextId}, 'agreement', 'manager')`.execute(db)
+        await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
+          VALUES (${agencyId}, ${publicationId}, 1, ${link.organizationId}, ${link.contextId}, ${JSON.stringify(payload)})`.execute(db)
+      }
+    }
+  }
+}

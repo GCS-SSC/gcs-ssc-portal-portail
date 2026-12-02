@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreements } from '~/fixtures/agreements'
 import { notificationAgreement } from '~/fixtures/notifications'
 import type { ClaimExpenseDraft } from '~/preview/claim'
@@ -11,7 +12,7 @@ const router = useRouter()
 const { locale, portalPath } = usePortalLocale()
 const { resolve: resolveNotification } = usePortalNotifications()
 const { active, select } = usePortalPreview()
-const agreement = computed(() => agreements.find(item => item.id === route.params.id))
+const agreement = computed(() => agreements.find(item => item.id === readRouteId('agreement', route.params.id)))
 const scenario = computed(() => claimPreview.find(item => item.id === active.value?.id))
 const state = computed(() => scenario.value?.id ?? 'new-progress')
 const view = computed(() => scenario.value?.view ?? 'progress')
@@ -29,14 +30,13 @@ watch(agreement, record => {
 }, { immediate: true })
 
 function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
-const linkedClaim = computed(() => Object.values(linkedClaims).find(claim => claim.id === route.query.claim || ('legacyIds' in claim && claim.legacyIds.some(id => id === route.query.claim))
-))
+const linkedClaim = computed(() => Object.values(linkedClaims).find(claim => claim.id === readRouteId('claim', route.query.claim)))
 const linkedPeriod = computed(() => linkedClaim.value && 'period' in linkedClaim.value ? linkedClaim.value.period : undefined)
 const heading = computed(() => {
   const claim = linkedClaim.value
   return claim && 'period' in claim ? formatClaimTitle(claim, locale.value) : claimTitle[locale.value]
 })
-const recordId = computed(() => linkedClaim.value?.id ?? 'claim-table-source-v2')
+const recordId = computed(() => linkedClaim.value?.id ?? '202')
 useHead(() => ({ title: heading.value }))
 
 const revised = computed(() => ['revise-claim', 'supporting-information', 'delivery-questions', 'review-revision', 'edit-expense-one', 'edit-expense-two', 'expense-two-saved'].includes(state.value))
@@ -97,7 +97,7 @@ const screen = useTemplateRef('screen')
 const withdrawAction = useTemplateRef('withdrawAction')
 let inJourney = false
 
-watch([state, () => route.params.id, linkedClaim], ([id]) => {
+watch([state, () => readRouteId('agreement', route.params.id), linkedClaim], ([id]) => {
   if (!inJourney) {
     expenseDraft.value = undefined
     expenseBeforeEdit.value = undefined
@@ -204,7 +204,7 @@ const history = computed(() => {
     <div class="claim-identity">
       <p><NuxtLink :to="agreementPath">{{ agreement.title[locale] }}</NuxtLink> <span>{{ agreement.reference }}</span></p>
       <p>{{ t('Project delivery', 'Livraison du projet') }} · {{ roleLabel }}</p>
-      <p v-if="versionView">{{ t('Record ID', 'Identifiant du dossier') }}: {{ recordId }}</p>
+      <p v-if="versionView">{{ t('Record ID', 'Identifiant du dossier') }}: {{ displayRecordId('claim', recordId) }}</p>
       <div class="claim-status-line">
         <span class="claim-status" :class="status.tone">{{ status.text }}</span>
         <strong v-if="versionView">{{ revised ? t('Version 2 draft', 'Brouillon de la version 2') : state === 'returned' ? t('Return snapshot 1', 'Instantané du retour 1') : reviewing ? t('Version 1', 'Version 1') : t('Version 3', 'Version 3') }}</strong>
@@ -389,7 +389,7 @@ const history = computed(() => {
           </gcds-notice>
           <template v-if="state !== 'receipt'">
             <h2>{{ t('Your receipt', 'Votre reçu') }}</h2>
-            <p class="claim-prose">{{ t('Record ID', 'Identifiant du dossier') }}: {{ recordId }}<br>{{ oldReceipt ? t('Submitted snapshot: November 1, 2026, 10:00 UTC.', 'Instantané soumis : 1er novembre 2026, 10 h UTC.') : t('Submitted snapshot: November 18, 2026, 10:00 UTC (simulated demonstration event).', 'Instantané soumis : 18 novembre 2026, 10 h UTC (événement de démonstration simulé).') }}</p>
+            <p class="claim-prose">{{ t('Record ID', 'Identifiant du dossier') }}: {{ displayRecordId('claim', recordId) }}<br>{{ oldReceipt ? t('Submitted snapshot: November 1, 2026, 10:00 UTC.', 'Instantané soumis : 1er novembre 2026, 10 h UTC.') : t('Submitted snapshot: November 18, 2026, 10:00 UTC (simulated demonstration event).', 'Instantané soumis : 18 novembre 2026, 10 h UTC (événement de démonstration simulé).') }}</p>
           </template>
         </template>
         <gcds-notice v-if="state === 'withdrawn' || progressOnly || expensesOnly || questionsOnly" :lang="locale" notice-role="info" notice-title-tag="h3" :notice-title="state === 'withdrawn' ? t('Submission withdrawn', 'Soumission retirée') : t('Submitted answers', 'Réponses soumises')">
@@ -456,7 +456,7 @@ const history = computed(() => {
 
     <dialog ref="withdrawDialog" aria-labelledby="withdraw-heading" @cancel.prevent="cancelWithdrawal">
       <h2 id="withdraw-heading">{{ oldReceipt ? t('Withdraw this submission?', 'Retirer cette soumission?') : t('Withdraw submission?', 'Retirer la soumission?') }}</h2>
-      <p><strong>{{ heading }} · {{ recordId }}</strong></p>
+      <p><strong>{{ heading }} · {{ displayRecordId('claim', recordId) }}</strong></p>
       <p>{{ t('The original submitted forms, answers and file details will be retained. This change is simulated only.', 'Les formulaires, réponses et détails de fichiers soumis seront conservés. Cette modification est simulée.') }}</p>
       <p>{{ t('The status will become Withdrawn.', 'L’état passera à Retirée.') }}</p>
       <div class="claim-actions">

@@ -1,0 +1,48 @@
+import { betterAuth } from 'better-auth'
+import { Pool } from 'pg'
+import { Kysely, PostgresDialect } from 'kysely'
+
+import type { AdminRole } from '@gcs-ssc-portal-portail/authorization'
+import type { AgencySource } from './agencies'
+
+interface IdentityDatabase {
+  admin_agency: { id: string; name_en: string; name_fr: string; source: AgencySource }
+  admin_agency_grant: { agency_id: string; user_id: string; role: AdminRole }
+}
+
+const minPasswordLength = 12
+
+function createRuntime() {
+  const { ADMIN_DATABASE_URL, ADMIN_AUTH_URL, ADMIN_AUTH_SECRET } = process.env
+  if (!ADMIN_DATABASE_URL || !ADMIN_AUTH_URL || !ADMIN_AUTH_SECRET || ADMIN_AUTH_SECRET.length < 32) {
+    throw new Error('Configure ADMIN_DATABASE_URL, ADMIN_AUTH_URL and an ADMIN_AUTH_SECRET of at least 32 characters')
+  }
+
+  const url = new URL(ADMIN_AUTH_URL)
+  if (!['http:', 'https:'].includes(url.protocol) || ADMIN_AUTH_URL !== url.origin) {
+    throw new Error('ADMIN_AUTH_URL must be a public origin')
+  }
+
+  const db = new Pool({ connectionString: ADMIN_DATABASE_URL, connectionTimeoutMillis: 5000 })
+  const identityDb = new Kysely<IdentityDatabase>({ dialect: new PostgresDialect({ pool: db }) })
+  const auth = betterAuth({
+    database: { db: identityDb, type: 'postgres' },
+    baseURL: url.origin,
+    secret: ADMIN_AUTH_SECRET,
+    advanced: { cookiePrefix: 'gcs-ssc-admin' },
+    session: { cookieCache: { enabled: false } },
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength }
+  })
+
+  return { auth, db, identityDb, origin: url.origin }
+}
+
+let runtime: ReturnType<typeof createRuntime> | undefined
+
+export function getAuthRuntime() {
+  return runtime ??= createRuntime()
+}
+
+export function getAuthDb() {
+  return getAuthRuntime().db
+}

@@ -1,0 +1,425 @@
+import { createHash } from 'node:crypto'
+import { defineEventHandler } from 'h3'
+import { z } from 'zod'
+import { validateDefinition } from '../../app/domain/forms'
+import { designerSurveySchema, financialConfigurationReady } from '@gcs-ssc-portal-portail/forms'
+import { requireAdminAccess, requireIntegrationAccess } from '../auth/access'
+import { auditAdminAccess } from '../auth/accounts'
+import { requireSameOrigin } from '../auth/request'
+import { getAuthDb } from '../auth/runtime'
+import { transaction, lock } from '../database/transaction'
+import { readFundingCatalogue } from './manual-funding'
+import { portalPublisher } from '../database/portal'
+import { body, exact, fail, id, param, revision, sequence } from './http'
+import { context, formPin, link, publication, subject } from './publication'
+import type { Context, Publication } from './publication'
+import type { PoolClient } from 'pg'
+
+type ContextRow = { revision: number; context: Context }
+type Link = z.infer<typeof link>
+type Job = { sequence: number; request: unknown; payload: Publication; delivered_at: Date | null; terminal_error: string | null }
+
+const manualContext = z.strictObject({ expectedRevision: sequence, context })
+const gcsContext = z.strictObject({
+  batchId: id, sourceRevision: revision,
+  contexts: z.array(z.strictObject({ id, context })).max(100),
+}).refine(value => new Set(value.contexts.map(item => item.id)).size === value.contexts.length,
+  'Context IDs must be unique in a batch')
+const linkRequest = link.omit({ id: true, revision: true }).extend({ expectedRevision: sequence })
+const formRequest = z.strictObject({ expectedRevision: sequence, definition: designerSurveySchema })
+const publishRequest = z.strictObject({
+  publicationId: id, linkId: id, linkRevision: revision, contextRevision: revision,
+  bundles: z.array(z.strictObject({ subject, forms: z.array(formPin).min(1).max(12) })).max(3),
+}).refine(value => new Set(value.bundles.map(bundle => bundle.subject)).size === value.bundles.length,
+  'Publish at most one bundle per subject')
+  .refine(value => value.bundles.every(bundle => new Set(bundle.forms.map(form => form.formId)).size === bundle.forms.length),
+    'Form IDs must be unique within each bundle')
+
+async function latestContext(db: PoolClient, agencyId: string, connectionId: string | null, contextId: string) {
+  const sourceId = connectionId ? `gcs:${connectionId}` : 'manual'
+  const row = (await db.query<ContextRow>(
+    'SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id=$2 AND context_id=$3 ORDER BY revision DESC LIMIT 1',
+    [agencyId, sourceId, contextId],
+  )).rows[0]
+  if (!row) fail(404, 'Context not found')
+  if (connectionId) {
+    const batch = (await db.query<{ revision: number }>(
+      'SELECT revision FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 ORDER BY revision DESC LIMIT 1',
+      [agencyId, connectionId],
+    )).rows[0]
+    if (batch?.revision !== row.revision) fail(409, 'Context was retired by source')
+  }
+  return row
+}
+
+export async function latestLink(db: PoolClient, agencyId: string, linkId: string) {
+  return (await db.query<Link>(
+    `SELECT link_id AS id, revision, context_id AS "contextId", organization_id AS "organizationId",
+        proponent_id AS "proponentId", connection_id AS "connectionId", active
+     FROM business.links WHERE agency_id=$1 AND link_id=$2 ORDER BY revision DESC LIMIT 1`,
+    [agencyId, linkId],
+  )).rows[0]
+}
+
+async function queueSourceRefresh(
+  db: PoolClient, agencyId: string, connectionId: string, input: z.infer<typeof gcsContext>,
+) {
+  const previous = await db.query<{ payload: unknown; request_kind: string | null }>(
+    `SELECT DISTINCT ON (payload->'link'->>'organizationId', payload->'link'->>'contextId')
+       payload, request->>'kind' AS request_kind
+     FROM business.publications WHERE agency_id=$1
+     ORDER BY payload->'link'->>'organizationId', payload->'link'->>'contextId', sequence DESC`,
+    [agencyId],
+  )
+  const projected = new Map(input.contexts.map(item => [item.id, item.context]))
+  for (const row of previous.rows) {
+    if (row.request_kind === 'link-retirement') continue
+    const current = publication.parse(row.payload)
+    if (current.link.connectionId !== connectionId || current.contextRevision >= input.sourceRevision) continue
+    const mapping = await latestLink(db, agencyId, current.link.id)
+    if (!mapping?.active || mapping.revision !== current.link.revision) continue
+    const source = projected.get(mapping.contextId)
+    if (!source && !current.link.active) continue
+    const active = source !== undefined
+      && (source.proponentIds.includes(mapping.proponentId) || (source.kind === 'opportunity' && source.proponentIds.length === 0))
+    const key = createHash('sha256').update(JSON.stringify([connectionId, mapping.id, input.batchId])).digest('hex')
+    const publicationId = 'source-' + key
+    const command = { kind: 'source-refresh', batchId: input.batchId, linkId: mapping.id, linkRevision: mapping.revision }
+    const payload = publication.parse({
+      ...current,
+      publicationId,
+      contextRevision: input.sourceRevision,
+      context: source ?? current.context,
+      link: { ...mapping, active },
+    })
+    await db.query(
+      'INSERT INTO business.publications (agency_id,publication_id,request,payload) VALUES ($1,$2,$3,$4)',
+      [agencyId, publicationId, JSON.stringify(command), JSON.stringify(payload)],
+    )
+  }
+}
+
+async function queueLinkRetirement(db: PoolClient, agencyId: string, prior: Link, next: number) {
+  const head = (await db.query<{ payload: unknown }>(
+    `SELECT payload FROM business.publications WHERE agency_id=$1
+       AND payload->'link'->>'organizationId'=$2 AND payload->'link'->>'contextId'=$3
+     ORDER BY sequence DESC LIMIT 1`,
+    [agencyId, prior.organizationId, prior.contextId],
+  )).rows[0]
+  if (!head) return
+  const current = publication.parse(head.payload)
+  if (current.link.id !== prior.id || !current.link.active) return
+  const publicationId = 'retire-' + createHash('sha256').update(JSON.stringify([prior.id, next])).digest('hex')
+  const request = { kind: 'link-retirement', linkId: prior.id, linkRevision: next }
+  const payload = publication.parse({ ...current, publicationId, link: { ...current.link, active: false, revision: next } })
+  await db.query(
+    `INSERT INTO business.publications (agency_id,publication_id,request,payload,next_attempt_at)
+     VALUES ($1,$2,$3,$4,now())`,
+    [agencyId, publicationId, JSON.stringify(request), JSON.stringify(payload)],
+  )
+}
+
+export const saveContext = defineEventHandler(async event => {
+  requireSameOrigin(event)
+  const agencyId = param(event, 'agencyId')
+  const contextId = param(event, 'contextId')
+  const input = await body(event, manualContext)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const access = await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    if (access.agencySource !== 'manual') fail(403, 'Extension context is read-only')
+    const { records } = await readFundingCatalogue(db, agencyId)
+    const record = records.find(item => item.id === contextId)
+    if (!record || record.kind !== input.context.kind || record.parentId !== input.context.streamId)
+      fail(409, 'Context must match an agreement or opportunity and its stream in this agency')
+    const nextContext = { ...input.context, title: record.title }
+    const current = (await db.query<ContextRow>(
+      "SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id='manual' AND context_id=$2 ORDER BY revision DESC LIMIT 1",
+      [agencyId, contextId],
+    )).rows[0]
+    if ((current?.revision ?? 0) !== input.expectedRevision) fail(409, 'Context revision changed')
+    if (current && current.context.kind !== input.context.kind) fail(409, 'Context kind cannot change')
+    const next = input.expectedRevision + 1
+    await db.query("INSERT INTO business.contexts VALUES ($1,'manual',$2,$3,$4)",
+      [agencyId, next, contextId, JSON.stringify(nextContext)])
+    return { contextId, revision: next, context: nextContext }
+  })
+})
+
+export const pushContext = defineEventHandler(async event => {
+  const { agencyId } = await requireIntegrationAccess(event, 'context:write')
+  const input = await body(event, gcsContext)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const access = await requireIntegrationAccess(event, 'context:write', db)
+    if (access.agencyId !== agencyId) fail(409, 'Connection scope changed')
+    const { connectionId } = access
+    const old = (await db.query<{ payload: unknown }>(
+      'SELECT payload FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 AND batch_id=$3',
+      [agencyId, connectionId, input.batchId],
+    )).rows[0]
+    if (old) exact(old.payload, input)
+    else {
+      const latest = (await db.query<{ revision: number }>(
+        'SELECT revision FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 ORDER BY revision DESC LIMIT 1',
+        [agencyId, connectionId],
+      )).rows[0]
+      if (input.sourceRevision <= (latest?.revision ?? 0)) fail(409, 'Source revision is stale')
+      await db.query('INSERT INTO business.context_batches VALUES ($1,$2,$3,$4,$5)',
+        [agencyId, connectionId, input.batchId, input.sourceRevision, JSON.stringify(input)])
+      for (const item of input.contexts) {
+        const prior = (await db.query<ContextRow>(
+          'SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id=$2 AND context_id=$3 ORDER BY revision DESC LIMIT 1',
+          [agencyId, `gcs:${connectionId}`, item.id],
+        )).rows[0]
+        if (prior && prior.context.kind !== item.context.kind) fail(409, 'Context kind cannot change')
+        await db.query('INSERT INTO business.contexts VALUES ($1,$2,$3,$4,$5)',
+          [agencyId, `gcs:${connectionId}`, input.sourceRevision, item.id, JSON.stringify(item.context)])
+      }
+      await queueSourceRefresh(db, agencyId, connectionId, input)
+      await auditAdminAccess(db, { actorId: access.keyId, action: 'context.sync', targetId: input.batchId, agencyId })
+    }
+    return { batchId: input.batchId, sourceRevision: input.sourceRevision }
+  })
+})
+
+export const saveLink = defineEventHandler(async event => {
+  requireSameOrigin(event)
+  const agencyId = param(event, 'agencyId')
+  const linkId = param(event, 'linkId')
+  const input = await body(event, linkRequest)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const actor = await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    const prior = await latestLink(db, agencyId, linkId)
+    if ((prior?.revision ?? 0) !== input.expectedRevision) fail(409, 'Link revision changed')
+    if (prior && (prior.organizationId !== input.organizationId || prior.contextId !== input.contextId))
+      fail(409, 'Link identity cannot change')
+    const other = (await db.query(
+      'SELECT 1 FROM business.links WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 AND link_id<>$4 LIMIT 1',
+      [agencyId, input.organizationId, input.contextId, linkId],
+    )).rows[0]
+    if (other) fail(409, 'Organization and context already have a link')
+    if (input.active) {
+      const source = await latestContext(db, agencyId, input.connectionId, input.contextId)
+      if ((source.context.kind === 'agreement' || source.context.proponentIds.length) && !source.context.proponentIds.includes(input.proponentId)) fail(409, 'Proponent is outside context')
+      const candidate = await portalPublisher().query('SELECT 1 FROM business.organization_link_candidates WHERE id=$1',
+        [input.organizationId])
+      if (!candidate.rowCount) fail(404, 'Portal organization not found')
+    } else if (!prior || prior.proponentId !== input.proponentId || prior.connectionId !== input.connectionId) {
+      fail(409, 'Retirement must preserve the existing mapping')
+    }
+    if (prior && prior.active === input.active && prior.proponentId === input.proponentId
+      && prior.connectionId === input.connectionId) return { linkId, revision: prior.revision }
+    const next = input.expectedRevision + 1
+    await db.query('INSERT INTO business.links VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [agencyId, linkId, next, input.contextId, input.organizationId, input.proponentId, input.connectionId, input.active])
+    if (prior) await queueLinkRetirement(db, agencyId, prior, next)
+    await auditAdminAccess(db, { actorId: actor.userId, action: input.active ? 'link.save' : 'link.retire', targetId: linkId, agencyId })
+    return { linkId, revision: next }
+  })
+})
+
+export const saveForm = defineEventHandler(async event => {
+  requireSameOrigin(event)
+  const agencyId = param(event, 'agencyId')
+  const formId = param(event, 'formId')
+  const input = await body(event, formRequest)
+  const validated = validateDefinition(input.definition, null)
+  if (validated.kind === 'invalid') fail(422, 'Form definition is invalid', validated.issues)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    const prior = (await db.query<{ revision: number }>(
+      'SELECT revision FROM business.forms WHERE agency_id=$1 AND form_id=$2 ORDER BY revision DESC LIMIT 1', [agencyId, formId],
+    )).rows[0]
+    if ((prior?.revision ?? 0) !== input.expectedRevision) fail(409, 'Form revision changed')
+    const next = input.expectedRevision + 1
+    await db.query('INSERT INTO business.forms VALUES ($1,$2,$3,$4)',
+      [agencyId, formId, next, JSON.stringify(validated.definition)])
+    return { formId, revision: next }
+  })
+})
+
+async function findJob(db: PoolClient, agencyId: string, publicationId: string) {
+  return (await db.query<Job>(
+    'SELECT sequence, request, payload, delivered_at, terminal_error FROM business.publications WHERE agency_id=$1 AND publication_id=$2',
+    [agencyId, publicationId],
+  )).rows[0]
+}
+
+async function deliver(db: PoolClient, job: Job, retry: boolean) {
+  const { payload, sequence } = job
+  if (job.terminal_error) return { publicationId: payload.publicationId, sequence, status: 'superseded' }
+  let readback: { payload: unknown; sequence: number } | undefined
+  try {
+    readback = await transaction(portalPublisher(), async portal => {
+      await lock(portal, 'publication', payload.agencyId, payload.link.organizationId, payload.link.contextId)
+      const key = [payload.agencyId, payload.publicationId]
+      const read = async () => (await portal.query<{ payload: unknown; sequence: number }>(
+        'SELECT payload, sequence FROM business.publications WHERE agency_id=$1 AND id=$2', key,
+      )).rows[0]
+      const existing = await read()
+      if (existing || !retry) return existing
+      const currentLink = await latestLink(db, payload.agencyId, payload.link.id)
+      if (currentLink?.revision !== payload.link.revision) fail(409, 'Publication link changed')
+      const head = (await portal.query<{ sequence: number }>(
+        'SELECT sequence FROM business.publications WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 ORDER BY sequence DESC LIMIT 1',
+        [payload.agencyId, payload.link.organizationId, payload.link.contextId],
+      )).rows[0]
+      if (head && head.sequence > sequence) fail(409, 'Publication superseded')
+      await portal.query('INSERT INTO business.publications VALUES ($1,$2,$3,$4,$5,$6)',
+        [...key, sequence, payload.link.organizationId, payload.link.contextId, JSON.stringify(payload)])
+      return read()
+    })
+  } catch (error) {
+    if (error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 409) throw error
+    fail(503, 'Portal readback unavailable', { publicationId: payload.publicationId })
+  }
+  if (readback) {
+    exact(readback, { payload, sequence })
+    await db.query('UPDATE business.publications SET delivered_at=COALESCE(delivered_at, now()) WHERE agency_id=$1 AND publication_id=$2',
+      [payload.agencyId, payload.publicationId])
+  }
+  return { publicationId: payload.publicationId, sequence, status: readback ? 'published' : 'pending' }
+}
+
+export async function retryPendingPublications() {
+  const pool = getAuthDb()
+  const due = `delivered_at IS NULL AND terminal_error IS NULL AND next_attempt_at <= now()`
+  const pending = await pool.query<{ agency_id: string, publication_id: string }>(
+    `SELECT agency_id, publication_id FROM business.publications WHERE ${due}
+     ORDER BY next_attempt_at, sequence LIMIT 20`,
+  )
+  for (const item of pending.rows) {
+    await transaction(pool, async db => {
+      await lock(db, 'agency', item.agency_id)
+      const result = await db.query<Job>(
+        `SELECT * FROM business.publications WHERE agency_id=$1 AND publication_id=$2 AND ${due}`,
+        [item.agency_id, item.publication_id],
+      )
+      const job = result.rows[0]
+      if (!job) return
+      try {
+        await deliver(db, job, true)
+      } catch (error) {
+        const terminal = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 409
+        await db.query(
+          `UPDATE business.publications SET terminal_error=$3, next_attempt_at=now() + interval '30 seconds'
+           WHERE agency_id=$1 AND publication_id=$2`,
+          [item.agency_id, item.publication_id, terminal ? 'context-superseded-or-link-changed' : null],
+        )
+      }
+    })
+  }
+}
+
+export const createPublication = defineEventHandler(async event => {
+  requireSameOrigin(event)
+  const agencyId = param(event, 'agencyId')
+  const input = await body(event, publishRequest)
+  const job = await transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const actor = await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    const prior = await findJob(db, agencyId, input.publicationId)
+    if (prior) {
+      exact(prior.request, input)
+      return prior
+    }
+    const mapping = await latestLink(db, agencyId, input.linkId)
+    if (!mapping || mapping.revision !== input.linkRevision) fail(409, 'Link revision changed')
+    const source = mapping.active ? await latestContext(db, agencyId, mapping.connectionId, mapping.contextId)
+      : (await db.query<ContextRow>(
+          'SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id=$2 AND context_id=$3 AND revision=$4',
+          [agencyId, mapping.connectionId ? `gcs:${mapping.connectionId}` : 'manual', mapping.contextId, input.contextRevision],
+        )).rows[0]
+    if (!source || source.revision !== input.contextRevision) fail(409, 'Context revision changed')
+    if (mapping.active && (source.context.kind === 'agreement' || source.context.proponentIds.length)
+      && !source.context.proponentIds.includes(mapping.proponentId)) fail(409, 'Proponent is outside context')
+    if ((!mapping.active && input.bundles.length > 0)
+      || input.bundles.some(bundle => (bundle.subject === 'application') !== (source.context.kind === 'opportunity'))
+      || (mapping.active && source.context.kind === 'agreement' && !input.bundles.length))
+      fail(400, 'Bundles must match the active context')
+    const bundles = await Promise.all(input.bundles.map(async bundle => ({
+      subject: bundle.subject,
+      forms: await Promise.all(bundle.forms.map(async pin => {
+        const form = (await db.query<{ definition: unknown }>(
+          'SELECT definition FROM business.forms WHERE agency_id=$1 AND form_id=$2 AND revision=$3', [agencyId, pin.formId, pin.revision],
+        )).rows[0]
+        if (!form) fail(404, 'Form revision not found')
+        const definition = designerSurveySchema.parse(form.definition)
+        for (const question of definition.questions) {
+          if (question.type !== 'claim' && question.type !== 'forecast') continue
+          const financial = source.context.kind === 'agreement' && source.context.financial.find(year =>
+            year.balance.periodStart === question.config.periodStart && year.balance.currency === question.config.currency)
+          if (question.type !== bundle.subject || !financialConfigurationReady(question) || !financial
+            || question.config.categories.some(category => category.subsections.some(line =>
+              !financial.balance.categories.find(item => item.id === category.id)?.subsections.some(item => item.id === line.id))))
+            fail(422, 'Financial field does not match the subject and fiscal context')
+        }
+        return { ...pin, definition }
+      })),
+    })))
+    for (const bundle of bundles) {
+      const fields = bundle.forms.flatMap(form => form.definition.questions)
+        .filter(question => question.type === 'claim' || question.type === 'forecast')
+      if ((bundle.subject === 'claim' || bundle.subject === 'forecast') && fields.length !== 1)
+        fail(422, 'A financial bundle must contain exactly one financial field')
+      const groups = bundle.forms.flatMap(form => form.definition.pages.flatMap(page => page.groups))
+      if (fields.some(field => groups.some(group => group.repeatFor && group.questionIds.includes(field.id))))
+        fail(422, 'A financial field cannot repeat')
+    }
+    const payload = publication.parse({
+      formatVersion: 1, agencyId, publicationId: input.publicationId, contextRevision: input.contextRevision,
+      link: mapping, context: source.context, bundles,
+    })
+    const inserted = (await db.query<Job>(
+      'INSERT INTO business.publications (agency_id,publication_id,request,payload) VALUES ($1,$2,$3,$4) RETURNING *',
+      [agencyId, input.publicationId, JSON.stringify(input), JSON.stringify(payload)],
+    )).rows[0]
+    if (!inserted) fail(500, 'Publication job was not recorded')
+    await auditAdminAccess(db, { actorId: actor.userId, action: 'publication.record', targetId: input.publicationId, agencyId })
+    return inserted
+  })
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    return deliver(db, job, true)
+  })
+})
+
+export const readPublication = defineEventHandler(async event => {
+  const agencyId = param(event, 'agencyId')
+  const publicationId = param(event, 'publicationId')
+  const retry = event.method === 'POST'
+  if (retry) requireSameOrigin(event)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    await requireAdminAccess(event, { action: retry ? 'write' : 'read', agencyId }, db)
+    const job = await findJob(db, agencyId, publicationId)
+    if (!job) fail(404, 'Publication not found')
+    return deliver(db, job, retry)
+  })
+})
+
+export const readAgency = defineEventHandler(async event => {
+  const agencyId = param(event, 'agencyId')
+  const db = getAuthDb()
+  const [contexts, forms, links, publications, organizations] = await Promise.all([
+    db.query(`SELECT DISTINCT ON (c.source_id,c.context_id) c.context_id AS "contextId", c.revision,
+      CASE WHEN c.source_id <> 'manual' THEN substr(c.source_id, 5) END AS "connectionId", c.context
+      FROM business.contexts c WHERE agency_id=$1 AND
+        (c.source_id='manual' OR c.revision=(SELECT MAX(b.revision) FROM business.context_batches b
+          WHERE b.agency_id=c.agency_id AND b.connection_id=substr(c.source_id,5)))
+      ORDER BY c.source_id,c.context_id,c.revision DESC`, [agencyId]),
+    db.query(`SELECT DISTINCT ON (form_id) form_id AS "formId",revision,definition
+      FROM business.forms WHERE agency_id=$1 ORDER BY form_id,revision DESC`, [agencyId]),
+    db.query(`SELECT DISTINCT ON (link_id) link_id AS id,revision,context_id AS "contextId",
+      organization_id AS "organizationId",proponent_id AS "proponentId",connection_id AS "connectionId",active
+      FROM business.links WHERE agency_id=$1 ORDER BY link_id,revision DESC`, [agencyId]),
+    db.query(`SELECT publication_id AS "publicationId",sequence,payload,delivered_at AS "deliveredAt",terminal_error AS "terminalError"
+      FROM business.publications WHERE agency_id=$1 ORDER BY sequence DESC LIMIT 100`, [agencyId]),
+    portalPublisher().query('SELECT id,name FROM business.organization_link_candidates ORDER BY name,id LIMIT 500'),
+  ])
+  return { contexts: contexts.rows, forms: forms.rows, links: links.rows, publications: publications.rows, organizations: organizations.rows }
+})

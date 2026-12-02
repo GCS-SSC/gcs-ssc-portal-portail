@@ -28,7 +28,6 @@ Build the Admin journey using the Portal's demo pattern: a simulated persona ent
 | `/forms?stream=<id>` | Name bilingual sections for the stream and add its agreement forms. |
 | `/forms/:id` | Configure, preview, import and export form definitions, simulate editing handoff, and publish local revisions. |
 | `/organizations` | Find Portal organizations and manage explicit links to internal GCS organizations in the seeded manual agency. |
-| `/preview/journey` | Preview the Admin-owned journey. |
 
 Admin serves these paths at its own origin root. Use the [UI conventions](ui-conventions.md) for the shell and feedback. Preserve record and opportunity context across language changes. Direct entry, invalid or inaccessible context, reload, and Back/Forward need built-static proof.
 
@@ -40,12 +39,11 @@ The sibling `gcs-ssc` is a future extension or API integration point. The static
 
 The static Admin app implements the routes and demo journeys above. [Delivery evidence](delivery-status.md) records the automated and browser coverage for this build.
 
-### Workspace and journey map
+### Workspace
 
 - The [Admin shell](../admin/app/layouts/default.vue) displays the signed-in demo person in the footer demo strip. Sign-out follows the discard guard before clearing the persona. Signed-out workspace entries lead to the person picker. Direct workspace links work within the signed-in tab.
-- Root navigation offers Workspace, Access, and Journey map. Agency navigation also offers Portal setup, Funding, and Forms. Organizations appears only for the seeded manual agency. The [workspace](../admin/app/pages/workspace.vue) names the active role and, at agency scope, the agency and its source. Reset returns to the workspace and restores the starting context through the shared demo reset.
-- The [journey map](../admin/app/pages/preview/journey.vue) shows root setup, manual and extension pathways, and simulated Portal outcomes. Links follow the active role and source. Both paths include Portal setup, agreement streams with bilingual form sections, and the separate opportunity application form path. The map uses ordered lists and CSS connectors because GCDS has no branching journey component.
-- [Prerender configuration](../admin/nuxt.config.ts) registers the new top-level Admin paths, including Portal setup, the journey map, and the seeded extension form details. The shell and map are available in English and French.
+- Root navigation offers Workspace and Access. Agency navigation also offers Portal setup, Funding, and Forms. Organizations appears only for the seeded manual agency. The [workspace](../admin/app/pages/workspace.vue) names the active role and, at agency scope, the agency and its source. Reset returns to the workspace and restores the starting context through the shared demo reset.
+- [Prerender configuration](../admin/nuxt.config.ts) registers the new top-level Admin paths, including Portal setup and seeded extension form details. The shell is available in English and French.
 
 ### Prior Admin evidence
 

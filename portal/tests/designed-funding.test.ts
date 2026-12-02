@@ -1,34 +1,34 @@
 import { describe, expect, test } from 'bun:test'
 import { designedAvailability } from '../app/domain/designed-funding'
 import { designedFundingForms, designedApplicationExamples } from '../app/fixtures/designed-forms'
-import { resolveSurvey, surveySchema, validateAnswers } from '../app/survey'
+import { resolveSurvey, surveySchema, validateAnswers } from '@gcs-ssc-portal-portail/forms'
 
-const main = designedFundingForms['designed-community-access']
-const renewal = designedFundingForms['designed-harbour-renewal']
-const upcoming = designedFundingForms['designed-learning-upcoming']
-const closed = designedFundingForms['designed-outreach-closed']
+const main = designedFundingForms['412']
+const renewal = designedFundingForms['413']
+const upcoming = designedFundingForms['414']
+const closed = designedFundingForms['415']
 
 describe('designed funding forms', () => {
   test('enforces recipient type, program, stream and active agreement on the inclusive date window', () => {
-    expect(designedAvailability(main, 'person-alex', '2026-11-15')).toBe('upcoming')
-    expect(designedAvailability(main, 'person-alex', '2026-11-16')).toBe('available')
-    expect(designedAvailability(main, 'person-alex', '2027-03-31')).toBe('available')
-    expect(designedAvailability(main, 'person-alex', '2027-04-01')).toBe('closed')
-    expect(designedAvailability(main, 'person-sam')).toBe('ineligible')
-    expect(designedAvailability(main, 'person-jules')).toBe('ineligible')
-    expect(designedAvailability(upcoming, 'person-jules')).toBe('upcoming')
-    expect(designedAvailability(closed, 'person-alex')).toBe('closed')
+    expect(designedAvailability(main, '601', '2026-11-15')).toBe('upcoming')
+    expect(designedAvailability(main, '601', '2026-11-16')).toBe('available')
+    expect(designedAvailability(main, '601', '2027-03-31')).toBe('available')
+    expect(designedAvailability(main, '601', '2027-04-01')).toBe('closed')
+    expect(designedAvailability(main, '602')).toBe('ineligible')
+    expect(designedAvailability(main, '603')).toBe('ineligible')
+    expect(designedAvailability(upcoming, '603')).toBe('upcoming')
+    expect(designedAvailability(closed, '601')).toBe('closed')
   })
 
   test('distinguishes an inactive matching agreement from no matching agreement', () => {
-    expect(designedAvailability(renewal, 'person-sam')).toBe('available')
-    expect(designedAvailability(renewal, 'person-alex')).toBe('ineligible')
+    expect(designedAvailability(renewal, '602')).toBe('available')
+    expect(designedAvailability(renewal, '601')).toBe('ineligible')
     const standalone = surveySchema.parse({
       ...renewal,
       designer: { ...renewal.designer, audience: { agreementStatus: 'none', agreementOrganizationIds: ['org-community-secretariat'] } }
     })
-    expect(designedAvailability(standalone, 'person-sam')).toBe('ineligible')
-    expect(designedAvailability(standalone, 'person-jules')).toBe('available')
+    expect(designedAvailability(standalone, '602')).toBe('ineligible')
+    expect(designedAvailability(standalone, '603')).toBe('available')
   })
 
   test('takes the correct branch, validates compound visibility, and keeps an early exit distinct from review', () => {

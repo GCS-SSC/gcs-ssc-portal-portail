@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreements } from '~/fixtures/agreements'
 import { notificationAgreement } from '~/fixtures/notifications'
 import { forecastLines, forecastPreview, forecastRecords, forecastTitle, formatForecastTitle } from '~/preview/forecast'
@@ -16,7 +17,7 @@ const route = useRoute()
 const { locale, portalPath } = usePortalLocale()
 const { resolve: resolveNotification } = usePortalNotifications()
 const { active, select } = usePortalPreview()
-const record = computed(() => agreements.find(record => record.id === route.params.id))
+const record = computed(() => agreements.find(record => record.id === readRouteId('agreement', route.params.id)))
 watch(record, value => {
   if (!value) void navigateTo(portalPath('/agreements'), { replace: true })
 }, { immediate: true })
@@ -38,7 +39,7 @@ const agreementSectionPath = computed(() => portalPath(agreementPath.value.path,
   section: backToRevisions.value ? 'revisions' : 'communications',
   ...(typeof route.query.access === 'string' ? { preview: route.query.access } : {})
 }))
-const linkedForecast = computed(() => Object.values(forecastRecords).find(item => item.id === route.query.forecast))
+const linkedForecast = computed(() => Object.values(forecastRecords).find(item => item.id === readRouteId('forecast', route.query.forecast)))
 const title = computed(() => {
   const forecast = linkedForecast.value
   if (!forecast) return forecastTitle[locale.value]
@@ -85,7 +86,7 @@ const project = ref({
 })
 let followingJourney = false
 
-watch([state, () => route.params.id, linkedForecast], ([id]) => {
+watch([state, () => readRouteId('agreement', route.params.id), linkedForecast], ([id]) => {
   saved.value = false
   attempted.value = false
   if (followingJourney) return
@@ -191,7 +192,7 @@ const comparison = computed(() => [
     <div class="claim-identity">
       <p><NuxtLink :to="agreementPath">{{ record.title[locale] }}</NuxtLink> <span>{{ record.reference }}</span></p>
       <p>{{ t('Planning and outlook', 'Planification et perspectives') }} · {{ viewer ? t('Viewer', 'Lecture seule') : contributor ? t('Contributor', 'Contributeur') : t('Manager', 'Gestionnaire') }}</p>
-      <p v-if="revised || view === 'record' || view === 'compare'">{{ t('Record ID', 'Identifiant du dossier') }}: {{ linkedForecast?.id ?? 'forecast-v2-01' }}</p>
+      <p v-if="revised || view === 'record' || view === 'compare'">{{ t('Record ID', 'Identifiant du dossier') }}: {{ displayRecordId('forecast', linkedForecast?.id ?? '303') }}</p>
       <div class="claim-status-line">
         <span class="claim-status" :class="status.tone">{{ status.text }}</span>
         <strong v-if="revised">{{ t('Version 2 draft', 'Brouillon de la version 2') }}</strong>
@@ -363,7 +364,7 @@ const comparison = computed(() => [
 
     <dialog ref="withdrawDialog" aria-labelledby="forecast-withdraw-title" @cancel.prevent="cancelWithdrawal">
       <h2 id="forecast-withdraw-title">{{ t('Withdraw submission?', 'Retirer la soumission?') }}</h2>
-      <p><strong>{{ linkedForecast ? title : `${forecastTitle[locale]} · forecast-v2-01` }}</strong></p>
+      <p><strong>{{ linkedForecast ? title : `${forecastTitle[locale]} · ${displayRecordId('forecast', '303')}` }}</strong></p>
       <p>{{ t('The original submitted answers and status history will be retained. This change is simulated.', 'Les réponses soumises initialement et l’historique seront conservés. Ce changement est simulé.') }}</p>
       <div class="claim-actions">
         <gcds-button size="small" button-role="secondary" autofocus @gcdsClick="cancelWithdrawal">{{ t('Cancel', 'Annuler') }}</gcds-button>

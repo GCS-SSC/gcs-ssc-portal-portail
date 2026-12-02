@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { BilingualText, GcsOrganization, GcsOrganizationId, OrganizationLink, PortalOrganization } from '~/domain/organizations'
 import { formatOrganizationText, organizationCopy } from '~/locales/organizations'
@@ -172,7 +173,7 @@ onBeforeUnmount(() => {
 
     <dl v-if="currentGcs" class="link-summary">
       <div><dt>{{ messages.currentGcs }}</dt><dd>{{ currentGcs.name[locale] }}</dd></div>
-      <div><dt>{{ messages.gcsId }}</dt><dd class="record-id">{{ currentGcs.id }}</dd></div>
+      <div><dt>{{ messages.gcsId }}</dt><dd class="record-id">{{ displayRecordId('organization', currentGcs.id) }}</dd></div>
       <div><dt>{{ messages.gcsReference }}</dt><dd>{{ currentGcs.reference }}</dd></div>
       <div><dt>{{ messages.linkedOn }}</dt><dd>{{ linkedDate }}</dd></div>
     </dl>
@@ -182,7 +183,7 @@ onBeforeUnmount(() => {
       <gcds-error-summary v-if="error" ref="errorSummary" tabindex="-1" role="group" :aria-label="messages.errorHeading" :lang="locale" :heading="messages.errorHeading" :error-links="errorLinks" :listen="false" />
       <gcds-select id="gcs-organization" select-id="gcs-organization" name="gcs-organization" :lang="locale" :label="messages.selectGcs" :hint="selectedHint" :value="selected" :error-message="errorMessage" required validate-on="other" @gcdsChange="selectGcs">
         <option value="">{{ messages.chooseGcs }}</option>
-        <option v-for="organization in gcsOrganizations" :key="organization.id" :value="organization.id">{{ organization.name[locale] }} — {{ organization.id }}</option>
+        <option v-for="organization in gcsOrganizations" :key="organization.id" :value="organization.id">{{ organization.name[locale] }} — {{ displayRecordId('organization', organization.id) }}</option>
       </gcds-select>
       <p v-if="dirty" class="dirty-status" role="status">{{ messages.dirty }}</p>
       <div class="link-actions">

@@ -1,7 +1,3 @@
-/*
-  Replace path/to/file with the correct path to
-  the gcds-lato font files in your project
-*/
 @font-face {
   font-family: "Lato";
   src: url("/fonts/lato/gcds-lato.woff2") format("woff2"),
@@ -18,7 +14,6 @@
   font-style: italic;
 }
 
-/* Set "Lato" + fallback as the heading font */
 h1,
 h2,
 h3,
@@ -29,10 +24,6 @@ h6 {
   font-weight: 700;
 }
 
-/*
-  Replace path/to/file with the correct path to
-  the gcds-noto-sans font files in your project
-*/
 @font-face {
   font-family: "Noto Sans";
   src: url("/fonts/noto-sans/gcds-noto-sans-light.woff2") format("woff2"),
@@ -113,16 +104,11 @@ h6 {
   font-style: italic;
 }
 
-/* Set "Noto Sans" + fallback as the default body font */
 body {
   font-family: "Noto Sans", sans-serif;
   font-weight: 400;
 }
 
-/*
-  Replace path/to/file with the correct path to
-  the gcds-noto-sans-mono font files in your project
-*/
 @font-face {
   font-family: "Noto Sans Mono";
   src: url("/fonts/noto-sans-mono/gcds-noto-sans-mono.woff2") format("woff2"),
@@ -131,7 +117,6 @@ body {
   font-style: normal;
 }
 
-/* Set "Noto Sans Mono" + fallback as the code font */
 code {
   font-family: "Noto Sans Mono", monospace;
   font-weight: 400;

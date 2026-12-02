@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict'
+
+async function signIn(origin: string, email: string, password: string) {
+  const response = await fetch(new URL('/api/auth/sign-in/email', origin), {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password })
+  })
+  assert.equal(response.status, 200, await response.text())
+  const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+  return async (path: string, options?: RequestInit) => {
+    const result = await fetch(new URL(path, origin), {
+      ...options, headers: { origin, cookie, 'content-type': 'application/json' }
+    })
+    assert.ok(result.ok, await result.clone().text())
+    return result.json()
+  }
+}
+
+const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_PASSWORD: password } = process.env
+assert.ok(adminOrigin && portalOrigin && password)
+const admin = await signIn(adminOrigin, 'demo-admin@example.test', password)
+const identity = await admin('/api/access/me')
+assert.ok(identity.isRoot && identity.agencies.some((agency: { id: string }) => agency.id === '1301'))
+const portal = await signIn(portalOrigin, 'demo-applicant@example.test', password)
+const organizations = await portal('/api/organizations')
+assert.deepEqual(organizations, [{ id: '1305', name: 'Community Access Society', role: 'owner' }])
+const subject = '/api/business/organizations/1305/agreements/1304/subjects/agreement'
+const publication = await portal(subject + '/publication')
+assert.equal(publication.publicationId, '1302')
+if (process.env.DEMO_VERIFY_ONLY === '1') {
+  const draftPath = subject + '/drafts/1309'
+  const draft = await portal(draftPath, { method: 'PUT', body: JSON.stringify({
+    expectedRevision: 0, publicationId: '1302',
+    forms: [{ formId: '1308', answers: { update: 'The community event took place.' } }]
+  }) })
+  const review = await portal(draftPath + '/review', { method: 'POST', body: JSON.stringify({ expectedRevision: draft.revision }) })
+  const receipt = await portal(draftPath + '/submit', { method: 'POST', body: JSON.stringify({
+    expectedRevision: draft.revision, reviewToken: review.reviewToken
+  }) })
+  assert.ok(receipt.submissionId)
+  const stored = await portal(subject + '/submissions/' + receipt.submissionId)
+  assert.equal(stored.submissionId, receipt.submissionId)
+}
+process.stdout.write('Seeded Admin sign-in and Portal publication verified.\n')

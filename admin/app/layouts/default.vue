@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 const { locale, localePath, setLocale, t } = useLocale()
 const route = useRoute()
 const router = useRouter()
@@ -6,7 +7,7 @@ const demo = useAdminDemo()
 const { isRoot, activeAgency, actorId, actorOptions, signOut } = useAdminTenancy()
 const { available: organizationsAvailable } = useOrganizations()
 const hasFundingBreadcrumb = computed(() => !!actorId.value && route.path === '/funding'
-  && route.query.record !== undefined && !!activeAgency.value)
+  && readRouteId('record', route.query.record) !== undefined && !!activeAgency.value)
 const isLogin = computed(() => route.path === '/')
 const activeActorLabel = computed(() => actorOptions.value.find(actor => actor.id === actorId.value)?.label ?? '')
 const navigation = computed(() => [
@@ -126,8 +127,6 @@ onBeforeUnmount(() => {
       </gcds-container>
     </aside>
     <gcds-footer :lang="locale" display="compact" />
-    <DemoPreviewPanel v-if="actorId && !isLogin && route.path !== '/preview/journey'"
-      :label="locale === 'fr' ? 'Aperçu' : 'Preview'" :journey-label="t('journey')" :journey-path="localePath('/preview/journey')" />
     <dialog ref="decisionDialog" aria-labelledby="decision-title" aria-describedby="decision-description" @cancel.prevent="finishDecision(false)">
       <h2 id="decision-title">{{ t(isReset ? 'resetTitle' : 'discardTitle') }}</h2>
       <p id="decision-description">{{ t(isReset ? 'resetDescription' : 'discardDescription') }}</p>

@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { exportDefinitionJson, importDefinitionJson, maximumDefinitionFileBytes } from '@gcs-ssc-portal-portail/forms'
+import { financialSourceFor } from '../../data/forms'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import { maximumPublishedRevisions, validateDefinition } from '../../domain/forms'
 import type { DefinitionIssue, FormAssociation, FormRecord, PublishedRevision } from '../../domain/forms'
-import type { SurveyDefinition } from '../../survey'
+import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { agencyAccessCopy } from '../../locales/common'
 import { formsCopy, formScopeCopy } from '../../locales/forms'
-import DesignerSelect from '../../components/forms/DesignerSelect.vue'
+import { DesignerSelect } from '@gcs-ssc-portal-portail/forms/components'
 import FormEditor from '../../components/forms/FormEditor.vue'
-import FormPreview from '../../components/forms/FormPreview.vue'
+import { FormPreview } from '@gcs-ssc-portal-portail/forms/components'
 
 const route = useRoute()
 const { locale, localePath } = useLocale()
@@ -17,7 +20,7 @@ const { actorId, activeAgency, agencyEditors } = useAdminTenancy()
 const access = computed(() => agencyAccessCopy[locale.value])
 const scope = computed(() => formScopeCopy[locale.value])
 const copy = computed(() => formsCopy[locale.value])
-const formId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const formId = computed(() => typeof route.params.id === 'string' ? readRouteId('form', route.params.id) : '')
 const record = computed(() => store.forms.value.find(item => item.id === formId.value))
 const opportunity = computed(() => store.opportunities.value.find(item => item.id === record.value?.opportunityId))
 const section = computed(() => store.sections.value.find(item => item.id === record.value?.sectionId))
@@ -48,9 +51,9 @@ function setEditor(editorId?: string) {
 }
 function exportDefinition() {
   if (!working.value) return
-  const valid = validateDefinition(working.value, store.agencyId.value ?? undefined)
+  const valid = exportDefinitionJson(working.value, financialSourceFor(store.agencyId.value ?? '801'))
   if (valid.kind === 'invalid') { void invalid(valid.issues); return }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(valid.definition, null, 2)], { type: 'application/json' }))
+  const url = URL.createObjectURL(new Blob([valid.json], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
   link.download = `${formId.value}.json`
@@ -68,16 +71,20 @@ async function importDefinition(event: Event) {
   const association: FormAssociation | undefined = current.opportunityId ? { opportunityId: current.opportunityId }
     : current.sectionId ? { sectionId: current.sectionId } : undefined
   if (!association) return
-  let definition: unknown
+  let text: string
   try {
-    if (file.size > 1048576) throw new RangeError()
-    definition = JSON.parse(await file.text())
+    if (file.size > maximumDefinitionFileBytes) throw new RangeError()
+    text = await file.text()
   } catch {
     importStatus.value = t('Choose a JSON form definition under 1 MiB.', 'Choisissez une définition de formulaire JSON de moins de 1 Mio.')
     return
   }
   if (current !== record.value || actor !== actorId.value || !canEdit.value) return
-  const validation = validateDefinition(definition, store.agencyId.value ?? undefined)
+  const validation = importDefinitionJson(text, financialSourceFor(store.agencyId.value ?? '801'))
+  if (validation.kind === 'file-error') {
+    importStatus.value = t('Choose a JSON form definition under 1 MiB.', 'Choisissez une définition de formulaire JSON de moins de 1 Mio.')
+    return
+  }
   if (validation.kind === 'invalid') {
     importStatus.value = t('The JSON form definition is invalid for this agency.', 'La définition JSON du formulaire est invalide pour cette organisation.')
     return
@@ -275,7 +282,7 @@ onBeforeUnmount(() => demo.setDirty(false))
     <template v-if="record && working && workingActor === actorId">
       <DemoPageHeading :title="(previewRevision?.definition.title[locale] ?? working.title[locale]) || copy.title" />
       <p>{{ activeAgency?.name }} · {{ record.opportunityId ? opportunity?.title[locale] ?? scope.unavailableTitle : section?.name[locale] }}</p>
-      <p class="metadata">{{ record.id }} · <template v-if="previewRevision">{{ copy.version }} {{ previewRevision.number }} · {{ dateLabel(previewRevision.publishedAt) }}</template><template v-else>{{ copy.draftSave }} {{ record.draft.sequence }} · {{ copy.versions }}: {{ record.published.length }}</template></p>
+      <p class="metadata">{{ displayRecordId('form', record.id) }} · <template v-if="previewRevision">{{ copy.version }} {{ previewRevision.number }} · {{ dateLabel(previewRevision.publishedAt) }}</template><template v-else>{{ copy.draftSave }} {{ record.draft.sequence }} · {{ copy.versions }}: {{ record.published.length }}</template></p>
       <gcds-notice v-if="store.storageStatus.value === 'temporary'" notice-role="warning" :notice-title="copy.temporaryTitle" notice-title-tag="h2" :lang="locale" role="status"><p>{{ copy.temporaryBody }}</p></gcds-notice>
       <gcds-notice v-if="store.storageStatus.value === 'recovery'" notice-role="warning" :notice-title="copy.recoveryTitle" notice-title-tag="h2" :lang="locale" role="status"><p>{{ copy.recoveryBody }}</p><gcds-button type="button" button-role="secondary" @click="openRecovery">{{ copy.recover }}</gcds-button></gcds-notice>
       <div v-if="feedback" ref="feedbackElement" tabindex="-1" role="status" aria-live="polite" class="feedback"><gcds-notice :notice-role="feedbackRole" :notice-title="feedbackTitle" notice-title-tag="h2" :lang="locale"><p>{{ feedbackText }}</p></gcds-notice></div>
@@ -307,7 +314,7 @@ onBeforeUnmount(() => demo.setDirty(false))
       <gcds-select v-if="mode === 'preview'" class="preview-language" select-id="forms-preview-language" name="forms-preview-language" :label="copy.previewLanguage" :hint="copy.previewLanguageHint" :value="previewLanguage" :lang="locale" validate-on="other" @gcdsChange="changePreviewLanguage"><option value="en">{{ copy.previewEnglish }}</option><option value="fr">{{ copy.previewFrench }}</option></gcds-select>
       <FormPreview v-if="preview" v-show="mode === 'preview'" :key="preview.identity" :definition="preview.definition" :revision-number="preview.revisionNumber" :language="previewLanguage" />
       <p class="metadata">{{ copy.noSync }}</p>
-      <dialog ref="publishDialog" aria-labelledby="forms-publish-title" aria-describedby="forms-publish-description" @cancel.prevent="closePublish"><h2 id="forms-publish-title">{{ copy.publishTitle }}</h2><p><strong>{{ working.title[locale] }}</strong> · {{ record.id }} · {{ copy.version }} {{ record.published.length + 1 }}</p><p id="forms-publish-description">{{ copy.publishBody }}</p><div class="actions"><gcds-button ref="publishCancel" type="button" button-role="secondary" autofocus @click="closePublish">{{ copy.cancel }}</gcds-button><gcds-button type="button" :disabled="record.published.length >= maximumPublishedRevisions" @click="publish">{{ copy.publish }}</gcds-button></div></dialog>
+      <dialog ref="publishDialog" aria-labelledby="forms-publish-title" aria-describedby="forms-publish-description" @cancel.prevent="closePublish"><h2 id="forms-publish-title">{{ copy.publishTitle }}</h2><p><strong>{{ working.title[locale] }}</strong> · {{ displayRecordId('form', record.id) }} · {{ copy.version }} {{ record.published.length + 1 }}</p><p id="forms-publish-description">{{ copy.publishBody }}</p><div class="actions"><gcds-button ref="publishCancel" type="button" button-role="secondary" autofocus @click="closePublish">{{ copy.cancel }}</gcds-button><gcds-button type="button" :disabled="record.published.length >= maximumPublishedRevisions" @click="publish">{{ copy.publish }}</gcds-button></div></dialog>
       <dialog ref="recoveryDialog" aria-labelledby="forms-recovery-title" aria-describedby="forms-recovery-description" @cancel.prevent="closeRecovery"><h2 id="forms-recovery-title">{{ copy.recover }}?</h2><p id="forms-recovery-description">{{ copy.recoveryConfirm }}</p><div class="actions"><gcds-button ref="recoveryCancel" type="button" button-role="secondary" autofocus @click="closeRecovery">{{ copy.cancel }}</gcds-button><gcds-button type="button" button-role="danger" @click="recover">{{ copy.recover }}</gcds-button></div></dialog>
     </template>
     <template v-else><DemoPageHeading :title="copy.missing" /><p>{{ copy.missingBody }}</p></template>

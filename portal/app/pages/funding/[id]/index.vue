@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import { designedFormDemoDate, designedFormOrganization, designedOrganizationTypes } from '~/fixtures/designed-forms'
 import { designedAvailability } from '~/domain/designed-funding'
 import { applicantTypes, fundingForm, fundingOpportunities } from '~/fixtures/funding'
@@ -15,7 +16,7 @@ const { locale, t, portalPath, facts, browseQuery, date } = useFundingDisplay()
 const { person } = usePortalDemo()
 const { applications, loaded } = useFundingApplications()
 const opportunity = computed(() => {
-  const item = preview.value?.id === 'unavailable' ? undefined : fundingOpportunities.find(item => item.id === route.params.id)
+  const item = preview.value?.id === 'unavailable' ? undefined : fundingOpportunities.find(item => item.id === readRouteId('opportunity', route.params.id))
   return item && closedWithoutApplication.value ? { ...item, closed: true } : item
 })
 const application = computed(() => closedWithoutApplication.value ? undefined : applications.value.find(item => item.opportunityId === opportunity.value?.id))

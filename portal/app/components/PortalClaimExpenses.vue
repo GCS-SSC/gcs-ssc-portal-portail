@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { invalidCurrencyInput } from '~/domain/money'
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { SurveyCurrencyInput } from '@gcs-ssc-portal-portail/forms/components'
+import { invalidCurrencyInput } from '@gcs-ssc-portal-portail/forms/money'
 import { claimExpenses } from '~/preview/claim'
 import type { ClaimExpenseDraft } from '~/preview/claim'
 
@@ -175,8 +177,8 @@ function removeFile() {
       <gcds-table v-if="renderedRows.length" :lang="locale" :columns.prop="columns" :data.prop="renderedRows">
         <template v-for="(row, index) in renderedRows" :key="row.id">
           <div :slot="`cell-${index}-actions`" class="claim-row-actions">
-            <gcds-button size="small" button-role="secondary" @gcdsClick="edit(row.id)">{{ editable ? t('Edit', 'Modifier') : t('View', 'Voir') }}<span class="claim-sr-only"> {{ t('expense', 'la dépense') }} {{ row.id }}</span></gcds-button>
-            <gcds-button v-if="editable && !revisionList" size="small" button-role="danger" @gcdsClick="remove(row.id)">{{ t('Remove', 'Retirer') }}<span class="claim-sr-only"> {{ t('expense', 'la dépense') }} {{ row.id }}</span></gcds-button>
+            <gcds-button size="small" button-role="secondary" @gcdsClick="edit(row.id)">{{ editable ? t('Edit', 'Modifier') : t('View', 'Voir') }}<span class="claim-sr-only"> {{ t('expense', 'la dépense') }} {{ displayRecordId('expense', row.id) }}</span></gcds-button>
+            <gcds-button v-if="editable && !revisionList" size="small" button-role="danger" @gcdsClick="remove(row.id)">{{ t('Remove', 'Retirer') }}<span class="claim-sr-only"> {{ t('expense', 'la dépense') }} {{ displayRecordId('expense', row.id) }}</span></gcds-button>
           </div>
         </template>
       </gcds-table>
@@ -194,7 +196,7 @@ function removeFile() {
       </div>
     </template>
     <div v-if="current" class="claim-expense-editor">
-      <h4 id="claim-expense-editor" ref="editor" tabindex="-1">{{ editable ? t('Edit expense', 'Modifier la dépense') : t('Expense', 'Dépense') }} {{ current.id }}<template v-if="revisionEdit"> · {{ current.id === 1 ? t('Workshop facilitators', 'Animation des ateliers') : t('Accessible handouts', 'Documents accessibles') }}</template></h4>
+      <h4 id="claim-expense-editor" ref="editor" tabindex="-1">{{ editable ? t('Edit expense', 'Modifier la dépense') : t('Expense', 'Dépense') }} {{ displayRecordId('expense', current.id) }}<template v-if="revisionEdit"> · {{ current.id === 1 ? t('Workshop facilitators', 'Animation des ateliers') : t('Accessible handouts', 'Documents accessibles') }}</template></h4>
       <p v-if="revisionEdit" class="claim-prose">{{ current.id === 1 ? t('This expense was unchanged during review. Check the expense details before saving.', 'Cette dépense est demeurée inchangée pendant l’examen. Vérifiez les détails avant d’enregistrer.') : t('This expense was changed during review. Check the suggested amount and update the expense before saving.', 'Cette dépense a été modifiée pendant l’examen. Vérifiez le montant suggéré et mettez à jour la dépense avant d’enregistrer.') }}</p>
       <div v-if="editable" class="claim-fields">
         <gcds-select :lang="locale" select-id="expense-category" name="expense-category" :label="t('Category', 'Catégorie')" required validate-on="other" value="delivery">

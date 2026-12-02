@@ -1,0 +1,155 @@
+<script setup lang="ts">
+import { applicantEndpoint, applicantStatus, answersByForm, draftSchema, followUpsSchema, publicationSchema } from '~/domain/applicant-business'
+import type { ApplicantFollowUpAction, ApplicantReceipt, ApplicantTarget } from '~/domain/applicant-business'
+import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
+
+const props = defineProps<{ target: ApplicantTarget; workspacePath: string; receipt: ApplicantReceipt }>()
+const { t, locale, portalPath } = usePortalLocale()
+const endpoint = applicantEndpoint(props.target, `submissions/${encodeURIComponent(props.receipt.submissionId)}/follow-ups`)
+const { data, status, load } = useApplicantResource(endpoint, followUpsSchema)
+const pending = ref(false)
+const failure = ref<'stale' | 'denied' | 'request'>()
+const feedback = ref<'pickup' | 'reply'>()
+const messages = ref<Record<string, string>>({})
+const command = shallowRef<{ key: string; id: string }>()
+const entries = computed(() => data.value?.entries.filter(entry => entry.revision === props.receipt.revision) ?? [])
+const current = computed(() => data.value?.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
+const latestReturns = computed(() => {
+  const records = new Map<string, number>()
+  for (const entry of entries.value) if ('returnId' in entry.payload) records.set(entry.payload.returnId, entry.sequence)
+  return records
+})
+const latestQuestions = computed(() => {
+  const records = new Map<string, number>()
+  for (const entry of entries.value) if ('requestId' in entry.payload) records.set(entry.payload.requestId, entry.sequence)
+  return records
+})
+
+function writeMessage(id: string, event: Event) {
+  if (event instanceof CustomEvent && typeof event.detail === 'string') messages.value = { ...messages.value, [id]: event.detail }
+}
+
+async function perform(write: () => Promise<void>) {
+  if (pending.value) return
+  pending.value = true
+  failure.value = undefined
+  feedback.value = undefined
+  try {
+    await write()
+  } catch (error) {
+    const code = applicantStatus(error)
+    failure.value = code === 409 ? 'stale' : code === 403 ? 'denied' : 'request'
+    if (code === 409) await load()
+  } finally {
+    pending.value = false
+  }
+}
+
+function send(action: ApplicantFollowUpAction) {
+  const fence = data.value
+  if (!fence?.nativeId || !fence.nativeSubmissionId || !current.value) return
+  const { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId } = fence
+  const body = { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId, ...action }
+  const key = JSON.stringify(body)
+  if (command.value?.key !== key) command.value = { key, id: crypto.randomUUID() }
+  const commandId = command.value.id
+  void perform(async () => {
+    await $fetch(endpoint, { method: 'POST', body: { ...body, commandId } })
+    if (action.action === 'information-reply') messages.value = { ...messages.value, [action.requestId]: '' }
+    feedback.value = action.action === 'return-pickup' ? 'pickup' : 'reply'
+    await load()
+  })
+}
+
+function reply(requestId: string, threadId: string) {
+  const message = messages.value[requestId]?.trim()
+  if (message) send({ action: 'information-reply', threadId, requestId, message })
+}
+
+function openCorrection(sequence: number) {
+  const fence = data.value
+  if (!fence || !current.value) return
+  void perform(async () => {
+    const publication = publicationSchema.parse(await $fetch<unknown>(applicantEndpoint(props.target, 'publication')))
+    const bundle = publication.bundles.find(item => item.subject === props.target.subject)
+    if (!bundle) throw new Error('Correction bundle is unavailable')
+    const target = { ...props.target, agencyId: publication.agencyId }
+    const submissionId = props.receipt.submissionId
+    const id = `correction-${submissionId}-${sequence}`
+    const draftEndpoint = applicantEndpoint(target, `drafts/${encodeURIComponent(id)}`)
+    try {
+      await $fetch<unknown>(draftEndpoint).then(draftSchema.parse)
+    } catch (error) {
+      if (applicantStatus(error) !== 404) throw error
+      const answers = answersByForm(props.receipt.items)
+      await $fetch<unknown>(draftEndpoint, { method: 'PUT', body: {
+        expectedRevision: 0, publicationId: publication.publicationId,
+        forms: bundle.forms.map(({ formId }) => ({ formId, answers: answers[formId] ?? {} })),
+        correction: { submissionId, sequence, linkId: fence.linkId, linkRevision: fence.linkRevision, revision: fence.revision },
+      } }).then(draftSchema.parse)
+    }
+    await navigateTo(portalPath(props.workspacePath, { organization: target.organizationId, agency: target.agencyId, draft: id }))
+  })
+}
+</script>
+
+<template>
+  <section class="funding-application">
+    <gcds-heading tag="h2">{{ t('Follow-ups', 'Suivis') }}</gcds-heading>
+    <p v-if="feedback" role="status">
+      {{ feedback === 'reply' ? t('Reply sent.', 'Réponse envoyée.') : t('Pickup requested. The draft opens after the return is confirmed.', 'La reprise a été demandée. Le brouillon sera accessible après la confirmation du retour.') }}
+    </p>
+    <gcds-error-message v-if="failure" message-id="follow-up-error" role="alert">
+      <template v-if="failure === 'stale'">{{ t('The follow-up changed. Check its current status before trying again.', 'Le suivi a changé. Vérifiez son état actuel avant de réessayer.') }}</template>
+      <template v-else-if="failure === 'denied'">{{ t('You do not have access to complete this action.', 'Vous n’avez pas l’accès nécessaire pour effectuer cette action.') }}</template>
+      <template v-else>{{ t('The follow-up could not be completed. Try again.', 'Impossible de terminer le suivi. Réessayez.') }}</template>
+    </gcds-error-message>
+    <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
+    <template v-else>
+      <p v-if="!entries.length">{{ t('There are no follow-ups for this revision.', 'Cette version ne contient aucun suivi.') }}</p>
+      <ol v-else class="follow-up-history">
+        <li v-for="{ payload, sequence, createdAt } in entries" :key="sequence">
+          <template v-if="payload.action === 'information-requested'">
+            <gcds-heading tag="h3">{{ t('Information requested', 'Demande de renseignements') }}</gcds-heading>
+            <p class="follow-up-message">{{ payload.message }}</p>
+            <form v-if="current && latestQuestions.get(payload.requestId) === sequence" novalidate
+              @submit.prevent.stop="reply(payload.requestId, payload.threadId)">
+              <gcds-textarea :textarea-id="`reply-${sequence}`" name="reply" :label="t('Your reply', 'Votre réponse')"
+                :lang="locale" :value="messages[payload.requestId] ?? ''" :maxlength="5000" required validate-on="other"
+                :disabled="pending" @gcdsInput="writeMessage(payload.requestId, $event)" />
+              <gcds-button type="submit" :lang="locale" :disabled="pending || !messages[payload.requestId]?.trim()">
+                {{ t('Send reply', 'Envoyer la réponse') }}
+              </gcds-button>
+            </form>
+          </template>
+          <template v-else-if="payload.action === 'information-reply'">
+            <gcds-heading tag="h3">{{ t('Reply sent', 'Réponse envoyée') }}</gcds-heading>
+            <p class="follow-up-message">{{ payload.message }}</p>
+          </template>
+          <template v-else-if="payload.action === 'return-offered'">
+            <gcds-heading tag="h3">{{ t('Returned for correction', 'Retourné pour correction') }}</gcds-heading>
+            <p class="follow-up-message">{{ payload.message }}</p>
+            <gcds-button v-if="current && latestReturns.get(payload.returnId) === sequence" :lang="locale" :disabled="pending"
+              @gcdsClick="send({ action: 'return-pickup', returnId: payload.returnId })">{{ t('Accept return', 'Accepter le retour') }}</gcds-button>
+          </template>
+          <template v-else-if="payload.action === 'return-confirmed'">
+            <gcds-heading tag="h3">{{ t('Return confirmed', 'Retour confirmé') }}</gcds-heading>
+            <gcds-button v-if="current && latestReturns.get(payload.returnId) === sequence" :lang="locale" :disabled="pending"
+              @gcdsClick="openCorrection(sequence)">{{ t('Open correction draft', 'Ouvrir le brouillon de correction') }}</gcds-button>
+          </template>
+          <gcds-heading v-else-if="payload.action === 'return-pickup'" tag="h3">{{ t('Pickup requested', 'Reprise demandée') }}</gcds-heading>
+          <gcds-heading v-else-if="payload.action === 'return-withdrawn'" tag="h3">{{ t('Return withdrawn', 'Retour retiré') }}</gcds-heading>
+          <gcds-heading v-else-if="payload.action === 'information-closed'" tag="h3">{{ t('Information request closed', 'Demande de renseignements fermée') }}</gcds-heading>
+          <gcds-heading v-else tag="h3">{{ t('Financial record linked', 'Dossier financier lié') }}</gcds-heading>
+          <p><time :datetime="createdAt">{{ new Date(createdAt).toLocaleString(locale) }}</time></p>
+        </li>
+      </ol>
+      <gcds-button button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="load">{{ t('Refresh follow-ups', 'Actualiser les suivis') }}</gcds-button>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.follow-up-history { display: grid; gap: var(--gcds-spacing-300); }
+.follow-up-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

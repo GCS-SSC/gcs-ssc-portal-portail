@@ -1,20 +1,20 @@
 import { z } from 'zod'
 
-export const TENANCY_STORAGE_KEY = 'gcs-ssc-admin-tenancy-demo-v1'
-export const ROOT_ACTOR_ID = 'root'
-export const DEFAULT_ACTOR_ID = 'member-admin-manual'
+export const TENANCY_STORAGE_KEY = 'gcs-ssc-admin-tenancy-demo-v2'
+export const ROOT_ACTOR_ID = '807'
+export const DEFAULT_ACTOR_ID = '806'
 
 export const accessNameSchema = z.string().trim().min(1).max(100)
 export const accessEmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
 export const agencySourceSchema = z.enum(['manual', 'extension'])
-const agencyIdSchema = z.string().startsWith('agency-').min(8)
+export const agencyIdSchema = z.string().regex(/^(?:[1-9][0-9]*|agency-[a-z0-9-]+)$/)
 const agencySchema = z.strictObject({
   id: agencyIdSchema,
   name: accessNameSchema,
   source: agencySourceSchema
 }).readonly()
 const memberSchema = z.strictObject({
-  id: z.string().startsWith('member-').min(9),
+  id: z.string().regex(/^(?:[1-9][0-9]*|member-[a-z0-9-]{2,})$/),
   agencyId: agencyIdSchema,
   name: accessNameSchema,
   email: accessEmailSchema,

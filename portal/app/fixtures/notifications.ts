@@ -11,7 +11,7 @@ interface Notification {
   destination?: { path: string; query: Record<string, string> }
 }
 
-export const notificationAgreement = 'community-connections'
+export const notificationAgreement = '101'
 const agreementPath = `/agreements/${notificationAgreement}`
 
 export const notifications: Notification[] = [

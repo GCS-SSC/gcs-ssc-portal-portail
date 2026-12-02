@@ -10,17 +10,17 @@ type SubjectPermissions = Record<PermissionSubject, PermissionLevel>
 const noPermissions: SubjectPermissions = { agreement: 'none', claim: 'none', forecast: 'none' }
 
 const samplePermissions: Record<string, SubjectPermissions> = {
-  'person-alex': { agreement: 'manager', claim: 'manager', forecast: 'manager' },
-  'person-sam': { agreement: 'viewer', claim: 'contributor', forecast: 'manager' },
-  'person-jules': { agreement: 'viewer', claim: 'viewer', forecast: 'viewer' },
-  'person-taylor': { agreement: 'viewer', claim: 'manager', forecast: 'none' },
-  'person-river': { agreement: 'none', claim: 'none', forecast: 'contributor' }
+  '601': { agreement: 'manager', claim: 'manager', forecast: 'manager' },
+  '602': { agreement: 'viewer', claim: 'contributor', forecast: 'manager' },
+  '603': { agreement: 'viewer', claim: 'viewer', forecast: 'viewer' },
+  '604': { agreement: 'viewer', claim: 'manager', forecast: 'none' },
+  '605': { agreement: 'none', claim: 'none', forecast: 'contributor' }
 }
 
 export function usePortalPeoplePreview() {
   const { person, selectedId } = usePortalDemo()
   const overrides = useState<Record<string, Record<string, SubjectPermissions>>>('portal-preview-permissions', () => ({}))
-  const ownerId = useState('portal-preview-owner', () => 'person-alex')
+  const ownerId = useState('portal-preview-owner', () => '601')
   const invited = useState<{ id: string; name: string; accepted: boolean }[]>('portal-preview-invitations', () => [])
   const members = computed(() => [...demoPeople, ...invited.value.filter(item => item.accepted).map(({ id, name }) => ({ id, name }))])
   const invitations = computed(() => invited.value.filter(item => !item.accepted))
@@ -49,7 +49,7 @@ export function usePortalPeoplePreview() {
   }
 
   function permissionsFor(agreementId: string, personId: string): SubjectPermissions {
-    const fixture = agreementId === 'community-connections' || personId === 'person-alex'
+    const fixture = agreementId === '101' || personId === '601'
       ? samplePermissions[personId]
       : noPermissions
     return { ...(overrides.value[agreementId]?.[personId] ?? fixture ?? noPermissions) }
@@ -67,7 +67,7 @@ export function usePortalPeoplePreview() {
 
   function resetPermissions() {
     overrides.value = {}
-    ownerId.value = 'person-alex'
+    ownerId.value = '601'
     invited.value = []
   }
 

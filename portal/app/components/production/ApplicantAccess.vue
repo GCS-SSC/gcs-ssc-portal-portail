@@ -1,0 +1,79 @@
+<script setup lang="ts">
+const route = useRoute()
+const { locale, portalPath, t } = usePortalLocale()
+const { user, refresh } = useApplicantSession()
+const signup = computed(() => route.query.mode === 'signup')
+const title = computed(() => signup.value ? t('Create an account', 'Créer un compte') : t('Sign in', 'Se connecter'))
+const form = ref<HTMLFormElement>()
+const name = ref('')
+const email = ref('')
+const password = ref('')
+const pending = ref(false)
+const error = ref(false)
+
+const destination = computed(() => route.hash.startsWith('#invitation=')
+  ? { ...portalPath('/people-and-profile'), hash: route.hash }
+  : portalPath('/home'))
+const alternateMode = computed(() => ({
+  path: route.path,
+  query: { ...route.query, mode: signup.value ? undefined : 'signup' },
+  hash: route.hash
+}))
+
+watch(signup, () => {
+  error.value = false
+  password.value = ''
+})
+useHead(() => ({ title: title.value }))
+
+async function submit() {
+  if (pending.value || !form.value?.reportValidity()) return
+  pending.value = true
+  error.value = false
+  try {
+    const body = { email: email.value.trim(), password: password.value }
+    if (signup.value) {
+      await $fetch('/api/auth/sign-up/email', { method: 'POST', body: { ...body, name: name.value.trim() } })
+    } else {
+      await $fetch('/api/auth/sign-in/email', { method: 'POST', body })
+    }
+    password.value = ''
+    await refresh()
+    if (!user.value) {
+      error.value = true
+      return
+    }
+    if (route.path === '/') await navigateTo(destination.value)
+  } catch {
+    error.value = true
+  } finally {
+    pending.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="applicant-login">
+    <DemoPageHeading :title="title" :description="t('Access your organization’s agreements and submissions.', 'Accédez aux ententes et aux soumissions de votre organisation.')" />
+    <form ref="form" class="applicant-login-form" @submit.prevent.stop="submit">
+      <gcds-error-message v-if="error" message-id="applicant-access-error" role="alert">
+        {{ signup ? t('Account creation could not be completed. Check your information and try again.', 'La création du compte a échoué. Vérifiez vos renseignements et réessayez.') : t('Sign-in failed. Check your credentials and try again.', 'La connexion a échoué. Vérifiez vos identifiants et réessayez.') }}
+      </gcds-error-message>
+      <gcds-input v-if="signup" input-id="applicant-name" name="name" :label="t('Full name', 'Nom complet')" autocomplete="name" required :value="name" :lang="locale" @gcdsInput="name = $event.detail" />
+      <gcds-input input-id="applicant-email" name="email" :label="t('Email address', 'Adresse courriel')" type="email" autocomplete="username" required :value="email" :lang="locale" @gcdsInput="email = $event.detail" />
+      <gcds-input input-id="applicant-password" name="password" :label="t('Password', 'Mot de passe')" type="password" :autocomplete="signup ? 'new-password' : 'current-password'" :minlength="signup ? 12 : undefined" :maxlength="128" :hint="signup ? t('Use at least 12 characters.', 'Utilisez au moins 12 caractères.') : undefined" required :value="password" :lang="locale" @gcdsInput="password = $event.detail" />
+      <div><gcds-button type="submit" :disabled="pending" :lang="locale">{{ title }}</gcds-button></div>
+    </form>
+    <NuxtLink :to="alternateMode">{{ signup ? t('Sign in', 'Se connecter') : t('Create an account', 'Créer un compte') }}</NuxtLink>
+  </div>
+</template>
+
+<style scoped>
+.applicant-login { max-width: min(100%, 47rem); }
+.applicant-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gcds-spacing-300);
+  margin-block: var(--gcds-spacing-400);
+}
+</style>

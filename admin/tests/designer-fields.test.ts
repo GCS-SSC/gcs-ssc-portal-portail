@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { designerSurveySchema, fieldRuleErrors, resolveSurvey, validateAnswers, validateSurveyAnswers } from '../app/survey'
-import type { SurveyAnswers, SurveyDefinition } from '../app/survey'
-import { projectEntryLayout } from '../app/survey/entry-layout'
+import { designerSurveySchema, fieldRuleErrors, resolveSurvey, validateAnswers, validateSurveyAnswers } from '@gcs-ssc-portal-portail/forms'
+import type { SurveyAnswers, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
+import { projectEntryLayout } from '@gcs-ssc-portal-portail/forms/entry-layout'
 
 const bilingual = (value: string) => ({ en: value, fr: value })
 const label = bilingual('Question')

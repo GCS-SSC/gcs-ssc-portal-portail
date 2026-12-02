@@ -1,12 +1,12 @@
 import { z } from 'zod'
 
-export const ORGANIZATION_STORAGE_KEY = 'gcs-ssc-admin-organizations-demo-v1'
+export const ORGANIZATION_STORAGE_KEY = 'gcs-ssc-admin-organizations-demo-v2'
 
 export const localeSchema = z.enum(['en', 'fr'])
 export const bilingualTextSchema = z.object({ en: z.string().min(1), fr: z.string().min(1) }).strict().readonly()
-export const portalOrganizationIdSchema = z.string().regex(/^portal-org-[a-z0-9-]+$/).brand<'PortalOrganizationId'>()
-export const gcsOrganizationIdSchema = z.string().regex(/^gcs-org-[a-z0-9-]+$/).brand<'GcsOrganizationId'>()
-export const gcsAgreementIdSchema = z.string().regex(/^gcs-agreement-[a-z0-9-]+$/).brand<'GcsAgreementId'>()
+export const portalOrganizationIdSchema = z.string().regex(/^9[0-9]+$/).brand<'PortalOrganizationId'>()
+export const gcsOrganizationIdSchema = z.string().regex(/^14[0-9]+$/).brand<'GcsOrganizationId'>()
+export const gcsAgreementIdSchema = z.string().regex(/^15[0-9]+$/).brand<'GcsAgreementId'>()
 const instantSchema = z.iso.datetime({ offset: true })
 const amountMinorSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 

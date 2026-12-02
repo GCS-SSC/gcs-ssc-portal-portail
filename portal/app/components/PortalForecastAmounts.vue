@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { invalidCurrencyInput } from '~/domain/money'
+import { SurveyCurrencyInput } from '@gcs-ssc-portal-portail/forms/components'
+import { invalidCurrencyInput } from '@gcs-ssc-portal-portail/forms/money'
 import { forecastLines } from '~/preview/forecast'
 
 const props = defineProps<{ editable?: boolean; corrections?: boolean; revised?: boolean; revisionEdit?: boolean; budget: number; paid: number }>()

@@ -1,0 +1,83 @@
+import { z } from 'zod'
+import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
+
+export const productionId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
+export const productionRevision = z.number().int().positive().max(2147483647)
+export const bilingualName = z.object({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) })
+export const agencyRole = z.enum(['viewer', 'editor', 'administrator'])
+
+const contextFields = {
+  title: bilingualName, streamId: productionId, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+  proponentIds: z.array(productionId),
+}
+export const businessContext = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('agreement'), ...contextFields, financial: z.array(z.object({
+    fiscalYearId: z.string(), balance: financialConfigSchema,
+    lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
+  })).default([]) }),
+  z.object({ kind: z.literal('opportunity'), ...contextFields }),
+]).refine(value => value.opensAt < value.closesAt && (value.kind !== 'agreement' || value.proponentIds.length > 0))
+
+export const formRevision = z.object({ formId: productionId, revision: productionRevision, definition: designerSurveySchema })
+export const linkRevision = z.object({
+  id: productionId, revision: productionRevision, contextId: productionId,
+  organizationId: productionId, proponentId: productionId, connectionId: productionId.nullable(), active: z.boolean(),
+})
+export const contextRevision = z.object({
+  contextId: productionId, revision: productionRevision, connectionId: productionId.nullable(), context: businessContext,
+})
+export const publicationSubject = z.enum(['agreement', 'claim', 'forecast', 'application'])
+export type FormRevision = z.infer<typeof formRevision>
+export type LinkRevision = z.infer<typeof linkRevision>
+export type ContextRevision = z.infer<typeof contextRevision>
+
+export function agencyBusinessPath(agencyId: string) {
+  return `/api/business/agencies/${encodeURIComponent(agencyId)}`
+}
+
+export const portalOrganization = z.object({ id: productionId, name: z.string() })
+export const staffAccount = z.object({ id: z.string(), name: z.string(), email: z.email() })
+export const integrationOperation = z.enum(['context:write', 'submissions:read', 'submissions:ack'])
+const keyMetadata = z.object({
+  id: productionId, agencyId: productionId, connectionId: productionId,
+  operations: z.array(integrationOperation), issuedAt: z.string(),
+})
+export const issuedKey = keyMetadata.extend({ token: z.string().min(1) })
+export const adminAccess = z.object({
+  accounts: z.array(staffAccount.extend({ isRoot: z.boolean() })),
+  grants: z.array(z.object({ agencyId: productionId, userId: z.string(), role: agencyRole })),
+  keys: z.array(keyMetadata.extend({ revokedAt: z.string().nullable() })),
+})
+export const agencyEntry = z.object({ id: productionId, name: bilingualName, source: z.enum(['manual', 'extension']), role: agencyRole.nullable() })
+export const adminProfile = z.object({ isRoot: z.boolean(), agencies: z.array(agencyEntry) })
+export type AgencyEntry = z.infer<typeof agencyEntry>
+export type StaffAccess = z.infer<typeof adminAccess>
+export type PortalOrganization = z.infer<typeof portalOrganization>
+
+export const publicationStatus = z.object({
+  publicationId: productionId, sequence: productionRevision, status: z.enum(['published', 'pending', 'superseded']),
+})
+export type PublicationSubject = z.infer<typeof publicationSubject>
+export type PublicationStatus = z.infer<typeof publicationStatus>
+export type PublicationCommand = {
+  publicationId: string; linkId: string; linkRevision: number; contextRevision: number
+  bundles: { subject: PublicationSubject; forms: Pick<FormRevision, 'formId' | 'revision'>[] }[]
+}
+
+export const publicationEntry = z.object({
+  publicationId: productionId, sequence: productionRevision, deliveredAt: z.string().nullable(), terminalError: z.string().nullable().optional(),
+  payload: z.object({
+    link: linkRevision, contextRevision: productionRevision,
+    bundles: z.array(z.object({ subject: publicationSubject, forms: z.array(formRevision) })),
+  }),
+})
+export type PublicationEntry = z.infer<typeof publicationEntry>
+
+export const agencyRecords = z.object({
+  contexts: z.array(contextRevision),
+  forms: z.array(formRevision),
+  links: z.array(linkRevision),
+  organizations: z.array(portalOrganization),
+  publications: z.array(publicationEntry),
+})
+export type AgencyRecords = z.infer<typeof agencyRecords>

@@ -166,14 +166,14 @@
   <main>
     <header>
       <h1>GCS-SSC Portal implementation</h1>
-      <p>Proposed integration for review. The current demo runs on static files and local fixtures.</p>
+      <p>Approved production direction. The static demo keeps its own fixtures and build.</p>
     </header>
 
     <figure aria-labelledby="diagram-title">
       <h2 id="diagram-title" class="sr-only">Proposed integration and data access</h2>
       <div class="box">
         <h3 data-edit="gcs.label">GCS-SSC</h3>
-        <p data-edit="gcs.description">A valid Claim or Forecast receipt creates a native draft. GCS owns review, approvals, payments, and official balances.</p>
+        <p data-edit="gcs.description">A valid Claim or Forecast receipt creates a native draft when the host exposes the receipt capability. GCS owns review, approvals, payments, and official balances.</p>
         <div class="inset">
           <h3 data-edit="extension.label">Fresh GCS-SSC extension</h3>
           <p data-edit="extension.description">Uses the public extension SDK to read GCS context. Pulls and stages applicant submissions for GCS receipt.</p>
@@ -294,22 +294,22 @@
         <div>
           <label for="auth-note">Authentication</label>
           <p class="hint" id="auth-prompt">Which identity providers and agency roles apply? Who issues and rotates integration credentials?</p>
-          <textarea id="auth-note" data-edit="auth.note" aria-describedby="auth-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+          <textarea id="auth-note" data-edit="auth.note" aria-describedby="auth-prompt" rows="2" maxlength="1200" autocomplete="off">Use Better Auth in each app and a shared authorization package. A database administrator provisions the first root. Root creates Admin accounts and agency extension keys. Portal users register and create organizations. Owners invite users and assign subject grants.</textarea>
         </div>
         <div>
           <label for="import-note">Import ownership</label>
           <p class="hint" id="import-prompt">Who resolves blocked financial imports? How should GCS handle general forms and applications?</p>
-          <textarea id="import-note" data-edit="import.note" aria-describedby="import-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+          <textarea id="import-note" data-edit="import.note" aria-describedby="import-prompt" rows="2" maxlength="1200" autocomplete="off">Stage general agreement forms in the extension. Funding forms attach to opportunities, which come from GCS for connected agencies. Stage funding evidence for future native submission and Intake creation. The GCS host stays unchanged.</textarea>
         </div>
         <div>
           <label for="cutover-note">Legacy cutover</label>
           <p class="hint" id="cutover-prompt">What migrates or stays read-only? Who owns reconciliation and rollback?</p>
-          <textarea id="cutover-note" data-edit="cutover.note" aria-describedby="cutover-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+          <textarea id="cutover-note" data-edit="cutover.note" aria-describedby="cutover-prompt" rows="2" maxlength="1200" autocomplete="off">Start both production databases from clean baselines. Sync existing GCS context through the extension. Admin publishes relevant context to Portal.</textarea>
         </div>
         <div>
           <label for="financial-note">Financial contract</label>
           <p class="hint" id="financial-prompt">Agree on source IDs, exact money, Claim fields, Forecast cadence, and when balance changes require review.</p>
-          <textarea id="financial-note" data-edit="financial.note" aria-describedby="financial-prompt" rows="2" maxlength="1200" autocomplete="off"></textarea>
+          <textarea id="financial-note" data-edit="financial.note" aria-describedby="financial-prompt" rows="2" maxlength="1200" autocomplete="off">Support Claims and monthly and quarterly Forecasts. Map each quarterly total to the last month of that quarter. Require re-review when a balance change affects the submission. GCS enforces final limits. Preserve returns and information requests as separate workflows.</textarea>
         </div>
       </fieldset>
 

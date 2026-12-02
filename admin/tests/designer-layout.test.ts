@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { designerContainers, designerLayout } from '../app/domain/designer-layout'
-import { resolveSurvey, surveySchema, validateSurveyAnswers } from '../app/survey'
-import type { SurveyDefinition } from '../app/survey'
+import { designerContainers, designerLayout } from '@gcs-ssc-portal-portail/forms/designer-layout'
+import { resolveSurvey, surveySchema, validateSurveyAnswers } from '@gcs-ssc-portal-portail/forms'
+import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 
 const title = { en: 'Demo', fr: 'Démo' }
 const ending = { en: 'You cannot continue.', fr: 'Vous ne pouvez pas continuer.' }

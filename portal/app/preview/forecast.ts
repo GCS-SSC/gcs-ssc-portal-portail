@@ -1,3 +1,4 @@
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import type { PreviewOption } from './options'
 
 type ForecastView = 'amounts' | 'project' | 'review' | 'receipt' | 'submitted' | 'messages' | 'withdraw' | 'record' | 'questions' | 'compare'
@@ -63,12 +64,12 @@ add('compare', [['compare', 'Compare versions', 'Comparer les versions']])
 
 export const forecastTitle = { en: 'Forecast', fr: 'Prévisions' }
 export const forecastRecords = {
-  draft: { id: '1-XYC3H9', fiscalYear: '2026-2027', version: 1 },
-  submitted: { id: '1-VBTDOM', fiscalYear: '2026-2027', version: 1 }
+  draft: { id: '301', fiscalYear: '2026-2027', version: 1 },
+  submitted: { id: '302', fiscalYear: '2026-2027', version: 1 }
 }
 
 export function formatForecastTitle(record: { id: string; fiscalYear: string; version: number }) {
-  return `${record.id}: ${record.fiscalYear} (Version ${record.version})`
+  return `${displayRecordId('forecast', record.id)}: ${record.fiscalYear} (Version ${record.version})`
 }
 export const forecastLines = [
   { id: 'staff', category: { en: 'Staff costs', fr: 'Coûts de personnel' }, label: { en: 'Project staff CAD', fr: 'Personnel du projet CAD' }, monthly: 4000, budget: 75000 },
