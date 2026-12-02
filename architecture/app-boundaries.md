@@ -33,4 +33,8 @@ Decode at the browser route boundary before resolving records. Keep database ide
 
 Use small numeric IDs for seeded records in both demo modes so the displayed Sqid bodies start at five characters. Form field keys and workflow state names serve their authored contracts. Browser demos start with fresh storage for this seed revision. Provision fresh PostgreSQL demo databases to load the revised fixtures.
 
+The `local/record-id-presentation` rule checks direct destinations in Vue `to` and `href` attributes and calls to `navigateTo`, `router.push`, and `router.replace`. It checks recognizable record paths and query keys in strings, template strings, and concatenations. Inline route objects receive the same path check. Their inline query fields use the codec's query-key list, including `section` when the path is explicitly `/forms`. The rule also checks inline params for the known agreement, form, funding, and organization detail route names. Explicit record fields accept a direct `routeRecordId` call with the matching literal kind or an empty value.
+
+The rule covers direct syntax. Aliases, dynamic computed keys, spreads, separately constructed objects, and runtime values need behavior tests. The visible-ID check covers bare named fields in Vue text interpolation.
+
 The Sqid codec packs text in six-byte chunks. A leading sentinel in each chunk preserves zero bytes and the final chunk length. Decoding checks the expected entity and re-encodes the result to reject alternate representations.

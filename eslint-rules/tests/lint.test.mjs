@@ -171,3 +171,48 @@ test('the retired journey map cannot reappear in the Nuxt prerender list', () =>
 test('record IDs in literal query strings must also use the app route helper', () => check(
   'admin/app/components/Example.vue', '<template><NuxtLink to="/forms?agency=raw-id" /></template>', [presentation('path')]
 ))
+
+test('inline query fields use the codec in script destinations', () => check(
+  'admin/app/example.ts',
+  "router.push({ path: '/forms', query: { agency: id, ['section']: sectionId, lang: 'fr' } })",
+  [presentation('path'), presentation('path')]
+))
+
+test('inline Vue destinations check query fields and named route parameters', () => check(
+  'portal/app/components/Example.vue',
+  `<template><NuxtLink :to="{ name: 'agreements-id-forms-formId', params: { id, formId }, query: { organization: orgId } }" /></template>`,
+  [presentation('path'), presentation('path'), presentation('path')]
+))
+
+test('explicit fields accept the matching codec kind and ordinary query values', () => check(
+  'portal/app/example.ts',
+  `navigateTo({ name: 'funding-id', params: { id: routeRecordId('opportunity', id) },
+    query: { organization: routeRecordId('organization', orgId), lang: 'fr', section: 'eligibility', agency: undefined } })`
+))
+
+test('explicit record fields reject the wrong codec kind', () => check(
+  'admin/app/example.ts',
+  "navigateTo({ path: '/workspace', query: { agency: routeRecordId('organization', id) } })",
+  [presentation('path')]
+))
+
+test('record query keys after interpolated or concatenated segments are checked', () => check(
+  'portal/app/example.ts',
+  'navigateTo(`/home?lang=${locale}&organization=${id}`); router.replace(\'/home?lang=\' + locale + \'&organization=\' + id)',
+  [presentation('path'), presentation('path')]
+))
+
+test('forms section IDs in string destinations use the codec', () => check(
+  'admin/app/example.ts', "router.push('/forms?section=raw-id')", [presentation('path')]
+))
+
+test('Vue template event navigation is checked', () => check(
+  'portal/app/components/Example.vue',
+  `<template><button @click="navigateTo({ query: { organization: orgId } })">Open</button></template>`,
+  [presentation('path')]
+))
+
+test('hash content, query spreads and unrecognized named routes remain outside the check', () => check(
+  'admin/app/example.ts',
+  `navigateTo('/forms#details?section=heading'); navigateTo({ name: 'other-id', params: { id }, query: { ...currentQuery } })`
+))

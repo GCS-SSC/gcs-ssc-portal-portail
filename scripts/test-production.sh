@@ -10,6 +10,19 @@ for app in admin portal; do
   fi
 done
 
+admin_test_port="${TEST_ADMIN_PORT:-3181}"
+portal_test_port="${TEST_PORTAL_PORT:-3180}"
+for app_port in "$admin_test_port" "$portal_test_port"; do
+  if [[ ! "$app_port" =~ ^[1-9][0-9]{0,4}$ ]] || (( app_port > 65535 )); then
+    printf 'Invalid test port: %s\n' "$app_port" >&2
+    exit 1
+  fi
+done
+if [[ "$admin_test_port" == "$portal_test_port" ]]; then
+  printf 'TEST_ADMIN_PORT and TEST_PORTAL_PORT must be distinct.\n' >&2
+  exit 1
+fi
+
 database_suffix=
 if [[ "${1:-}" == '--demo' || "${1:-}" == '--browser' ]]; then database_suffix=_demo; fi
 database_admin="gcs_admin${database_suffix}"
@@ -77,8 +90,6 @@ if [[ -z "$database_suffix" ]]; then
     ADMIN_DATABASE_URL="$ADMIN_MIGRATION_DATABASE_URL" bun admin/server/auth/provision-root.ts > /dev/null
 fi
 
-admin_test_port="${TEST_ADMIN_PORT:-3181}"
-portal_test_port="${TEST_PORTAL_PORT:-3180}"
 export TEST_ADMIN_ORIGIN="http://127.0.0.1:$admin_test_port"
 export TEST_PORTAL_ORIGIN="http://127.0.0.1:$portal_test_port"
 ADMIN_DATABASE_URL="postgres://admin_runtime:admin-runtime-test@127.0.0.1:$database_port/$database_admin" \
@@ -91,19 +102,32 @@ PORTAL_AUTH_SECRET='disposable-portal-local-test-secret-0000' PORTAL_AUTH_URL="$
 NITRO_HOST=127.0.0.1 NITRO_PORT="$portal_test_port" node portal/.output-server/server/index.mjs > "$run_dir/portal.log" 2>&1 &
 portal_pid=$!
 
-for attempt in {1..50}; do
-  kill -0 "$admin_pid" "$portal_pid"
-  if curl --silent --fail --output /dev/null "$TEST_ADMIN_ORIGIN/api/auth/get-session" &&
-     curl --silent --fail --output /dev/null "$TEST_PORTAL_ORIGIN/api/auth/get-session"; then break; fi
-  sleep 0.2
-done
+wait_for_runtime() {
+  local pid="$1" origin="$2" log="$3"
+  for attempt in {1..50}; do
+    kill -0 "$pid" 2>/dev/null || break
+    if grep -Fxq "Listening on $origin" "$log" &&
+       curl --silent --fail --max-time 1 --output /dev/null "$origin/api/auth/get-session" &&
+       kill -0 "$pid" 2>/dev/null; then return 0; fi
+    sleep 0.2
+  done
+  printf 'Test runtime did not become ready at %s\n' "$origin" >&2
+  return 1
+}
+
+wait_for_runtime "$admin_pid" "$TEST_ADMIN_ORIGIN" "$run_dir/admin.log"
+wait_for_runtime "$portal_pid" "$TEST_PORTAL_ORIGIN" "$run_dir/portal.log"
 
 if [[ -z "$database_suffix" ]]; then
   bun scripts/testing/runtime.ts
 else
   bun scripts/demo/check.ts
   if [[ "${1:-}" == '--browser' ]]; then
-    bun x playwright test
+    mkdir -p test-results
+    browser_output="$(mktemp -d test-results/production.XXXXXXXX)"
+    printf 'Playwright results   %s\n' "$browser_output"
+    shift
+    bun x playwright test --output "$browser_output" "$@"
     exit
   fi
   if [[ "${DEMO_VERIFY_ONLY:-}" != 1 ]]; then

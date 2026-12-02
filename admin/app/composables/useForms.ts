@@ -3,13 +3,14 @@ import { z } from 'zod'
 import { createFormSection, createFormsState, createLocalForm, maximumForms, parseFormsState, validateDefinition, publishFormRevision, saveFormDraft } from '../domain/forms'
 import type { FormAssociation, FormCollaboration, FormRecord, FormsEnvelope, OrganizationType } from '../domain/forms'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
+import { agencyIdSchema } from '../domain/tenancy'
 import { ADMIN_DEMO_STORAGE_KEYS } from './useAdminDemo'
 
 type StorageStatus = 'ready' | 'temporary' | 'recovery'
 type WorkingForm = { record: FormRecord; definition: SurveyDefinition; nextQuestionSequence: number }
 type Bucket = { state: FormsEnvelope; status: StorageStatus }
 
-const agencyBucketsSchema = z.record(z.string().startsWith('agency-'), z.unknown())
+const agencyBucketsSchema = z.record(agencyIdSchema, z.unknown())
 
 export function useForms() {
   const { resetGeneration } = useAdminDemo()

@@ -45,6 +45,10 @@ const target = computed(() => organization.value && routeId.value && subject.val
 const formId = computed(() => typeof route.params.formId === 'string' ? readRouteId('form', route.params.formId) : undefined)
 const draftId = computed(() => typeof route.query.draft === 'string' ? readRouteId('draft', route.query.draft) : undefined)
 const submissionId = computed(() => typeof route.query.submission === 'string' ? readRouteId('submission', route.query.submission) : undefined)
+const invalidRecordId = computed(() =>
+  [routeId.value, agencyId.value, formId.value, draftId.value, submissionId.value].includes('')
+  || [route.query.agency, route.query.draft, route.query.submission]
+    .some(value => value !== undefined && typeof value !== 'string'))
 const revision = computed(() => typeof route.query.revision === 'string' ? route.query.revision : undefined)
 const workspaceKey = computed(() => JSON.stringify([target.value, route.path, draftId.value, submissionId.value, revision.value]))
 const profile = computed(() => route.path === '/people-and-profile')
@@ -87,6 +91,7 @@ function switchOrganization(event: Event) {
     </template>
     <ApplicantOrganizationEntry v-if="invitation" :key="invitation" :invitation="invitation" @selected="organizationSelected" />
     <ApplicantResourceNotice v-else-if="organizationStatus !== 'ready'" :state="organizationStatus" @retry="load" />
+    <ApplicantResourceNotice v-else-if="invalidRecordId" state="unavailable" />
     <template v-else-if="profile">
       <ApplicantInvitations v-if="organization?.role === 'owner'" :key="organization.id" :organization-id="organization.id" />
       <ApplicantOrganizationEntry @selected="organizationSelected" />

@@ -6,7 +6,7 @@ function t(en: string, fr: string) { return locale.value === 'fr' ? fr : en }
 
 const name = ref('')
 const targetId = ref('')
-const feedback = ref('')
+const feedback = ref<Record<'en' | 'fr', string>>()
 const invalidName = ref(false)
 const dialog = useTemplateRef('transferDialog')
 const status = useTemplateRef('status')
@@ -16,15 +16,22 @@ const target = computed(() => candidates.value.find(member => member.id === targ
 const transferHeading = computed(() => t('Transfer ownership', 'Transférer la propriété'))
 
 function sendInvitation() {
-  invalidName.value = !invite(name.value)
+  const recipient = name.value.trim()
+  invalidName.value = !invite(recipient)
   if (invalidName.value) return
-  feedback.value = t(`Invitation created for ${name.value.trim()} (simulated).`, `Invitation créée pour ${name.value.trim()} (simulation).`)
+  feedback.value = {
+    en: `Invitation created for ${recipient} (simulated).`,
+    fr: `Invitation créée pour ${recipient} (simulation).`
+  }
   name.value = ''
 }
 
 async function accept(id: string, recipient: string) {
   if (!acceptInvitation(id)) return
-  feedback.value = t(`${recipient} joined the organization. You are now viewing the portal as this person.`, `${recipient} a rejoint l’organisation. Vous utilisez maintenant le portail en tant que cette personne.`)
+  feedback.value = {
+    en: `${recipient} joined the organization. You are now viewing the portal as this person.`,
+    fr: `${recipient} a rejoint l’organisation. Vous utilisez maintenant le portail en tant que cette personne.`
+  }
   await nextTick()
   status.value?.focus()
 }
@@ -34,7 +41,10 @@ async function confirmTransfer() {
   if (!recipient || !transferOwnership(recipient.id)) return
   dialog.value?.close()
   targetId.value = ''
-  feedback.value = t(`${recipient.name} is now the organization owner (simulated).`, `${recipient.name} est maintenant propriétaire de l’organisation (simulation).`)
+  feedback.value = {
+    en: `${recipient.name} is now the organization owner (simulated).`,
+    fr: `${recipient.name} est maintenant propriétaire de l’organisation (simulation).`
+  }
   await nextTick()
   status.value?.focus()
 }
@@ -43,7 +53,7 @@ async function confirmTransfer() {
 <template>
   <div class="organization-people">
     <p v-if="section === 'ownership' && owner">{{ t('Organization owner', 'Propriétaire de l’organisation') }}: <strong>{{ owner.name }}</strong></p>
-    <p v-if="feedback" ref="status" role="status" tabindex="-1">{{ feedback }}</p>
+    <p v-if="feedback" ref="status" role="status" tabindex="-1">{{ feedback[locale] }}</p>
 
     <template v-if="canManage">
       <div v-if="section === 'invitations'">

@@ -162,7 +162,7 @@ async function recover() {
             <p v-if="!opportunity">{{ opportunityTitle(record.opportunityId) ?? scope.unavailableTitle }}</p>
             <p class="metadata">{{ displayRecordId('form', record.id) }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
             <p>{{ copy.fields }}: {{ record.draft.definition.questions.length }} · {{ copy.versions }}: {{ record.published.length }}</p>
-            <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${record.id}`">{{ copy.open }}</NuxtLink>
+            <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${displayRecordId('form', record.id)}`">{{ copy.open }}</NuxtLink>
           </article>
         </section>
 
@@ -190,7 +190,7 @@ async function recover() {
               <h3>{{ record.draft.definition.title[locale] }}</h3>
               <p class="metadata">{{ displayRecordId('form', record.id) }} · {{ copy.draftSave }} {{ record.draft.sequence }}</p>
             <p>{{ copy.fields }}: {{ record.draft.definition.questions.length }} · {{ copy.versions }}: {{ record.published.length }}</p>
-              <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${record.id}`">{{ copy.open }}</NuxtLink>
+              <NuxtLink :to="localePath(`/forms/${record.id}`)" :aria-label="`${copy.open}: ${record.draft.definition.title[locale]} · ${displayRecordId('form', record.id)}`">{{ copy.open }}</NuxtLink>
             </article>
           </section>
         </template>

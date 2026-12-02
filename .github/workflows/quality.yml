@@ -28,6 +28,29 @@ jobs:
       - run: bun run --cwd "${{ matrix.app }}" test
       - run: bun run --cwd "${{ matrix.app }}" build
       - run: test -f "${{ matrix.app }}/.output/public/200.html"
+      - run: bun x playwright install --with-deps chromium
+      - name: Run static browser journeys
+        env:
+          DEMO_APP: ${{ matrix.app }}
+        run: |
+          if [[ "$DEMO_APP" == admin ]]; then
+            export ADMIN_STATIC_ORIGIN=http://127.0.0.1:4174
+            origin="$ADMIN_STATIC_ORIGIN"
+            bun admin/scripts/serve-static.ts &
+            spec=tests/e2e/admin-journeys.spec.ts
+            filter='generated Admin demo'
+          else
+            export TEST_PORTAL_STATIC_ORIGIN=http://127.0.0.1:4173
+            origin="$TEST_PORTAL_STATIC_ORIGIN"
+            python3 -m http.server 4173 --bind 127.0.0.1 --directory portal/.output/public &
+            spec=tests/e2e/applicant-journeys.spec.ts
+            filter='static applicant|static owner'
+          fi
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused "$origin/" >/dev/null
+          bun x playwright test "$spec" --grep "$filter"
+
 
   production:
     name: Production runtime and policy

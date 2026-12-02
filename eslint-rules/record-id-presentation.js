@@ -1,7 +1,18 @@
+import { recordQueryKind } from '@gcs-ssc-portal-portail/record-ids'
+
 const retiredRoute = /^\/preview\/journey(?:[/?#]|$)/
 const recordPath = /^\/(agreements|forms|funding|organizations)\/([^/?#]*)/
 const fundingHistory = /^\/funding\/applications(?:[?#]|$)/
-const recordQuery = /[?&](?:agency|agreement|claim|context|draft|forecast|opportunity|organization|person|record|source|stream|submission)=/
+const namedRouteParams = new Map([
+  ['agreements-id', { id: 'agreement' }],
+  ['agreements-id-claims', { id: 'agreement' }],
+  ['agreements-id-forecasts', { id: 'agreement' }],
+  ['agreements-id-forms-formId', { id: 'agreement', formId: 'form' }],
+  ['forms-id', { id: 'form' }],
+  ['funding-id', { id: 'opportunity' }],
+  ['funding-id-apply', { id: 'opportunity' }],
+  ['organizations-id', { id: 'organization' }]
+])
 const visibleFields = new Set([
   'agencyId', 'connectionId', 'contextId', 'draftId', 'fiscalYearId', 'formId',
   'organizationId', 'proponentId', 'publicationId', 'streamId', 'submissionId'
@@ -17,6 +28,24 @@ function staticText(node) {
   if (node?.type === 'BinaryExpression' && node.operator === '+') return staticText(node.left)
 }
 
+function destinationText(node) {
+  if (node?.type === 'TemplateLiteral') return node.quasis.map(part => part.value.cooked).join('\0')
+  if (node?.type === 'BinaryExpression' && node.operator === '+') {
+    return (destinationText(node.left) ?? '\0') + (destinationText(node.right) ?? '\0')
+  }
+  return staticText(node)
+}
+
+function properties(node) {
+  return node?.type === 'ObjectExpression'
+    ? node.properties.filter(property => property.type === 'Property' && (!property.computed || property.key.type === 'Literal'))
+    : []
+}
+
+function propertyValue(node, name) {
+  return properties(node).findLast(property => keyName(property.key) === name)?.value
+}
+
 function rootName(node) {
   while (node?.type === 'MemberExpression') node = node.object
   return keyName(node)
@@ -28,21 +57,41 @@ export default {
     schema: [],
     messages: {
       retired: 'The journey-map route was retired. Link to the current task or record instead.',
-      path: 'Build record links with portalPath or localePath so they use entity-prefixed Sqids.',
+      path: 'Build record links with portalPath or localePath, or encode explicit route fields with routeRecordId.',
       display: 'Display this identifier with displayRecordId and its entity kind.'
     }
   },
   create(context) {
-    function checkDestination(node, value = staticText(node)) {
+    function checkFields(node, fieldKind) {
+      for (const property of properties(node)) {
+        const kind = fieldKind(keyName(property.key))
+        const value = property.value
+        if (!kind || (value.type === 'Literal' && (value.value === null || value.value === ''))) continue
+        if (value.type === 'Identifier' && value.name === 'undefined') continue
+        if (value.type === 'CallExpression' && value.callee.type === 'Identifier'
+          && value.callee.name === 'routeRecordId' && value.arguments[0]?.type === 'Literal' && value.arguments[0].value === kind) continue
+        context.report({ node: property, messageId: 'path' })
+      }
+    }
+
+    function checkDestination(node, value = destinationText(node)) {
       if (node?.type === 'ObjectExpression') {
-        const path = node.properties.find(property => property.type === 'Property' && keyName(property.key) === 'path')
-        if (path) checkDestination(path.value)
+        const path = propertyValue(node, 'path')
+        const name = propertyValue(node, 'name')
+        const params = name?.type === 'Literal' ? namedRouteParams.get(name.value) : undefined
+        const query = propertyValue(node, 'query')
+        if (path) checkDestination(path)
+        checkFields(query, key => recordQueryKind(key, destinationText(path)))
+        if (params && !path) checkFields(propertyValue(node, 'params'), key => Object.hasOwn(params, key) ? params[key] : undefined)
         return
       }
       if (typeof value !== 'string') return
-      const match = fundingHistory.test(value) ? null : recordPath.exec(value)
-      const dynamicPath = node.type === 'BinaryExpression' || (node.type === 'TemplateLiteral' && node.expressions.length)
-      if (recordQuery.test(value) || (match && (match[2] || dynamicPath))) {
+      const [beforeHash] = value.split('#', 1)
+      const queryStart = beforeHash.indexOf('?')
+      const path = queryStart < 0 ? beforeHash : beforeHash.slice(0, queryStart)
+      const query = queryStart < 0 ? [] : beforeHash.slice(queryStart + 1).split('&')
+      const match = fundingHistory.test(path) ? null : recordPath.exec(path)
+      if (match?.[2] || query.some(entry => entry.includes('=') && recordQueryKind(entry.split('=', 1)[0], path))) {
         context.report({ node, messageId: 'path' })
       }
     }
@@ -67,6 +116,7 @@ export default {
     }
 
     const template = {
+      CallExpression: script.CallExpression,
       VAttribute(node) {
         const attribute = node.directive ? node.key.argument?.name : node.key.name
         if ((attribute !== 'to' && attribute !== 'href') || !node.value) return

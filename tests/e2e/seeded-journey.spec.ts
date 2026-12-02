@@ -129,3 +129,18 @@ test('French applicant saves, resumes, reviews and reads back a submitted report
   await expect(page.getByText(answer, { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('retired and wrong-entity record URLs show an unavailable notice', async ({ page }) => {
+  await signIn(page, portalOrigin, 'demo-applicant@example.test', 'en', password)
+  await expect(page).toHaveURL(/\/home/)
+  for (const invalid of ['demo-agreement', '~7JHVD', routeRecordId('claim', '1304')]) {
+    await page.goto(portalOrigin + '/agreements/' + invalid)
+    await expect(page.getByRole('heading', { name: 'This record is unavailable' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Community access agreement' })).toHaveCount(0)
+  }
+  const current = portalOrigin + '/agreements/' + routeRecordId('agreement', '1304')
+  await page.goto(current + '?agency=' + routeRecordId('agency', '1301') + '&agency=' + routeRecordId('agency', '1302'))
+  await expect(page.getByRole('heading', { name: 'This record is unavailable' })).toBeVisible()
+  await page.goto(current)
+  await expect(page.getByRole('heading', { name: 'Community access agreement' })).toBeVisible()
+})

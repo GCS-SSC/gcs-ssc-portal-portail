@@ -44,9 +44,16 @@ The GCDS check scans Admin and shared SFCs. It validates static component tags, 
 - Follow [production runtime](production-runtime.md) to apply both baselines to disposable databases and build the independent server artifacts.
 - Check owner and tenant authorization, revoked keys, cross-database credential denials, and replay of publication and submission. Verify GCS SDK capabilities by installed version. Record which flows used the current host and which used a future contract test adapter.
 
+## Concurrent verification runs
+
+- Build both servers before starting the harness. Each process reads `admin/.output-server` and `portal/.output-server` from the checkout. Finish builds before starting tests and keep those outputs stable until the tests finish. Static and production builds share each app's `.nuxt` directory, so run one build at a time per app in a checkout.
+- The production, browser, and demo commands each start a private PostgreSQL container. Set distinct `TEST_ADMIN_PORT` and `TEST_PORTAL_PORT` values for each concurrent run on the same host. Defaults are 3181 and 3180. The harness waits for both launched processes to announce their listeners and pass the session probe.
+- Each `bun run test:e2e` invocation prints its own directory under `test-results`. To run a single spec, use `bun run test:e2e seeded-journey.spec.ts`. For simultaneous coverage runs, pass a distinct `--coverage.reportsDirectory` to each run. The default `coverage/` directory is shared in a checkout.
+
 ## Automated journey gates
 
 - Run `bun run test:coverage` for the Admin and Portal domain modules, the shared form builder, JSON, money and preview logic, record IDs, and authorization. The gate requires 80% for lines, statements, functions and branches across that scope, with the same floors enforced separately for Admin domains, Portal domains, shared forms, record IDs, and authorization. Server routes, Vue components and the SDK extension are outside this coverage report.
+- The static CI jobs serve each generated app independently and run its browser journeys. The production job runs the PostgreSQL browser suites.
 - Run `bun run test:production` against both production builds and disposable PostgreSQL for role boundaries, transactions, retry behavior and cross-app data. Run `bun run test:e2e` after `bun x playwright install chromium` to exercise the same built apps in a real browser. CI runs both commands with lint and coverage.
 - When adding a journey test, prove observable state at each meaningful exit. Assert the permission or validation result, the persisted record and its revision where relevant, and the next action available to the user. Use stable role and label locators, fresh fixtures, and real services at integration boundaries.
 
@@ -58,6 +65,10 @@ The initial traceability pass scanned the 221 threads listed for this workspace 
 | Form logic and funding entry. [Portal Form Designer Feature Gaps](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/7a19de6f-5d84-4bdf-bf8e-26e72d9dbf5f) [Build Funding Application Journey](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/6e6efcb1-ef41-420c-b0a2-43e49dea9b7c) | Unit tests cover branching, nested conditional rules, early exits, repeat identities, date access, and JSON transfer. PostgreSQL covers funded-opportunity submission and retirement. | Browser coverage for designer JSON transfer, opportunity eligibility and branching, and each configured field type. |
 | Financial review, replies and returns. [Submission Review Workflow Design](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/b7debcbb-d298-4079-acfa-7a8f54943acb) [Refine Claim and Forecast Returns](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/f1e29865-2060-4afc-876b-37192ca55fb8) | Unit tests assert exact and localized amounts and follow-up schemas. PostgreSQL checks quarterly normalization, balance re-review, return pickup, replies, and correction replay. | Live native receipt and file transfer need the [deferred host capabilities](../deferred.md). Financial browser journeys still need automation. |
 
+- The production API harness verifies that a failed publication leaves the prior revision readable, a later revision stays current after an older job is retried, and changed publication and receipt replays conflict. It checks export list and exact detail access across connections, read-only key permissions, reply replay, and return withdrawal before pickup.
+- Production API gaps include manual funding authoring through publication, stale or closed opportunity entry, an older pending job overtaken by a newer publication, monthly Forecast submission, Claim correction, and reply after request closure. Host-side financial checks and attachment transfer depend on the [deferred host capabilities](../deferred.md).
+
+- For a signed-in applicant opening a retired or wrong-entity record URL, show an unavailable notice without selecting another record. A current prefixed URL must still open the intended record.
 - Verify prefixed Sqid links reopen the same record and reject the retired ID formats. Check route parameters, record query values, language switches and receipt reload. The two former journey-map routes and links are absent.
 
 ## Seeded server verification
