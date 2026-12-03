@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
+import { isIntegrationStatusLabel } from '../../../shared/integration-status'
 import { id, revision } from './http'
 
 export const subject = z.enum(['agreement', 'claim', 'forecast', 'application'])
@@ -9,6 +10,18 @@ const title = {
   program: z.strictObject({ id, title: bilingual }).optional(), streamTitle: bilingual.optional(),
 }
 const nativeId = z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n)
+const integrationStatusLabel = z.string().trim().min(1).refine(isIntegrationStatusLabel)
+const nativeApplications = z.array(z.strictObject({
+  id: nativeId,
+  proponentId: nativeId,
+  sharedAt: z.iso.datetime().max(32),
+  status: z.strictObject({
+    label: z.strictObject({ en: integrationStatusLabel, fr: integrationStatusLabel }),
+    colour: z.enum(['neutral', 'blue', 'green', 'amber', 'red']),
+    terminal: z.boolean(),
+  }).nullable(),
+})).max(250).refine(entries => new Set(entries.map(entry => entry.id)).size === entries.length,
+  'Native application IDs must be unique')
 const financial = z.strictObject({
   fiscalYearId: nativeId,
   balance: financialConfigSchema,
@@ -19,7 +32,7 @@ const financial = z.strictObject({
 export const context = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: z.string().trim().min(1).max(128).optional(), proponentIds: z.array(id).min(1).max(250),
     financial: z.array(financial).max(12).default([]) }),
-  z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250) }),
+  z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250), nativeApplications: nativeApplications.optional() }),
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')
   .refine(value => value.kind !== 'agreement' || new Set(value.financial.map(year => year.balance.periodStart)).size === value.financial.length,
     'Fiscal periods must be unique')
@@ -34,8 +47,18 @@ export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ 
 export const publication = z.strictObject({
   formatVersion: z.literal(1), agencyId: id, publicationId: id, contextRevision: revision,
   link, context, bundles: z.array(bundle).max(3),
-})
+}).refine(({ link, context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined
+  || (link.active && link.connectionId !== null
+    && context.nativeApplications.every(entry => entry.proponentId === link.proponentId)),
+'Native applications must match the active publication link')
 
 export type Subject = z.infer<typeof subject>
 export type Context = z.infer<typeof context>
 export type Publication = z.infer<typeof publication>
+
+export function contextForPublication(source: Context, mapping: Publication['link']): Context {
+  if (source.kind !== 'opportunity') return source
+  const { nativeApplications, ...context } = source
+  if (!mapping.active || mapping.connectionId === null || !nativeApplications) return context
+  return { ...context, nativeApplications: nativeApplications.filter(entry => entry.proponentId === mapping.proponentId) }
+}

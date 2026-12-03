@@ -20,6 +20,11 @@ const form = z.object({ formId: id, revision, definition: surveyV6Schema, otherF
 }).optional() })
 const bundle = z.object({ subject: subjectSchema, forms: z.array(form) })
   .refine(value => value.subject === 'agreement' || value.forms.length > 0)
+const businessStatus = z.object({
+  label,
+  colour: z.enum(['neutral', 'blue', 'green', 'amber', 'red']),
+  terminal: z.boolean(),
+})
 export const publicationSchema = z.object({
   publicationId: id,
   agencyId: id,
@@ -27,6 +32,8 @@ export const publicationSchema = z.object({
   context,
   bundles: z.array(bundle),
   atCapacity: z.boolean().optional(),
+  hasSharedApplications: z.boolean().optional(),
+  nativeApplications: z.array(z.object({ id, sharedAt: z.iso.datetime(), status: businessStatus.nullable() })).optional(),
   otherFormCategories: z.array(formCategory).optional(),
 })
 export type ApplicantPublication = z.infer<typeof publicationSchema>
@@ -34,11 +41,6 @@ export const publicationsSchema = z.array(publicationSchema)
 export type ApplicantBundle = z.infer<typeof bundle>
 
 const formAnswer = z.object({ formId: id, answers: answersSchema })
-const businessStatus = z.object({
-  label,
-  colour: z.enum(['neutral', 'blue', 'green', 'amber', 'red']),
-  terminal: z.boolean(),
-})
 const lifecycle = {
   status: businessStatus.nullable(), terminal: z.boolean(), requestsPending: z.boolean(),
 }
@@ -64,6 +66,8 @@ export const reviewSchema = z.object({
 export const receiptSchema = z.object({
   ...lifecycle, submissionState: z.enum(['submitted', 'withdrawn', 'cancelled']),
   submissionId: id, revision, context, submittedAt: z.iso.datetime(),
+  statusBadge: businessStatus.optional(),
+  nativeId: z.string().regex(/^[1-9][0-9]{0,18}$/).nullable().optional(),
   items: z.array(formAnswer.extend({
     formRevision: revision, definition: surveyV6Schema,
   })),

@@ -15,7 +15,7 @@ import { portalPublisher } from '../database/portal'
 import { body, exact, fail, id, param, revision, sequence } from './http'
 import { fundingGroup, fundingStream, latestFundingContexts, separateFundingContexts } from './funding-browse'
 import { audience, selectOtherFormAudience } from './other-form-audience'
-import { category, context, formPin, link, otherForm, publication, subject } from './publication'
+import { category, context, contextForPublication, formPin, link, otherForm, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
 
@@ -24,6 +24,8 @@ type Link = z.infer<typeof link>
 type Job = { sequence: number; request: unknown; payload: Publication; delivered_at: Date | null; terminal_error: string | null }
 
 const manualContext = z.strictObject({ expectedRevision: sequence, context })
+  .refine(({ context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined,
+    'Manual context cannot include native applications')
 const gcsContext = z.strictObject({
   batchId: id, sourceRevision: revision,
   contexts: z.array(z.strictObject({ id, context })).max(100),
@@ -81,7 +83,9 @@ async function queueSourceRefresh(
     const current = publication.parse(row.payload)
     if (current.link.connectionId !== connectionId || current.contextRevision >= input.sourceRevision) continue
     const mapping = await latestLink(db, agencyId, current.link.id)
-    if (!mapping?.active || mapping.revision !== current.link.revision) continue
+    if (!mapping?.active || mapping.revision !== current.link.revision
+      || mapping.connectionId !== connectionId || mapping.organizationId !== current.link.organizationId
+      || mapping.contextId !== current.link.contextId || mapping.proponentId !== current.link.proponentId) continue
     const source = projected.get(mapping.contextId)
     if (!source && !current.link.active) continue
     const active = source !== undefined
@@ -89,12 +93,13 @@ async function queueSourceRefresh(
     const key = createHash('sha256').update(JSON.stringify([connectionId, mapping.id, input.batchId])).digest('hex')
     const publicationId = 'source-' + key
     const command = { kind: 'source-refresh', batchId: input.batchId, linkId: mapping.id, linkRevision: mapping.revision }
+    const target = { ...mapping, active }
     const payload = publication.parse({
       ...current,
       publicationId,
       contextRevision: input.sourceRevision,
-      context: source ?? current.context,
-      link: { ...mapping, active },
+      context: contextForPublication(source ?? current.context, target),
+      link: target,
     })
     await db.query(
       'INSERT INTO business.publications (agency_id,publication_id,request,payload) VALUES ($1,$2,$3,$4)',
@@ -112,10 +117,11 @@ async function queueLinkRetirement(db: PoolClient, agencyId: string, prior: Link
   )).rows[0]
   if (!head) return
   const current = publication.parse(head.payload)
-  if (current.link.id !== prior.id || !current.link.active) return
+  if (current.link.id !== prior.id) return
   const publicationId = 'retire-' + createHash('sha256').update(JSON.stringify([prior.id, next])).digest('hex')
   const request = { kind: 'link-retirement', linkId: prior.id, linkRevision: next }
-  const payload = publication.parse({ ...current, publicationId, link: { ...current.link, active: false, revision: next } })
+  const target = { ...current.link, active: false, revision: next }
+  const payload = publication.parse({ ...current, publicationId, link: target, context: contextForPublication(current.context, target) })
   await db.query(
     `INSERT INTO business.publications (agency_id,publication_id,request,payload,next_attempt_at)
      VALUES ($1,$2,$3,$4,now())`,
@@ -225,6 +231,17 @@ export const saveLink = defineEventHandler(async event => {
       [agencyId, linkId, next, input.contextId, input.organizationId, input.proponentId, input.connectionId, input.active])
     if (prior) await queueLinkRetirement(db, agencyId, prior, next)
     await auditAdminAccess(db, { actorId: actor.userId, action: input.active ? 'link.save' : 'link.retire', targetId: linkId, agencyId })
+    if (prior?.active && prior.connectionId !== null) {
+      await transaction(portalPublisher(), async portal => {
+        await inheritTransactionAttribution(db, portal)
+        await portal.query(
+          `UPDATE business.submissions SET integration_badge=NULL
+           WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 AND connection_id=$4
+             AND link_id=$5 AND link_revision=$6 AND integration_badge IS NOT NULL`,
+          [agencyId, prior.organizationId, prior.contextId, prior.connectionId, prior.id, prior.revision],
+        )
+      })
+    }
     return { linkId, revision: next }
   })
 })
@@ -273,6 +290,10 @@ async function deliver(db: PoolClient, job: Job, retry: boolean) {
       if (existing || !retry) return existing
       const currentLink = await latestLink(db, payload.agencyId, payload.link.id)
       if (currentLink?.revision !== payload.link.revision) fail(409, 'Publication link changed')
+      if (payload.context.kind === 'opportunity' && payload.context.nativeApplications?.length) {
+        const latest = await latestContext(db, payload.agencyId, payload.link.connectionId, payload.link.contextId)
+        if (latest.revision !== payload.contextRevision) fail(409, 'Shared applications were superseded')
+      }
       const head = (await portal.query<{ sequence: number }>(
         'SELECT sequence FROM business.publications WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 ORDER BY sequence DESC LIMIT 1',
         [payload.agencyId, payload.link.organizationId, payload.link.contextId],
@@ -472,7 +493,7 @@ export const createPublication = defineEventHandler(async event => {
     }
     const payload = publication.parse({
       formatVersion: 1, agencyId, publicationId: input.publicationId, contextRevision: input.contextRevision,
-      link: mapping, context: source.context, bundles,
+      link: mapping, context: contextForPublication(source.context, mapping), bundles,
     })
     const inserted = (await db.query<Job>(
       'INSERT INTO business.publications (agency_id,publication_id,request,payload) VALUES ($1,$2,$3,$4) RETURNING *',

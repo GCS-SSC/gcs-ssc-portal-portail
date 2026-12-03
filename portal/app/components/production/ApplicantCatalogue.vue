@@ -72,6 +72,9 @@ const query = (publication: ApplicantPublication) => ({ organization: props.orga
         <template v-if="kind === 'opportunity'">
           <gcds-heading tag="h2">{{ t('Forms and submissions', 'Formulaires et soumissions') }}</gcds-heading>
           <ul class="applicant-results">
+            <li v-if="record.hasSharedApplications && !workBundles.length">
+              <NuxtLink :to="portalPath(recordPath(record) + '/apply', query(record))">{{ t('Applications', 'Demandes') }}</NuxtLink>
+            </li>
             <li v-for="bundle in workBundles" :key="bundle.subject">
               <NuxtLink :to="portalPath(bundlePath(record, bundle), query(record))">{{ subjectLabel(bundle.subject) }}</NuxtLink>
               <ul><li v-for="form in bundle.forms" :key="form.formId">{{ form.definition.title[locale] }}</li></ul>

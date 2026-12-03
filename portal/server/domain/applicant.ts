@@ -10,7 +10,7 @@ import { requireSameOrigin } from '../auth/request'
 import { getAuthDb } from '../auth/runtime'
 import { lock, transaction } from '../database/transaction'
 import { body, exact, fail, id, param, parse, revision, sequence } from './http'
-import { publication, runLimitReached, subject } from './publication'
+import { publication, runLimitReached, sharedApplications, subject } from './publication'
 import type { category, Publication, Subject } from './publication'
 import { assessFinancial, financialContext, nativeDelivery } from './financial'
 
@@ -140,7 +140,19 @@ export const listPublications = defineEventHandler(async event => {
           if (!denied(error)) throw error
         }
       }
-      if (bundles.length) visible.push({ ...visiblePublication(current, bundles), otherFormCategories: [...categories.values()] })
+      const hasSharedApplications = sharedApplications(current).length > 0
+      if (hasSharedApplications && !bundles.length) {
+        try {
+          await requireApplicantSubject(event, {
+            agencyId: current.agencyId, organizationId, contextId: current.link.contextId, subject: 'application',
+          }, 'view', db)
+        } catch (error) {
+          if (!denied(error)) throw error
+          continue
+        }
+      }
+      if (bundles.length || hasSharedApplications)
+        visible.push({ ...visiblePublication(current, bundles), ...(hasSharedApplications ? { hasSharedApplications } : {}), otherFormCategories: [...categories.values()] })
     }
     return visible
   })
@@ -172,17 +184,23 @@ async function formLimitReached(db: PoolClient, current: Publication, form: Publ
 }
 
 export const getPublication = defineEventHandler(event => applicant(event, 'view', async (db, scope, _user, current) => {
-  const bundle = bundleFor(current, scope)
-  const atCapacity = await formLimitReached(db, current, bundle.forms[0])
-  return { ...visiblePublication(current, [bundle]), atCapacity }
-}))
+  const nativeApplications = sharedApplications(current)
+  const candidate = current.bundles.find(bundle => bundle.subject === scope.subject)
+  if (!current.link.active || (!candidate && !nativeApplications.length)) fail(404, 'Subject publication not found')
+  const bundles = candidate ? [bundleFor(current, scope)] : []
+  const atCapacity = await formLimitReached(db, current, bundles[0]?.forms[0])
+  return { ...visiblePublication(current, bundles), atCapacity, ...(scope.subject === 'application' ? { nativeApplications } : {}) }
+}, true))
 
 function visiblePublication(current: Publication, bundles: Publication['bundles']): Publication {
   return { ...current, context: visibleContext(current), bundles }
 }
 
 function visibleContext(current: Publication): Publication['context'] {
-  return { ...current.context, proponentIds: current.context.proponentIds.filter(id => id === current.link.proponentId) }
+  const proponentIds = current.context.proponentIds.filter(id => id === current.link.proponentId)
+  if (current.context.kind === 'agreement') return { ...current.context, proponentIds }
+  const { nativeApplications: _nativeApplications, ...context } = current.context
+  return { ...context, proponentIds }
 }
 
 function bundleFor(snapshot: Publication, scope: Scope) {
@@ -308,10 +326,23 @@ export async function getSubmission(db: PoolClient, scope: Scope, submissionId: 
   return row
 }
 
+const receiptProjection = `e.payload || (to_jsonb(l)-'id')
+  || CASE WHEN s.subject='application' THEN jsonb_build_object('nativeId',s.native_id) ELSE '{}'::jsonb END
+  || CASE WHEN s.integration_badge IS NOT NULL AND s.submission_state='submitted'
+    AND s.badge_for_revision=e.revision AND e.revision=s.revision AND (
+      SELECT (p.payload->'link') @> jsonb_build_object(
+        'active',true,'id',s.link_id,'revision',s.link_revision,'connectionId',s.connection_id,
+        'organizationId',s.organization_id,'contextId',s.context_id)
+      FROM business.publications p
+      WHERE p.agency_id=s.agency_id AND p.organization_id=s.organization_id AND p.context_id=s.context_id
+      ORDER BY p.sequence DESC LIMIT 1
+    ) THEN jsonb_build_object('statusBadge',s.integration_badge) ELSE '{}'::jsonb END`
+
 async function evidence(db: PoolClient, submissionId: string, revision: number, formId?: string) {
   const row = (await db.query<{ payload: unknown }>(
-    `SELECT e.payload || (to_jsonb(l)-'id') AS payload FROM business.exports e
-      JOIN business.submission_lifecycle l ON l.id=e.submission_id WHERE submission_id=$1 AND revision=$2 AND kind='submission'
+    `SELECT ${receiptProjection} AS payload
+      FROM business.exports e JOIN business.submissions s ON s.id=e.submission_id
+      JOIN business.submission_lifecycle l ON l.id=e.submission_id WHERE e.submission_id=$1 AND e.revision=$2 AND e.kind='submission'
       AND ($3::text IS NULL OR (jsonb_array_length(payload->'items')=1 AND payload->'items'->0->>'formId'=$3))`,
     [submissionId, revision, formId ?? null],
   )).rows[0]
@@ -440,8 +471,8 @@ export const readSubmission = defineEventHandler(event => applicant(event, 'view
 
 export const listSubmissions = defineEventHandler(event => applicant(event, 'view', async (db, scope) => {
   const rows = (await db.query<{ payload: unknown }>(`
-    SELECT e.payload || (to_jsonb(l)-'id') AS payload FROM business.submissions s
-    JOIN business.submission_lifecycle l ON l.id=s.id JOIN business.exports e
+    SELECT ${receiptProjection} AS payload
+    FROM business.submissions s JOIN business.submission_lifecycle l ON l.id=s.id JOIN business.exports e
       ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
     WHERE s.agency_id=$1 AND s.organization_id=$2 AND s.context_id=$3 AND s.subject=$4
       AND ($5::text IS NULL OR (jsonb_array_length(e.payload->'items')=1 AND e.payload->'items'->0->>'formId'=$5))

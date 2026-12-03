@@ -3,6 +3,7 @@ import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { z } from 'zod'
 import { agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
+import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 import ApplicantSubmissionDraft from './ApplicantSubmissionDraft.vue'
 import ApplicantSubmissionList from './ApplicantSubmissionList.vue'
@@ -16,11 +17,12 @@ const props = defineProps<{
 const { t, locale, portalPath } = usePortalLocale()
 const subjectLabel = useApplicantSubjectLabels()
 const { data: publication, status, load } = useApplicantResource(applicantEndpoint(props.target, 'publication'), publicationSchema)
-const { data: drafts, status: draftStatus } = useApplicantResource(
-  applicantEndpoint(props.target, 'drafts'), z.array(z.object({ id: z.string(), revision: z.number() })),
-)
 const bundle = computed(() => publication.value?.bundles.find(item => item.subject === props.target.subject &&
   (!props.formId || item.forms.some(form => form.formId === props.formId))))
+const { data: drafts, status: draftStatus } = useApplicantResource(
+  () => bundle.value ? applicantEndpoint(props.target, 'drafts') : undefined,
+  z.array(z.object({ id: z.string(), revision: z.number() })),
+)
 const selectedForm = computed(() => props.formId ? bundle.value?.forms[0] : undefined)
 const parentPath = computed(() => {
   if (!publication.value || !props.formId) return undefined
@@ -70,11 +72,11 @@ async function start() {
     :description="publication ? subjectLabel(target.subject) : undefined" />
   <NuxtLink v-if="parentPath" :to="portalPath(parentPath, query)">{{ t('Back to other forms', 'Retour aux autres formulaires') }}</NuxtLink>
   <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
-  <ApplicantResourceNotice v-else-if="!publication || !bundle" state="unavailable" />
-  <ApplicantSubmissionDraft v-else-if="draftId" :key="draftId" :publication="publication" :bundle="bundle"
+  <ApplicantResourceNotice v-else-if="!publication || (draftId && !bundle)" state="unavailable" />
+  <ApplicantSubmissionDraft v-else-if="draftId && bundle" :key="draftId" :publication="publication" :bundle="bundle"
     :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" :draft-id="draftId" />
   <template v-else>
-    <div class="funding-actions">
+    <div v-if="bundle" class="funding-actions">
       <gcds-button v-if="isOpen && !publication.atCapacity && draftStatus === 'ready'" :lang="locale" :disabled="starting" @gcdsClick="start">{{ t('Start a draft', 'Commencer un brouillon') }}</gcds-button>
       <p v-else-if="publication.atCapacity">{{ t('This form has reached its submission limit.', 'Ce formulaire a atteint sa limite de soumissions.') }}</p>
       <p v-else-if="!isOpen">{{ t('The submission window is closed.', 'La période de soumission est fermée.') }}</p>
@@ -91,6 +93,20 @@ async function start() {
           <NuxtLink :to="portalPath(workspacePath, { ...query, draft: draft.id })">
             {{ t('Continue draft', 'Reprendre le brouillon') }} · {{ displayRecordId('draft', draft.id) }}
           </NuxtLink>
+        </li>
+      </ul>
+    </template>
+    <template v-if="publication.nativeApplications?.length">
+      <gcds-heading tag="h2">{{ t('Agency-shared applications', 'Demandes partagées par l’organisme') }}</gcds-heading>
+      <ul>
+        <li v-for="entry in publication.nativeApplications" :key="entry.id">
+          <p>{{ t('Intake reference', 'Référence de la demande') }} {{ entry.id }}</p>
+          <SubmissionIndicators :state-label="t('Shared by the agency', 'Partagée par l’organisme')"
+            :status-label="entry.status?.label[locale]" :colour="entry.status?.colour"
+            :terminal-label="entry.status?.terminal ? t('Terminal', 'Final') : undefined" />
+          <p>{{ t('Shared on', 'Partagée le') }}
+            <time :datetime="entry.sharedAt">{{ new Date(entry.sharedAt).toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' }) }}</time>
+          </p>
         </li>
       </ul>
     </template>

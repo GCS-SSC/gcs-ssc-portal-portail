@@ -48,10 +48,13 @@ const answers = computed(() => answersByForm(receipt.value?.items ?? []))
     <gcds-notice :lang="locale" notice-role="success" notice-title-tag="h2"
       :notice-title="t('Submission received', 'Soumission reçue')">
       <p>{{ t('Submission ID', 'Identifiant de soumission') }} <strong class="receipt-id">{{ displayRecordId('submission', receipt.submissionId) }}</strong></p>
+      <p v-if="target.subject === 'application' && receipt.nativeId">{{ t('Intake reference', 'Référence de la demande') }} <strong>{{ receipt.nativeId }}</strong></p>
       <p>{{ t('Revision', 'Version') }} {{ receipt.revision }}</p>
       <p><time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
     </gcds-notice>
     <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
+      :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
+      :badge-label="receipt.statusBadge?.label[locale]" :badge-colour="receipt.statusBadge?.colour"
       :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
       :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
       :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />

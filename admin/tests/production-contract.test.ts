@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { receiptSchema } from '../server/domain/integration-receipt'
 import { agencyBusinessPath, businessContext, issuedKey, productionRevision } from '../app/domain/production'
 
 test('requires valid dates and a proponent for agreement context', () => {
@@ -21,4 +22,17 @@ test('validates key issuance and revision boundaries', () => {
   expect(productionRevision.safeParse(2147483647).success).toBe(true)
   expect(productionRevision.safeParse(2147483648).success).toBe(false)
   expect(agencyBusinessPath('agency/alternate')).toBe('/v1/business/agencies/agency%2Falternate')
+})
+
+test('accepts Intake outcomes and rejects malformed native IDs as validation failures', () => {
+  const receipt = { sequence: '4', revision: 1, linkId: 'link', linkRevision: 1, itemId: 'application' }
+  for (const status of ['staged', 'blocked']) {
+    expect(receiptSchema.safeParse({ ...receipt, outcome: { status, reason: 'Pending review' } }).success).toBe(true)
+  }
+  const outcome = { status: 'imported', kind: 'intake', nativeId: '9223372036854775807' }
+  expect(receiptSchema.parse({ ...receipt, outcome }).outcome).toEqual(outcome)
+  for (const nativeId of ['0', '01', '1.5', 'x', '9223372036854775808', 5]) {
+    expect(receiptSchema.safeParse({ ...receipt, outcome: { ...outcome, nativeId } }).success).toBe(false)
+  }
+  expect(receiptSchema.safeParse({ ...receipt, sequence: 'x', outcome }).success).toBe(false)
 })

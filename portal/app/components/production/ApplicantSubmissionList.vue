@@ -20,10 +20,12 @@ const { data, status, load } = useApplicantResource(applicantEndpoint(props.targ
         ...(target.agencyId ? { agency: target.agencyId } : {}),
         submission: receipt.submissionId
       })">{{ displayRecordId('submission', receipt.submissionId) }}</NuxtLink>
-    <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
-      :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
-      :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
-      :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />
+      <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
+        :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
+        :badge-label="receipt.statusBadge?.label[locale]" :badge-colour="receipt.statusBadge?.colour"
+        :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
+        :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
+        :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />
       <p>{{ t('Submitted', 'Soumis le') }} <time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
     </li>
   </ul>

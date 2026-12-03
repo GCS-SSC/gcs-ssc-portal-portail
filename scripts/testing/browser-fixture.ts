@@ -5,6 +5,8 @@ import { designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
 
 import { fixtureAccounts } from '../dev-fixture'
 
+const seededPublicationSequence = { agreement: 1, application: 2, sharedIntake: 3 }
+
 export function demoMigration(app: 'admin' | 'portal', password: string): Migration {
   const { id: identity, email } = fixtureAccounts[app]
   const name = app === 'admin' ? 'Demo Administrator' : 'Demo Applicant'
@@ -56,7 +58,9 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
           VALUES (${agencyId}, '1308', 1, ${JSON.stringify(definition)})`.execute(db)
         const result = await sql<{ sequence: number }>`INSERT INTO business.publications (agency_id, publication_id, request, payload, delivered_at)
           VALUES (${agencyId}, ${publicationId}, ${JSON.stringify(request)}, ${JSON.stringify(payload)}, now()) RETURNING sequence`.execute(db)
-        if (result.rows[0]?.sequence !== 1) throw new Error('The demo requires a fresh Admin database')
+        if (result.rows[0]?.sequence !== seededPublicationSequence.agreement) throw new Error('The demo requires a fresh Admin database')
+        await sql`SELECT setval(pg_get_serial_sequence('business.publications', 'sequence'),
+          ${seededPublicationSequence.sharedIntake})`.execute(db)
       } else {
         await sql`INSERT INTO portal_organization (id, name)
           VALUES (${link.organizationId}, 'Community Access Society')`.execute(db)
@@ -65,7 +69,7 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         await sql`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
           VALUES (${link.organizationId}, ${identity}, ${agencyId}, 'agreement', ${link.contextId}, 'agreement', 'manager')`.execute(db)
         await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
-          VALUES (${agencyId}, ${publicationId}, 1, ${link.organizationId}, ${link.contextId}, ${JSON.stringify(payload)})`.execute(db)
+          VALUES (${agencyId}, ${publicationId}, ${seededPublicationSequence.agreement}, ${link.organizationId}, ${link.contextId}, ${JSON.stringify(payload)})`.execute(db)
         const status = { label: { en: 'Reviewed', fr: 'Examiné' }, colour: 'green', terminal: true }
         await sql`INSERT INTO business.submissions
           (id, agency_id, organization_id, context_id, subject, link_id, link_revision, business_status)
@@ -80,6 +84,51 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         const counter = await sql<{ value: string }>`UPDATE business.export_counter SET value=value+1 RETURNING value`.execute(db)
         await sql`INSERT INTO business.exports (sequence, submission_id, agency_id, revision, kind, payload)
           VALUES (${counter.rows[0]?.value}, '1310', ${agencyId}, 1, 'submission', ${JSON.stringify(receipt)})`.execute(db)
+
+        const opportunity = {
+          kind: 'opportunity', title: { en: 'Community project funding', fr: 'Financement de projets communautaires' },
+          streamId: context.streamId, opensAt: context.opensAt, closesAt: context.closesAt, proponentIds: [],
+        }
+        const opportunityLink = { ...link, id: '1311', contextId: '1312', connectionId: 'demo-opportunity' }
+        const opportunityPublication = {
+          ...payload, publicationId: '1313', link: opportunityLink,
+          context: { ...opportunity, nativeApplications: [{
+            id: '704', proponentId: opportunityLink.proponentId, sharedAt: '2026-12-03T12:00:00Z',
+            status: { label: { en: 'Agency review', fr: 'Examen de l’organisme' }, colour: 'blue', terminal: false },
+          }] },
+          bundles: [{ subject: 'application', forms: [{ formId: '1308', revision: 1, definition }] }],
+        }
+        await sql`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
+          VALUES (${link.organizationId}, ${identity}, ${agencyId}, 'opportunity', '', 'application', 'manager')`.execute(db)
+        await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
+          VALUES (${agencyId}, ${opportunityPublication.publicationId}, ${seededPublicationSequence.application}, ${link.organizationId}, ${opportunityLink.contextId}, ${JSON.stringify(opportunityPublication)})`.execute(db)
+        const sharedOnly = {
+          ...opportunityPublication, publicationId: '1318', bundles: [],
+          link: { ...opportunityLink, id: '1316', contextId: '1317' },
+          context: {
+            ...opportunityPublication.context,
+            title: { en: 'Community heritage funding', fr: 'Financement du patrimoine communautaire' },
+            nativeApplications: opportunityPublication.context.nativeApplications.map(entry => ({ ...entry, id: '706', status: null })),
+          },
+        }
+        await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
+          VALUES (${agencyId}, ${sharedOnly.publicationId}, ${seededPublicationSequence.sharedIntake}, ${link.organizationId}, ${sharedOnly.link.contextId}, ${JSON.stringify(sharedOnly)})`.execute(db)
+        const badge = { label: { en: 'Agency assessment', fr: 'Évaluation de l’organisme' }, colour: 'blue', terminal: true }
+        for (const { submissionId, intakeId } of [{ submissionId: '1314', intakeId: '703' }, { submissionId: '1315', intakeId: null }]) {
+          await sql`INSERT INTO business.submissions
+            (id, agency_id, organization_id, context_id, subject, link_id, link_revision, connection_id, native_id, native_submission_id,
+              badge_revision, badge_for_revision, integration_badge)
+            VALUES (${submissionId}, ${agencyId}, ${link.organizationId}, ${opportunityLink.contextId}, 'application', ${opportunityLink.id},
+              1, ${opportunityLink.connectionId}, ${intakeId}, ${intakeId}, ${intakeId ? 1 : 0},
+              ${intakeId ? 1 : null}, ${intakeId ? JSON.stringify(badge) : null})`.execute(db)
+          const application = {
+            ...receipt, submissionId, subject: 'application', publicationId: opportunityPublication.publicationId,
+            context: opportunity, link: opportunityLink,
+          }
+          const next = await sql<{ value: string }>`UPDATE business.export_counter SET value=value+1 RETURNING value`.execute(db)
+          await sql`INSERT INTO business.exports (sequence, submission_id, agency_id, connection_id, revision, kind, payload)
+            VALUES (${next.rows[0]?.value}, ${submissionId}, ${agencyId}, ${opportunityLink.connectionId}, 1, 'submission', ${JSON.stringify(application)})`.execute(db)
+        }
 
       }
     }

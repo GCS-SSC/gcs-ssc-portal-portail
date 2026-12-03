@@ -435,32 +435,49 @@ assert.equal(claimFeed.entries[0].submissionId, claimReceipt.submissionId)
 
 const opportunityId = '701'
 const opportunityLinkId = linkId + '-opportunity'
+const intakeStatus = { label: { en: 'Agency review', fr: 'Examen de l’organisme' }, colour: 'blue', terminal: false }
+const sharedIntake = { id: '704', proponentId, sharedAt: '2026-12-03T12:00:00Z', status: intakeStatus }
+const otherIntake = { ...sharedIntake, id: '705', proponentId: '102', status: null }
+const { proponentId: _sharedProponent, ...expectedIntake } = sharedIntake
+const opportunity = {
+  kind: 'opportunity', title: { en: 'Test opportunity', fr: 'Occasion de test' },
+  streamId: '201', opensAt: agreement.opensAt, closesAt: agreement.closesAt, proponentIds: [],
+  nativeApplications: [sharedIntake, otherIntake],
+}
 await extension.request(integrationPath + '/context-batches', { method: 'POST', body: {
   batchId: contextBatch.batchId + '-opportunity', sourceRevision: 3, contexts: [
     { id: contextId, context: agreement },
-    { id: opportunityId, context: {
-      kind: 'opportunity', title: { en: 'Test opportunity', fr: 'Occasion de test' },
-      streamId: '201', opensAt: agreement.opensAt, closesAt: agreement.closesAt, proponentIds: []
-    } }
+    { id: opportunityId, context: opportunity }
   ]
 } })
 await admin.request(agencyPath + '/links/' + opportunityLinkId, { method: 'PUT', body: {
   expectedRevision: 0, contextId: opportunityId, organizationId: organization.id, proponentId, connectionId, active: true
 } })
 const applicationPublicationId = publicationId + '-application'
+const supplementalForm = formId + '-supplemental'
+await admin.request(agencyPath + '/forms/' + supplementalForm, { method: 'PUT', body: { expectedRevision: 0, definition } })
 await admin.request(agencyPath + '/publications', { method: 'POST', body: {
   publicationId: applicationPublicationId, linkId: opportunityLinkId, linkRevision: 1, contextRevision: 3,
-  bundles: [{ subject: 'application', forms: [{ formId, revision: 1 }] }]
+  bundles: [{ subject: 'application', forms: [{ formId, revision: 1 }, { formId: supplementalForm, revision: 1 }] }]
 } })
 const opportunityPath = '/v1/business/organizations/' + organization.id + '/opportunities/' + opportunityId
 await applicant.request(opportunityPath + '/publication', { status: 403 })
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'opportunity', subject: 'application', role: 'manager'
 } })
+await owner.request(opportunityPath + '/publication', { status: 403 })
+assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedIntake])
+const outsideOrganization = await applicant.request('/v1/organizations', {
+  method: 'POST', status: 201, body: { name: 'Unlinked test organization ' + fixture },
+})
+await applicant.request('/v1/business/organizations/' + outsideOrganization.id + '/opportunities/' + opportunityId + '/publication', { status: 404 })
 const applicationPath = opportunityPath + '/drafts/' + draftId + '-application'
 const applicationDraft = await applicant.request(applicationPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId: applicationPublicationId,
-  forms: [{ formId, answers: { update: 'A fictional funding application.' } }]
+  forms: [
+    { formId, answers: { update: 'A fictional funding application.' } },
+    { formId: supplementalForm, answers: { update: 'A fictional supplemental application form.' } },
+  ]
 } })
 const applicationReview = await applicant.request(applicationPath + '/review', { method: 'POST', body: {
   expectedRevision: applicationDraft.revision
@@ -472,10 +489,179 @@ const applicationFeed = await extension.request(integrationPath + '/submissions?
 assert.equal(applicationFeed.entries.length, 1)
 assert.equal(applicationFeed.entries[0].submissionId, applicationReceipt.submissionId)
 assert.equal(applicationFeed.entries[0].payload.subject, 'application')
+assert.equal('nativeApplications' in applicationFeed.entries[0].payload.context, false)
+assert.deepEqual(applicationFeed.entries[0].payload.items.map((item: { itemId: string }) => item.itemId), [formId, supplementalForm])
 assert.equal(applicationFeed.entries[0].payload.items[0].delivery.kind, 'evidence')
 
+const applicationEntry = applicationFeed.entries[0]
+const applicantApplication = opportunityPath + '/submissions/' + applicationReceipt.submissionId
+const integrationApplication = exportsPath + '/' + applicationReceipt.submissionId
+const intakeId = '703'
+const badgePath = integrationApplication + '/status-badge'
+const badgeIdentity = { revision: 1, linkId: opportunityLinkId, linkRevision: 1, nativeId: intakeId, nativeSubmissionId: intakeId }
+const badge = (status = 200, client = extension) => client.request(badgePath, { status })
+const putBadge = (body: unknown, status = 200, client = extension) => client.request(badgePath, { method: 'PUT', body, status })
+await badge(409)
+const stagedApplication = {
+  sequence: applicationEntry.sequence, revision: 1, linkId: opportunityLinkId, linkRevision: 1,
+  itemId: 'application', outcome: { status: 'staged', reason: 'Application staged' },
+}
+const importedApplication = { ...stagedApplication, outcome: { status: 'imported', kind: 'intake', nativeId: intakeId } }
+const ackApplication = (body: unknown, status = 200, client = extension) =>
+  client.request(integrationApplication + '/receipts', { method: 'POST', body, status })
+assert.equal((await applicant.request(applicantApplication)).nativeId, null)
+await owner.request(applicantApplication, { status: 403 })
+await ackApplication(importedApplication, 403, readOnlyExtension)
+await ackApplication(importedApplication, 404, otherConnection)
+const otherAgencyId = agencyId + '-other'
+await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  id: otherAgencyId, name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
+} })
+await admin.request('/v1/access/keys', { method: 'POST', status: 409, body: {
+  agencyId: otherAgencyId, connectionId, operations,
+} })
+const otherAgencyKey = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
+  agencyId: otherAgencyId, connectionId: connectionId + '-other-agency', operations,
+} })
+await ackApplication(importedApplication, 404, new RuntimeClient(adminOrigin, otherAgencyKey.token))
+await ackApplication({ ...importedApplication, itemId: formId }, 409)
+await ackApplication({ ...importedApplication, revision: 2 }, 409)
+await ackApplication({ ...importedApplication, linkId }, 409)
+await ackApplication({ ...importedApplication, linkRevision: 2 }, 409)
+await ackApplication({ ...importedApplication, sequence: financialEntry.sequence }, 404)
+for (const invalidId of ['0', '01', '-1', '1.5', '9223372036854775808', 703]) {
+  await ackApplication({ ...importedApplication, outcome: { ...importedApplication.outcome, nativeId: invalidId } }, 400)
+}
+assert.deepEqual(await ackApplication(stagedApplication), stagedApplication)
+const stagedForm = { ...stagedApplication, itemId: formId }
+assert.deepEqual(await ackApplication(stagedForm), stagedForm)
+const blockedApplication = { ...stagedApplication, outcome: { status: 'blocked', reason: 'Group assignment unavailable' } }
+assert.deepEqual(await ackApplication(blockedApplication), blockedApplication)
+assert.equal((await applicant.request(applicantApplication)).nativeId, null)
+assert.deepEqual(await Promise.all([ackApplication(importedApplication), ackApplication(importedApplication)]),
+  [importedApplication, importedApplication])
+assert.deepEqual(await ackApplication(stagedApplication), stagedApplication)
+await ackApplication({ ...importedApplication, outcome: { ...importedApplication.outcome, nativeId: '704' } }, 409)
+assert.deepEqual(await applicant.request(applicantApplication), { ...applicationReceipt, nativeId: intakeId })
+assert.equal((await applicant.request(opportunityPath + '/submissions'))[0].nativeId, intakeId)
+const terminalBadge = {
+  ...intakeStatus, terminal: true,
+  label: { en: '✓' + 'a'.repeat(254), fr: 'é'.repeat(254) + '𐐷' },
+}
+const badgeCommand = { ...badgeIdentity, expectedBadgeRevision: 0, status: terminalBadge }
+await badge(403, readOnlyExtension)
+await badge(404, otherConnection)
+await putBadge(badgeCommand, 403, readOnlyExtension)
+await putBadge(badgeCommand, 404, otherConnection)
+await putBadge(badgeCommand, 404, new RuntimeClient(adminOrigin, otherAgencyKey.token))
+const badgeOnlyKey = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
+  agencyId, connectionId, operations: ['submissions:ack'],
+} })
+const badgeOnly = new RuntimeClient(adminOrigin, badgeOnlyKey.token)
+assert.deepEqual(await badge(200, badgeOnly), { ...badgeIdentity, badgeRevision: 0, status: null })
+await admin.request('/v1/access/keys/' + badgeOnlyKey.id, { method: 'DELETE' })
+await badge(401, badgeOnly)
+await putBadge(badgeCommand, 401, badgeOnly)
+await putBadge({ ...badgeCommand, sequence: 0 }, 400)
+await putBadge({ ...badgeCommand, expectedBadgeRevision: -1 }, 400)
+await putBadge({ ...badgeCommand, status: { ...terminalBadge, colour: 'purple' } }, 400)
+await putBadge({ ...badgeCommand, status: { ...terminalBadge, label: { ...terminalBadge.label, fr: terminalBadge.label.fr + 'é' } } }, 400)
+assert.deepEqual(await badge(), { ...badgeIdentity, badgeRevision: 0, status: null })
+const sharedBadge = { ...badgeIdentity, badgeRevision: 1, status: terminalBadge }
+assert.deepEqual(await Promise.all([putBadge(badgeCommand), putBadge(badgeCommand)]), [sharedBadge, sharedBadge])
+assert.deepEqual(await badge(), sharedBadge)
+for (const mismatch of [{ revision: 2 }, { linkId }, { linkRevision: 2 }, { nativeId: '704' }, { nativeSubmissionId: '704' }])
+  await putBadge({ ...badgeCommand, ...mismatch }, 409)
+await putBadge({ ...badgeCommand, status: null }, 409)
+const withBadge = await applicant.request(applicantApplication)
+assert.deepEqual(withBadge, { ...applicationReceipt, nativeId: intakeId, statusBadge: terminalBadge })
+assert.equal(withBadge.terminal, false)
+assert.equal(withBadge.status, null)
+assert.deepEqual((await applicant.request(opportunityPath + '/submissions'))[0].statusBadge, terminalBadge)
+await owner.request(applicantApplication, { status: 403 })
+const clearBadge = { ...badgeCommand, expectedBadgeRevision: 1, status: null }
+const clearedBadge = { ...badgeIdentity, badgeRevision: 2, status: null }
+assert.deepEqual(await putBadge(clearBadge), clearedBadge)
+assert.deepEqual(await putBadge(clearBadge), clearedBadge)
+assert.deepEqual(await applicant.request(applicantApplication), { ...applicationReceipt, nativeId: intakeId })
+await putBadge({ ...badgeCommand, expectedBadgeRevision: 2 })
+const intakeFence = (sequence: number) => ({
+  revision: 1, sequence, linkId: opportunityLinkId, linkRevision: 1, nativeId: intakeId, nativeSubmissionId: intakeId, commandId: randomUUID(),
+})
+const intakeReturnId = 'intake-return-' + fixture
+const intakeFollowUp = integrationApplication + '/follow-ups'
+await extension.request(intakeFollowUp, { method: 'POST', body: {
+  ...intakeFence(0), action: 'return-offered', returnId: intakeReturnId, nativeRevision: 1, message: 'Please update the application.'
+} })
 const deploymentDatabase = process.env.PORTAL_MIGRATION_DATABASE_URL
 assert.ok(deploymentDatabase, 'Use the disposable PostgreSQL test runner')
+const intakeFixture = new Pool({ connectionString: deploymentDatabase })
+try {
+  const { rows } = await intakeFixture.query(
+    'SELECT native_id,native_submission_id FROM business.submissions WHERE id=$1', [applicationReceipt.submissionId],
+  )
+  assert.deepEqual(rows, [{ native_id: intakeId, native_submission_id: intakeId }])
+  await intakeFixture.query(
+    `WITH picked_up AS (UPDATE business.submissions SET sequence=2 WHERE id=$1 AND sequence=1 RETURNING id)
+     INSERT INTO business.follow_ups (submission_id,sequence,revision,actor_id,payload)
+     SELECT id,2,1,$2,$3 FROM picked_up`,
+    [applicationReceipt.submissionId, applicantSession.user.id, JSON.stringify({ action: 'return-pickup', returnId: intakeReturnId })],
+  )
+} finally {
+  await intakeFixture.end()
+}
+await extension.request(intakeFollowUp, { method: 'POST', body: {
+  ...intakeFence(2), action: 'return-confirmed', returnId: intakeReturnId, nativeRevision: 2
+} })
+const revisedApplicationPath = applicationPath + '-revised'
+const revisedApplication = await applicant.request(revisedApplicationPath, { method: 'PUT', body: {
+  expectedRevision: 0, publicationId: applicationPublicationId,
+  forms: [
+    { formId, answers: { update: 'A fictional revised funding application.' } },
+    { formId: supplementalForm, answers: { update: 'A revised supplemental application form.' } },
+  ],
+  correction: { submissionId: applicationReceipt.submissionId, sequence: 3, linkId: opportunityLinkId, linkRevision: 1, revision: 1 },
+} })
+const revisedApplicationReview = await applicant.request(revisedApplicationPath + '/review', { method: 'POST', body: {
+  expectedRevision: revisedApplication.revision,
+} })
+const revisedApplicationReceipt = await applicant.request(revisedApplicationPath + '/submit', { method: 'POST', body: {
+  expectedRevision: revisedApplication.revision, reviewToken: revisedApplicationReview.reviewToken,
+} })
+assert.equal(revisedApplicationReceipt.submissionId, applicationReceipt.submissionId)
+assert.equal(revisedApplicationReceipt.revision, 2)
+const revisedFeed = await extension.request(exportsPath + '?after=' + applicationEntry.sequence)
+const revisedEntry = revisedFeed.entries.find((item: { kind: string, revision: number }) => item.kind === 'submission' && item.revision === 2)
+assert.ok(revisedEntry)
+const revisedImport = { ...importedApplication, sequence: revisedEntry.sequence, revision: 2 }
+await ackApplication({ ...revisedImport, outcome: { ...revisedImport.outcome, nativeId: '704' } }, 409)
+assert.deepEqual(await ackApplication(revisedImport), revisedImport)
+assert.deepEqual(await ackApplication(importedApplication), importedApplication)
+assert.deepEqual(await applicant.request(applicantApplication + '?revision=1'), { ...applicationReceipt, nativeId: intakeId })
+assert.deepEqual(await applicant.request(applicantApplication), { ...revisedApplicationReceipt, nativeId: intakeId })
+const revisedBadgeIdentity = { ...badgeIdentity, revision: 2 }
+assert.deepEqual(await badge(), { ...revisedBadgeIdentity, badgeRevision: 3, status: null })
+await putBadge({ ...badgeCommand, expectedBadgeRevision: 3 }, 409)
+const revisedBadge = { ...revisedBadgeIdentity, expectedBadgeRevision: 3, status: terminalBadge }
+assert.deepEqual(await putBadge(revisedBadge), { ...revisedBadgeIdentity, badgeRevision: 4, status: terminalBadge })
+const pendingApplicationPath = applicationPath + '-pending'
+const pendingApplication = await applicant.request(pendingApplicationPath, { method: 'PUT', body: {
+  expectedRevision: 0, publicationId: applicationPublicationId,
+  forms: [
+    { formId, answers: { update: 'An application awaiting import.' } },
+    { formId: supplementalForm, answers: { update: 'Supplemental evidence awaiting import.' } },
+  ],
+} })
+const pendingReview = await applicant.request(pendingApplicationPath + '/review', { method: 'POST', body: {
+  expectedRevision: pendingApplication.revision,
+} })
+const pendingReceipt = await applicant.request(pendingApplicationPath + '/submit', { method: 'POST', body: {
+  expectedRevision: pendingApplication.revision, reviewToken: pendingReview.reviewToken,
+} })
+const pendingFeed = await extension.request(exportsPath + '?after=' + revisedFeed.nextCursor)
+const pendingEntry = pendingFeed.entries[0]
+assert.equal(pendingEntry.submissionId, pendingReceipt.submissionId)
+
 let failedPublicationRequestId: string | null = null
 const maintenance = new Pool({ connectionString: deploymentDatabase })
 const recoveryPublicationId = applicationPublicationId + '-recover'
@@ -487,7 +673,9 @@ try {
   await maintenance.query('REVOKE INSERT ON business.publications FROM portal_publisher')
   await admin.request(agencyPath + '/publications', { method: 'POST', status: 503, body: recoveryPublication })
   failedPublicationRequestId = admin.requestId
-  assert.equal((await applicant.request(opportunityPath + '/publication')).publicationId, applicationPublicationId)
+  const lastGood = await applicant.request(opportunityPath + '/publication')
+  assert.equal(lastGood.publicationId, applicationPublicationId)
+  assert.deepEqual(lastGood.nativeApplications, [expectedIntake])
 } finally {
   await maintenance.query('GRANT INSERT ON business.publications TO portal_publisher')
   await maintenance.end()
@@ -508,6 +696,9 @@ assert.ok(recovered, 'The worker should deliver the committed job after the publ
 await admin.request(agencyPath + '/links/' + opportunityLinkId, { method: 'PUT', body: {
   expectedRevision: 1, contextId: opportunityId, organizationId: organization.id, proponentId, connectionId, active: false
 } })
+await badge(409)
+await putBadge(revisedBadge, 409)
+assert.equal((await applicant.request(applicantApplication)).statusBadge, undefined)
 const opportunitiesPath = '/v1/business/organizations/' + organization.id + '/opportunities'
 let retired = false
 for (let poll = 0; poll < 30; poll += 1) {
@@ -520,8 +711,13 @@ for (let poll = 0; poll < 30; poll += 1) {
 }
 assert.ok(retired, 'Unlinking should retire the live publication')
 await applicant.request(opportunityPath + '/publication', { status: 404 })
-const archivedApplication = await applicant.request(opportunityPath + '/submissions/' + applicationReceipt.submissionId)
-assert.deepEqual(archivedApplication, applicationReceipt)
+const archivedApplication = await applicant.request(applicantApplication + '?revision=1')
+assert.deepEqual(archivedApplication, { ...applicationReceipt, nativeId: intakeId })
+assert.deepEqual(await ackApplication(importedApplication), importedApplication)
+await extension.request(exportsPath + '/' + pendingReceipt.submissionId + '/receipts', {
+  method: 'POST', status: 409, body: { ...importedApplication, sequence: pendingEntry.sequence },
+})
+assert.equal((await applicant.request(opportunityPath + '/submissions/' + pendingReceipt.submissionId)).nativeId, null)
 assert.equal(archivedApplication.items[0].formRevision, 1)
 
 const otherFormsPath = agencyPath + '/other-forms'
@@ -658,6 +854,62 @@ assert.equal((await applicant.request(subjectPath + '/publication' + limited.que
 await submitOtherForm(unlimitedForm)
 process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 
+const pushOpportunity = (sourceRevision: number, contexts: unknown[], status = 200) =>
+  extension.request(integrationPath + '/context-batches', { method: 'POST', status, body: {
+    batchId: contextBatch.batchId + '-shared-' + sourceRevision, sourceRevision, contexts: [...otherAgreements, ...contexts],
+  } })
+const manualIntakeAgencyId = 'manual-' + fixture
+await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  id: manualIntakeAgencyId, name: { en: 'Manual Test Agency', fr: 'Agence de test manuelle' }, source: 'manual',
+} })
+await admin.request('/v1/business/agencies/' + manualIntakeAgencyId + '/contexts/' + opportunityId, {
+  method: 'PUT', status: 400, body: { expectedRevision: 0, context: opportunity },
+})
+const opportunitySource = { id: opportunityId, context: opportunity }
+await pushOpportunity(5, [{ ...opportunitySource, context: { ...opportunity, nativeApplications: [sharedIntake, sharedIntake] } }], 400)
+await pushOpportunity(5, [opportunitySource])
+
+const updateApplicationLink = (expectedRevision: number, proponentId: string) => admin.request(
+  agencyPath + '/links/' + opportunityLinkId, { method: 'PUT', body: {
+    expectedRevision, contextId: opportunityId, organizationId: organization.id, proponentId, connectionId, active: true,
+  } },
+)
+const publishSharedOnly = (linkRevision: number, contextRevision: number, suffix: string) => admin.request(
+  agencyPath + '/publications', { method: 'POST', body: {
+    publicationId: applicationPublicationId + suffix, linkId: opportunityLinkId, linkRevision, contextRevision, bundles: [],
+  } },
+)
+await updateApplicationLink(2, sharedIntake.proponentId)
+await publishSharedOnly(3, 5, '-shared-only')
+assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedIntake])
+await applicant.request(opportunityPath + '/drafts', { status: 404 })
+await applicant.request(opportunityPath + '/drafts/' + randomUUID(), { method: 'PUT', status: 404, body: {
+  expectedRevision: 0, publicationId: applicationPublicationId + '-shared-only', forms: [{ formId, answers: {} }],
+} })
+await updateApplicationLink(3, otherIntake.proponentId)
+await publishSharedOnly(4, 5, '-remapped')
+const { proponentId: _otherProponent, ...expectedOtherIntake } = otherIntake
+assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedOtherIntake])
+
+const waitForSharedCatalogue = async (expected: boolean, transition: string) => {
+  for (let poll = 0; poll < 50; poll += 1) {
+    const entries = await applicant.request(opportunitiesPath)
+    if (entries.some((item: { link: { contextId: string } }) => item.link.contextId === opportunityId) === expected) return
+    await Bun.sleep(500)
+  }
+  assert.fail('Shared opportunity catalogue did not converge after ' + transition)
+}
+await pushOpportunity(6, [{ ...opportunitySource, context: { ...opportunity, nativeApplications: [sharedIntake] } }])
+await waitForSharedCatalogue(false, 'share withdrawal')
+await applicant.request(opportunityPath + '/publication', { status: 404 })
+await pushOpportunity(7, [opportunitySource])
+await waitForSharedCatalogue(true, 'sharing again')
+assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedOtherIntake])
+await pushOpportunity(8, [])
+await waitForSharedCatalogue(false, 'opportunity retirement')
+await applicant.request(opportunityPath + '/publication', { status: 404 })
+assert.deepEqual(await applicant.request(applicantApplication + '?revision=1'), archivedApplication)
+
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })
 process.stdout.write('Scoped publication, source refresh, recovery after failure, applicant submission, immutable history, exact Claim and quarterly amounts, balance re-review, return pickup, information replies, linked opportunity delivery and retirement, export, receipt replay and revocation passed.\n')
@@ -674,6 +926,17 @@ try {
   assert.ok(membership?.request_id)
   assert.equal(membership.actor_id, membership.after_key.user_id)
   assert.deepEqual(membership.after_values, { role: 'owner' })
+
+  const badgeChanges = (await auditPortal.query(
+    `SELECT before_values, after_values FROM audit.change_event
+     WHERE relation='business.submissions' AND operation='UPDATE'
+       AND after_scope=$1 AND after_key->>'id'=$2 AND after_values ? 'integration_badge'
+     ORDER BY id`,
+    [organization.id, applicationReceipt.submissionId],
+  )).rows
+  assert.deepEqual(badgeChanges.map(row => row.after_values.integration_badge),
+    [terminalBadge, null, terminalBadge, null])
+  assert.deepEqual(badgeChanges.at(-1)?.before_values.integration_badge, terminalBadge)
 
   const adminPublication = (await auditAdmin.query(
     `SELECT actor_id, request_id, after_values

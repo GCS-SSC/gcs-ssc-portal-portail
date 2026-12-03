@@ -1,7 +1,10 @@
 import { submissionStatus } from '../../app/domain/submission-status'
+import { isIntegrationStatusLabel } from '../../../shared/integration-status'
 import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
+import { isDeepStrictEqual } from 'node:util'
+import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { requireIntegrationAccess } from '../auth/access'
 import { auditAdminAccess } from '../auth/accounts'
@@ -10,34 +13,36 @@ import { portalPublisher } from '../database/portal'
 import { lock, transaction } from '../database/transaction'
 import { body, cursor, exact, fail, id, param, parse, revision, sequence } from './http'
 import { latestLink } from './authoring'
+import { nativeId, reason, receiptSchema } from './integration-receipt'
 
 type IntegrationScope = { agencyId: string; connectionId: string }
 type Submission = {
   id: string; link_id: string; link_revision: number; revision: number; sequence: number;
+  context_id: string; organization_id: string; subject: string; submission_state: string;
   native_id: string | null; native_submission_id: string | null;
+  badge_revision: number; badge_for_revision: number | null; integration_badge: z.infer<typeof submissionStatus> | null;
 }
 type Export = {
   sequence: string; submissionId: string; revision: number; kind: string; payload: unknown; createdAt: Date;
-  linkId: string; linkRevision: number; submissionActive: boolean;
+  linkId: string; linkRevision: number; submissionActive: boolean; submissionSubject: string;
 }
 
 const exportSelect = `SELECT e.sequence, e.submission_id AS "submissionId", e.revision, e.kind, e.payload,
    e.created_at AS "createdAt", s.link_id AS "linkId", s.link_revision AS "linkRevision",
-   s.submission_state='submitted' AS "submissionActive"
+   s.subject AS "submissionSubject", s.submission_state='submitted' AS "submissionActive"
    FROM business.exports e JOIN business.submissions s ON s.id=e.submission_id
    WHERE e.agency_id=$1 AND e.connection_id=$2`
 const pageQuery = z.strictObject({ after: cursor.default('0'), limit: z.coerce.number().int().min(1).max(100).default(50) })
 const detailQuery = z.strictObject({ sequence: cursor })
-const nativeId = z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n)
-const reason = z.string().trim().min(1).max(255)
-const outcome = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('staged'), reason }),
-  z.strictObject({ status: z.literal('blocked'), reason }),
-  z.strictObject({ status: z.literal('imported'), kind: z.enum(['claim', 'forecast']), nativeId }),
-])
 const stageOrder = { staged: 0, blocked: 1, imported: 2 }
-const receipt = z.strictObject({ sequence: cursor, revision, linkId: id, linkRevision: revision, itemId: id, outcome })
 const exportedItems = z.object({ items: z.array(z.object({ itemId: id, delivery: z.object({ kind: z.string() }) })) })
+const applicationExport = z.object({
+  formatVersion: z.literal(1), submissionId: id, revision, agencyId: id, organizationId: id, subject: z.literal('application'),
+  context: z.object({ kind: z.literal('opportunity') }),
+  link: z.object({
+    id, revision, connectionId: id, contextId: id, organizationId: id, proponentId: id, active: z.literal(true),
+  }),
+})
 const fence = { revision, sequence, linkId: id, linkRevision: revision, nativeId, nativeSubmissionId: nativeId, commandId: id }
 const followUp = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('record-linked') }),
@@ -56,7 +61,7 @@ async function liveLink(db: PoolClient, scope: IntegrationScope, linkId: string,
   return link?.connectionId === scope.connectionId && link.active && link.revision === linkRevision
 }
 
-async function exportResponse(db: PoolClient, scope: IntegrationScope, { submissionActive, ...entry }: Export) {
+async function exportResponse(db: PoolClient, scope: IntegrationScope, { submissionActive, submissionSubject: _submissionSubject, ...entry }: Export) {
   return { ...entry, linkCurrent: submissionActive && await liveLink(db, scope, entry.linkId, entry.linkRevision) }
 }
 
@@ -88,9 +93,44 @@ export const readExport = defineEventHandler(async event => {
   })
 })
 
+async function acknowledgeApplication(
+  db: PoolClient, scope: IntegrationScope, entry: Export, input: z.infer<typeof receiptSchema>,
+) {
+  const parsed = applicationExport.safeParse(entry.payload)
+  if (entry.kind !== 'submission' || !parsed.success) fail(409, 'Intake receipt requires an application export')
+  const evidence = parsed.data
+  const pinned = evidence.link
+  const current = await latestLink(db, scope.agencyId, input.linkId)
+  if (!current?.active || current.connectionId !== scope.connectionId || current.revision !== input.linkRevision
+    || current.contextId !== pinned.contextId || current.organizationId !== pinned.organizationId
+    || current.proponentId !== pinned.proponentId || evidence.organizationId !== pinned.organizationId
+    || pinned.id !== input.linkId || pinned.revision !== input.linkRevision || pinned.connectionId !== scope.connectionId
+    || evidence.agencyId !== scope.agencyId || evidence.submissionId !== entry.submissionId || evidence.revision !== entry.revision)
+    fail(409, 'Application export does not match the current mapped opportunity')
+
+  await transaction(portalPublisher(), async portal => {
+    await inheritTransactionAttribution(db, portal)
+    const submission = await getScopedSubmission(portal, scope, entry.submissionId)
+    if (submission.subject !== 'application' || submission.submission_state !== 'submitted'
+      || submission.revision !== input.revision || submission.context_id !== current.contextId
+      || submission.organization_id !== current.organizationId || submission.link_id !== current.id
+      || submission.link_revision !== current.revision)
+      fail(409, 'Application identity, state or revision changed')
+    if (input.outcome.status !== 'imported') return
+    const target = input.outcome.nativeId
+    if ((submission.native_id !== null && submission.native_id !== target)
+      || (submission.native_submission_id !== null && submission.native_submission_id !== target)
+      || (input.revision !== 1 && (submission.native_id !== target || submission.native_submission_id !== target)))
+      fail(409, 'Application Intake target changed')
+    if (submission.native_id === null || submission.native_submission_id === null) {
+      await portal.query('UPDATE business.submissions SET native_id=$2,native_submission_id=$2 WHERE id=$1', [submission.id, target])
+    }
+  })
+}
+
 export const acknowledge = defineEventHandler(async event => {
   const submissionId = param(event, 'id')
-  const input = await body(event, receipt)
+  const input = await body(event, receiptSchema)
   const external = await requireIntegrationAccess(event, 'submissions:ack')
   return transaction(getAuthDb(), async db => {
     await lock(db, 'agency', external.agencyId)
@@ -112,21 +152,29 @@ export const acknowledge = defineEventHandler(async event => {
     }
     if (stages.some(row => stageOrder[row.outcome_stage] > stageOrder[stage]))
       fail(409, 'Delivery outcome cannot move backwards')
-    const item = entry.kind === 'submission' ? exportedItems.parse(entry.payload).items.find(item => item.itemId === input.itemId) : undefined
-    if (entry.kind === 'submission' && !item) fail(404, 'Export item not found')
-    if (entry.kind !== 'submission' && input.itemId !== 'event') fail(404, 'Export event must use item ID event')
-    if (input.outcome.status === 'imported') {
-      if (!item || item.delivery.kind !== input.outcome.kind || !await liveLink(db, scope, input.linkId, input.linkRevision))
-        fail(409, 'Native receipt does not match the current mapped item')
-      const nativeId = input.outcome.nativeId
-      await transaction(portalPublisher(), async portal => {
-        await inheritTransactionAttribution(db, portal)
-        const submission = await getScopedSubmission(portal, scope, submissionId)
-        if ((submission.native_id && submission.native_id !== nativeId) || submission.revision !== input.revision)
-          fail(409, 'Native target or submission revision changed')
-        if (!submission.native_id && input.revision !== 1) fail(409, 'Correction requires the existing native target')
-        await portal.query('UPDATE business.submissions SET native_id=$2 WHERE id=$1', [submission.id, nativeId])
-      })
+    const isApplication = entry.kind === 'submission' && entry.submissionSubject === 'application'
+    const aggregate = isApplication && input.itemId === 'application'
+    if (aggregate) {
+      if (input.outcome.status === 'imported' && input.outcome.kind !== 'intake') fail(409, 'Application aggregate requires an Intake receipt')
+      await acknowledgeApplication(db, scope, entry, input)
+    } else {
+      const item = entry.kind === 'submission' ? exportedItems.parse(entry.payload).items.find(item => item.itemId === input.itemId) : undefined
+      if (entry.kind === 'submission' && !item) fail(404, 'Export item not found')
+      if (entry.kind !== 'submission' && input.itemId !== 'event') fail(404, 'Export event must use item ID event')
+      if (input.outcome.status === 'imported') {
+        if (isApplication || input.outcome.kind === 'intake' || !item || item.delivery.kind !== input.outcome.kind
+          || !await liveLink(db, scope, input.linkId, input.linkRevision))
+          fail(409, 'Native receipt does not match the current mapped item')
+        const target = input.outcome.nativeId
+        await transaction(portalPublisher(), async portal => {
+          await inheritTransactionAttribution(db, portal)
+          const submission = await getScopedSubmission(portal, scope, submissionId)
+          if ((submission.native_id && submission.native_id !== target) || submission.revision !== input.revision)
+            fail(409, 'Native target or submission revision changed')
+          if (!submission.native_id && input.revision !== 1) fail(409, 'Correction requires the existing native target')
+          await portal.query('UPDATE business.submissions SET native_id=$2 WHERE id=$1', [submission.id, target])
+        })
+      }
     }
     await db.query(
       'INSERT INTO business.receipts (agency_id,connection_id,submission_id,export_sequence,item_id,outcome_stage,payload) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -146,6 +194,48 @@ async function getScopedSubmission(db: PoolClient, scope: IntegrationScope, subm
   )).rows[0]
   if (!row) fail(404, 'Submission not found')
   return row
+}
+
+const statusBadgeIdentity = z.strictObject({ revision, linkId: id, linkRevision: revision, nativeId, nativeSubmissionId: nativeId })
+const integrationStatusLabel = z.string().trim().min(1).refine(isIntegrationStatusLabel)
+const integrationStatusBadge = submissionStatus.extend({ label: z.strictObject({ en: integrationStatusLabel, fr: integrationStatusLabel }) })
+const putStatusBadge = statusBadgeIdentity.extend({ expectedBadgeRevision: sequence, status: integrationStatusBadge.nullable() })
+
+export async function submissionStatusBadge(event: H3Event, external: IntegrationScope) {
+  const submissionId = param(event, 'id')
+  const input = event.method === 'PUT' ? await body(event, putStatusBadge) : null
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', external.agencyId)
+    const scope = await requireIntegrationAccess(event, 'submissions:ack', db)
+    if (scope.agencyId !== external.agencyId || scope.connectionId !== external.connectionId) fail(409, 'Connection scope changed')
+    return transaction(portalPublisher(), async portal => {
+      const submission = await getScopedSubmission(portal, scope, submissionId)
+      const link = await latestLink(db, scope.agencyId, submission.link_id)
+      if (!link?.active || link.connectionId !== scope.connectionId || link.revision !== submission.link_revision
+        || link.contextId !== submission.context_id || link.organizationId !== submission.organization_id
+        || submission.submission_state !== 'submitted' || !submission.native_id || !submission.native_submission_id) {
+        fail(409, 'Submitted revision and current native link are required')
+      }
+      const identity = {
+        revision: submission.revision, linkId: link.id, linkRevision: link.revision,
+        nativeId: submission.native_id, nativeSubmissionId: submission.native_submission_id,
+      }
+      const status = submission.badge_for_revision === submission.revision ? submission.integration_badge : null
+      const badgeRevision = submission.badge_revision
+      if (!input) return { ...identity, badgeRevision, status }
+
+      const { expectedBadgeRevision, status: desired, ...requestedIdentity } = input
+      exact(identity, requestedIdentity)
+      if (isDeepStrictEqual(status, desired)) return { ...identity, badgeRevision, status }
+      if (expectedBadgeRevision !== badgeRevision || badgeRevision === 2147483647) fail(409, 'Badge revision changed')
+      await inheritTransactionAttribution(db, portal)
+      await portal.query(
+        'UPDATE business.submissions SET badge_revision=$2,badge_for_revision=$3,integration_badge=$4 WHERE id=$1',
+        [submission.id, badgeRevision + 1, submission.revision, desired === null ? null : JSON.stringify(desired)],
+      )
+      return { ...identity, badgeRevision: badgeRevision + 1, status: desired }
+    })
+  })
 }
 
 type FollowUp = z.infer<typeof followUp>

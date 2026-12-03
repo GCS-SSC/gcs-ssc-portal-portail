@@ -48,6 +48,12 @@ Each Portal organization has at most one active Proponent link per agency. Autho
 
 An exact retry returns the same Intake. Changed evidence for the same source identity, conflicting mappings, and numeric collisions produce explicit conflicts. An authorized resubmission is a new revision of the same Intake. See [ADR 0002](adr-0002-funding-intake-lifecycle.md).
 
+### Portal Intake acknowledgment
+
+The Admin receipt envelope uses the export's decimal `sequence`, numeric `revision`, `linkId` and numeric `linkRevision`. For an application export, `itemId: "application"` is reserved for the whole application. Post `{ "status": "staged", "reason": "…" }` or `{ "status": "blocked", "reason": "…" }` for delivery progress. After the host commits, post `{ "status": "imported", "kind": "intake", "nativeId": "703" }`, with the actual positive decimal Intake ID as a string. Admin checks the pinned opportunity, organization and proponent against the active link and the submission. An exact stored receipt can be replayed after the link or submission revision changes, subject to current integration authorization.
+
+Admin stores both Portal native references in one transaction. The Intake ID serves as both references in later scoped commands, so an Intake can receive those commands immediately after acknowledgment. The applicant receipt exposes the aggregate reference as `nativeId`. It is null before import and also appears when an authorized applicant reads an earlier revision.
+
 ## Review and revise a Funding Application
 
 Use Claims as the navigation reference. Under **Submission**, provide **Profile** for the existing Intake details, identifiers, status, and assignment, **Application** for the submitted answers, and **Requests** for questions, replies, and eligible files. Provide **History** for the case timeline.
@@ -69,5 +75,31 @@ Record cases against the approved requirements and run the applicable [verificat
 | Deliver financial submissions | An authorized Portal user submits a Claim or Forecast against a published agreement. Verify native draft creation, duplicate pulls, lost acknowledgment, denied identity, and same-record corrections. |
 | Deliver a Funding Application | A linked Portal applicant submits against a published Opportunity. Verify field mapping, protected status, group claim, complete evidence, concurrent retries, conflict outcomes, and recovery after fixing mappings. |
 | Review and revise an Intake | Staff open Profile, Application, Requests, and History directly or through navigation. Verify read-only and authorized edit states, shared-file access, denied private files, reply, return, resubmit, and prior revisions remaining visible. |
+| Acknowledge a Portal application Intake | After a linked applicant submits all forms, the agency connector posts to `/v1/integration/submissions/:id/receipts` with the exact export sequence, revision and pinned link. Stage or block the aggregate under item ID `application`, then acknowledge the committed Intake. An acknowledgment sets both Portal native references in one transaction. Exact retries return the same receipt, and a resubmission targets the same Intake. An invalid outcome, mismatched export or link, inactive application, changed native target, unauthorized agency or connection, or backward transition leaves the native references untouched. Form-level receipts retain their own item IDs. |
+| View an application receipt | A Portal applicant with opportunity view access opens the submission receipt directly or from history. Before import the reference is absent. After import, reload shows the committed Intake reference in the receipt header in either language. Historical revisions keep their evidence and read the same reference. A user without subject access cannot read it. There is no additional control or cancellation on the receipt header. |
 
 Exercise both languages, keyboard and focus, narrow layouts, direct entry and reload, cancellation, and recovery where the journey exposes them. Use disposable databases, configured runtime roles, and fictional evidence.
+
+### Agency-shared Intake acceptance
+
+The December 3 outbound Intake requirement extends complete opportunity snapshots with optional `nativeApplications` metadata. A scoped connector sends only explicitly shared Intake records. Each opportunity accepts up to 250 distinct positive native decimal IDs with a proponent ID, UTC sharing timestamp and a nullable status with a bilingual label, supported colour and terminal flag. Manual Admin context cannot attach this metadata. Admin keeps the source list in its connection snapshot and writes only the matching entries to the scoped Portal publication. Portal returns the reference, status and UTC sharing date to an applicant with an explicit Application view grant. The catalogue reports availability and the workspace reads the current publication. Applicant exports use their existing context projection, which excludes the shared list.
+
+| Actor and entry | Expected outcome |
+| --- | --- |
+| Connector submits a complete snapshot and staff publishes an opportunity to an active verified link | Persist the validated source revision. Publish only Intake records for that exact agency, connection, opportunity and linked Proponent into the linked organization. Reject invalid or duplicate records without changing the last good publication. Refreshes replace the complete shared set. |
+| Applicant with Application view access opens Funding, selects the opportunity and opens Applications | The workspace shows agency-shared reference, status and sharing date separately from drafts and submitted forms, including when no applicant form is published. Direct entry and reload work in either language. The shared row has no editor, submission receipt, workflow action or cancellation. |
+| Other organization or applicant without the subject grant requests the opportunity directly | The API returns no shared metadata. Withdrawing a share, retiring the opportunity or removing/remapping the link removes the former projection when the replacement publication takes effect. Failed delivery keeps the last good publication and a retry cannot restore a superseded mapping. |
+| Linked applicant submits their own application | Persist the usual immutable form evidence and export. Agency-shared Intake metadata never enters the applicant export or creates a draft, submission or export of its own. |
+
+### Synced submission badge acceptance
+
+The December 3 default-private visibility authorization adds GET and PUT at `/v1/integration/submissions/:id/status-badge` for connectors with `submissions:ack`. A submitted record with both native references and its exact active verified link starts at badge revision zero with a null status. GET returns the current revision, link and native identity with the badge revision and status. PUT supplies that identity, the expected badge revision and the desired nullable status.
+
+| Actor and entry | Expected outcome |
+| --- | --- |
+| Connector reads a linked submission and sets or clears its badge | Persist the bilingual display badge and advance its independent revision. A retry with the exact current identity and desired state returns the current value. GET allows recovery after a lost response. |
+| Connector sends a stale revision, mismatched identity or request after link revocation, or uses another connection or an insufficient scope | Deny the operation before replay. A stale badge revision with a different desired value conflicts. No badge, sequence or lifecycle state changes. |
+| Applicant opens submission history or a receipt | Show the current authorized badge above the system indicators in English or French, including on narrow screens. The system indicators, withdrawal, correction and requests continue to use lifecycle state. Clearing, replacing the submitted revision, revoking or remapping the link removes the display while retaining audit evidence. No new applicant action or cancellation is introduced. |
+| Applicant with Application view access opens an opportunity with an agency-shared Intake | A shared record with null status still shows its reference, sharing date and shared state. Record sharing and status visibility have independent controls. |
+
+PUT returns the same snapshot shape as GET. Both native IDs must be present. Replacing a submission revision hides its previous badge and keeps the badge counter monotonic. Changing an active verified link clears its former badge values in Portal before the Admin link change commits. If Portal cannot clear the badge, the link change rolls back and can be retried. Portal also checks its current publication for the exact active link before projecting a badge. The submission audit tracks badge values and revision changes under the existing organization audience.
