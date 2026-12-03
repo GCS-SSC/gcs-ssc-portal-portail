@@ -10,16 +10,6 @@ body { margin: 0; font: var(--gcds-font-text); }
 
 .gc-shell { min-height: 100vh; display: flex; flex-direction: column; }
 .gc-shell gcds-top-nav { background: var(--gcds-bg-light); }
-.demo-strip { background: #f1f2f3; border-block: 1px solid #d6d9dc; font-size: .85em; }
-.demo-strip-inner {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--gcds-spacing-200);
-  padding-block: var(--gcds-spacing-300);
-}
-.demo-strip p { margin: 0; }
 dialog {
   max-width: min(42rem, calc(100vw - 2rem));
   padding: var(--gcds-spacing-400);

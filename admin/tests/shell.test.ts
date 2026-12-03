@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readRouteId, routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { localePathFor } from '../app/locales/common'
-import { ADMIN_DEMO_STORAGE_KEYS, clearAdminDemoStorage } from '../app/composables/useAdminDemo'
 
 describe('Administration shell boundaries', () => {
   test('language changes retain the same record, unrelated query and section', () => {
@@ -26,17 +25,5 @@ describe('Administration shell boundaries', () => {
 
   test('locale destinations stay within this independent app', () => {
     expect(() => localePathFor('https://portal.example.invalid/forms', 'en')).toThrow()
-  })
-  test('reset removes only Administration-owned keys', () => {
-    const entries = new Map(Object.values(ADMIN_DEMO_STORAGE_KEYS).map(key => [key, 'demo']))
-    entries.set('unrelated', 'keep')
-    expect(clearAdminDemoStorage({ removeItem: key => { entries.delete(key) } })).toEqual({ kind: 'complete' })
-    expect([...entries]).toEqual([['unrelated', 'keep']])
-  })
-  test('a blocked key does not prevent attempting the other owned key', () => {
-    const attempts: string[] = []
-    const result = clearAdminDemoStorage({ removeItem: key => { attempts.push(key); if (key === ADMIN_DEMO_STORAGE_KEYS.forms) throw new Error('denied') } })
-    expect(result).toEqual({ kind: 'temporary' })
-    expect(attempts).toEqual(Object.values(ADMIN_DEMO_STORAGE_KEYS))
   })
 })

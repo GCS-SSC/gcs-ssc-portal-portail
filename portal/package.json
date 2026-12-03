@@ -3,19 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nuxt dev --port 3000",
-    "build": "nuxt generate",
-    "preview": "nuxt preview --port 3000",
+    "dev": "bun ../scripts/dev.ts",
+    "build": "nuxt build",
     "prepare": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "lint:currency": "bun scripts/lint-currency.ts",
-    "test": "bun run lint:currency && bun test tests",
-    "dev:server": "GCS_PORTAL_MODE=production nuxt dev --port 3000",
-    "build:server": "GCS_PORTAL_MODE=production nuxt build",
-    "typecheck:server": "GCS_PORTAL_MODE=production nuxt typecheck",
+    "test": "bun test tests",
     "migrate": "bun ../scripts/migrate.ts portal"
   },
   "dependencies": {
+    "@gcs-ssc-portal-portail/audit": "workspace:*",
     "@gcds-core/components": "1.7.0",
     "@gcs-ssc-portal-portail/authorization": "workspace:*",
     "@gcs-ssc-portal-portail/forms": "workspace:*",

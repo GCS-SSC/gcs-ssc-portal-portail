@@ -8,50 +8,6 @@ permissions:
   contents: read
 
 jobs:
-  static:
-    name: Static demo (${{ matrix.app }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [admin, portal]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - run: bun install --frozen-lockfile
-      - run: bun run --cwd "${{ matrix.app }}" typecheck
-      - run: bun run --cwd "${{ matrix.app }}" test
-      - run: bun run --cwd "${{ matrix.app }}" build
-      - run: test -f "${{ matrix.app }}/.output/public/200.html"
-      - run: bun x playwright install --with-deps chromium
-      - name: Run static browser journeys
-        env:
-          DEMO_APP: ${{ matrix.app }}
-        run: |
-          if [[ "$DEMO_APP" == admin ]]; then
-            export ADMIN_STATIC_ORIGIN=http://127.0.0.1:4174
-            origin="$ADMIN_STATIC_ORIGIN"
-            bun admin/scripts/serve-static.ts &
-            spec=tests/e2e/admin-journeys.spec.ts
-            filter='generated Admin demo'
-          else
-            export TEST_PORTAL_STATIC_ORIGIN=http://127.0.0.1:4173
-            origin="$TEST_PORTAL_STATIC_ORIGIN"
-            python3 -m http.server 4173 --bind 127.0.0.1 --directory portal/.output/public &
-            spec=tests/e2e/applicant-journeys.spec.ts
-            filter='static applicant|static owner'
-          fi
-          host_pid=$!
-          trap 'kill "$host_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --retry 10 --retry-connrefused "$origin/" >/dev/null
-          bun x playwright test "$spec" --grep "$filter"
-
-
   production:
     name: Production runtime and policy
     runs-on: ubuntu-latest
@@ -68,10 +24,8 @@ jobs:
       - run: bun run lint
       - run: bun run test:coverage
       - run: bun run lint:rules
-      - run: bun run typecheck:server
-      - run: bun run build:admin:server
-      - run: bun run build:portal:server
+      - run: bun run typecheck
+      - run: bun run build
       - run: bun run test:production
-      - run: DEMO_VERIFY_ONLY=1 bun run demo:postgres
       - run: bun x playwright install --with-deps chromium
       - run: bun run test:e2e

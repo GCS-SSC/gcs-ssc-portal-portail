@@ -1,3 +1,4 @@
+import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
@@ -116,6 +117,7 @@ export const acknowledge = defineEventHandler(async event => {
         fail(409, 'Native receipt does not match the current mapped item')
       const nativeId = input.outcome.nativeId
       await transaction(portalPublisher(), async portal => {
+        await inheritTransactionAttribution(db, portal)
         const submission = await getScopedSubmission(portal, scope, submissionId)
         if ((submission.native_id && submission.native_id !== nativeId) || submission.revision !== input.revision)
           fail(409, 'Native target or submission revision changed')
@@ -177,6 +179,7 @@ export const projectFollowUp = defineEventHandler(async event => {
     if (scope.agencyId !== external.agencyId || scope.connectionId !== external.connectionId) fail(409, 'Connection scope changed')
     if (!await liveLink(db, scope, input.linkId, input.linkRevision)) fail(409, 'Follow-up link changed')
     return transaction(portalPublisher(), async portal => {
+      await inheritTransactionAttribution(db, portal)
       const submission = await getScopedSubmission(portal, scope, submissionId)
       if (submission.link_id !== input.linkId || submission.link_revision !== input.linkRevision
         || submission.native_id !== input.nativeId || (submission.native_submission_id && submission.native_submission_id !== input.nativeSubmissionId))

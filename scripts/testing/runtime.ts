@@ -11,6 +11,7 @@ if (!adminOrigin || !portalOrigin || !rootEmail || !rootPassword) {
 }
 
 class RuntimeClient {
+  requestId: string | null = null
   private cookies = new Map<string, string>()
 
   constructor(private origin: string, private token?: string) {}
@@ -22,6 +23,7 @@ class RuntimeClient {
     const cookie = [...this.cookies.entries()].map(([key, value]) => key + '=' + value).join('; ')
     if (cookie) headers.set('cookie', cookie)
     const result = await fetch(new URL(path, this.origin), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    this.requestId = result.headers.get('x-request-id')
     for (const header of result.headers.getSetCookie()) {
       const [pair] = header.split(';')
       const delimiter = pair.indexOf('=')
@@ -42,9 +44,16 @@ const applicantEmail = 'member-' + fixture + '@example.test'
 const applicantPassword = 'test-only-member-' + fixture
 
 await admin.request('/api/access', { status: 401 })
+await admin.request('/api/audit', { status: 401 })
+await admin.request('/api/audit/access', { status: 401 })
+const staff = new RuntimeClient(adminOrigin)
 await admin.request('/api/auth/sign-in/email', { method: 'POST', body: { email: rootEmail, password: rootPassword } })
 await admin.request('/api/access')
 await admin.request('/api/access/accounts', { method: 'POST', status: 201, body: { name: 'Fictional Staff', email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
+
+await staff.request('/api/auth/sign-in/email', { method: 'POST', body: { email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
+await staff.request('/api/audit?source=portal', { status: 403 })
+await staff.request('/api/audit/access?source=portal', { status: 403 })
 
 await owner.request('/api/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Owner', email: ownerEmail, password: applicantPassword } })
 const organization = await owner.request('/api/organizations', { method: 'POST', status: 201, body: { name: 'Test Organization ' + fixture } })
@@ -435,6 +444,7 @@ assert.equal(applicationFeed.entries[0].payload.items[0].delivery.kind, 'evidenc
 
 const deploymentDatabase = process.env.PORTAL_MIGRATION_DATABASE_URL
 assert.ok(deploymentDatabase, 'Use the disposable PostgreSQL test runner')
+let failedPublicationRequestId: string | null = null
 const maintenance = new Pool({ connectionString: deploymentDatabase })
 const recoveryPublicationId = applicationPublicationId + '-recover'
 const recoveryPublication = {
@@ -444,6 +454,7 @@ const recoveryPublication = {
 try {
   await maintenance.query('REVOKE INSERT ON business.publications FROM portal_publisher')
   await admin.request(agencyPath + '/publications', { method: 'POST', status: 503, body: recoveryPublication })
+  failedPublicationRequestId = admin.requestId
   assert.equal((await applicant.request(opportunityPath + '/publication')).publicationId, applicationPublicationId)
 } finally {
   await maintenance.query('GRANT INSERT ON business.publications TO portal_publisher')
@@ -484,3 +495,72 @@ assert.equal(archivedApplication.items[0].formRevision, 1)
 await admin.request('/api/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })
 process.stdout.write('Scoped publication, source refresh, recovery after failure, applicant submission, immutable history, exact Claim and quarterly amounts, balance re-review, return pickup, information replies, linked opportunity delivery and retirement, export, receipt replay and revocation passed.\n')
+
+const auditAdmin = new Pool({ connectionString: process.env.ADMIN_MIGRATION_DATABASE_URL })
+const auditPortal = new Pool({ connectionString: process.env.PORTAL_MIGRATION_DATABASE_URL })
+try {
+  const membership = (await auditPortal.query(
+    `SELECT actor_id, request_id, after_key, after_values
+     FROM audit.change_event WHERE relation = 'public.portal_membership' AND after_scope = $1
+       AND after_values = '{"role":"owner"}'::jsonb`,
+    [organization.id],
+  )).rows[0]
+  assert.ok(membership?.request_id)
+  assert.equal(membership.actor_id, membership.after_key.user_id)
+  assert.deepEqual(membership.after_values, { role: 'owner' })
+
+  const adminPublication = (await auditAdmin.query(
+    `SELECT actor_id, request_id, after_values
+     FROM audit.change_event WHERE relation = 'business.publications' AND operation = 'INSERT'
+       AND after_scope = $1 AND after_key->>'publication_id' = $2`,
+    [agencyId, publicationId],
+  )).rows[0]
+  const portalPublication = (await auditPortal.query(
+    `SELECT actor_id, request_id, database_actor, after_values
+     FROM audit.change_event WHERE relation = 'business.publications' AND operation = 'INSERT'
+       AND after_scope = $1 AND after_key->>'id' = $2`,
+    [organization.id, publicationId],
+  )).rows[0]
+  assert.ok(adminPublication?.actor_id)
+  assert.ok(adminPublication.request_id)
+  assert.equal(portalPublication.actor_id, adminPublication.actor_id)
+  assert.equal(portalPublication.request_id, adminPublication.request_id)
+  assert.equal(portalPublication.database_actor, 'admin_portal_runtime')
+  assert.deepEqual(Object.keys(portalPublication.after_values), ['sequence'])
+  const portalAudit = await admin.request('/api/audit?source=portal&operation=INSERT&requestId=' + adminPublication.request_id)
+  assert.ok(portalAudit.items.some((item: { after_key?: { id?: string } }) => item.after_key?.id === publicationId))
+  const accessPath = '/api/audit/access?source=admin&requestId=' + adminPublication.request_id
+  let queryObserved = false
+  for (let attempt = 0; attempt < 20 && !queryObserved; attempt++) {
+    const history = await admin.request(accessPath)
+    queryObserved = history.items.some((item: { target: string; operation: string; transaction_outcome: string; actor_id: string }) =>
+      item.target === 'portal' && item.operation === 'INSERT' && item.transaction_outcome === 'committed'
+      && item.actor_id === adminPublication.actor_id)
+    if (!queryObserved) await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  assert.ok(queryObserved, 'Expected a correlated access event for the publisher write')
+  assert.ok(failedPublicationRequestId)
+  const failedHistory = await admin.request('/api/audit/access?source=admin&outcome=failed&requestId=' + failedPublicationRequestId)
+  assert.ok(failedHistory.items.some((item: { target: string; operation: string; transaction_outcome: string }) =>
+    item.target === 'portal' && item.operation === 'INSERT' && item.transaction_outcome === 'rolled_back'))
+  const portalAccess = await admin.request('/api/audit/access?source=portal&requestId=' + membership.request_id)
+  assert.ok(portalAccess.items.some((item: { actor_id: string; operation: string }) =>
+    item.actor_id === membership.actor_id && item.operation === 'INSERT'))
+
+  const client = await auditPortal.connect()
+  try {
+    await client.query('BEGIN')
+    const predicate = "relation = 'public.portal_organization' AND operation = 'DELETE' AND before_scope = $1"
+    const scratchId = randomUUID()
+    await client.query("INSERT INTO public.portal_organization (id, name) VALUES ($1, 'Rollback fixture')", [scratchId])
+    await client.query('DELETE FROM public.portal_organization WHERE id = $1', [scratchId])
+    assert.equal((await client.query('SELECT id FROM audit.change_event WHERE ' + predicate, [scratchId])).rowCount, 1)
+    await client.query('ROLLBACK')
+    assert.equal((await client.query('SELECT id FROM audit.change_event WHERE ' + predicate, [scratchId])).rowCount, 0)
+  } finally {
+    client.release()
+  }
+} finally {
+  await Promise.all([auditAdmin.end(), auditPortal.end()])
+}
+process.stdout.write('Audit membership attribution, cross-database publication correlation, allowed fields and rollback passed.\n')

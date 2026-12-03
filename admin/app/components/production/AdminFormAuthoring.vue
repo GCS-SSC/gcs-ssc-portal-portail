@@ -9,9 +9,9 @@ import type { ContextRevision, FormRevision } from '~/domain/production'
 import { formsCopy } from '~/locales/forms'
 import { productionCopy } from '~/locales/production'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
-import FormEditor from '~/components/forms/FormEditor.vue'
-import { FormPreview } from '@gcs-ssc-portal-portail/forms/components'
+import { FormEditor, FormPreview } from '@gcs-ssc-portal-portail/forms/components'
 
+const makeQuestionId = () => `q_${crypto.randomUUID()}`
 const props = defineProps<{ agencyId: string; formId: string; initial?: FormRevision; context?: ContextRevision; writable: boolean }>()
 const emit = defineEmits<{ saved: [form: FormRevision] }>()
 const { locale, t } = useLocale()
@@ -120,8 +120,8 @@ async function closePreview() {
       <option v-for="item in years" :key="item.fiscalYearId" :value="item.fiscalYearId">{{ item.balance.periodStart }} · {{ displayRecordId('fiscalYear', item.fiscalYearId) }}</option>
     </gcds-select>
     <FormEditor ref="editor" v-model:definition="definition" v-model:next-question-sequence="nextQuestionSequence"
-      :agency-id="agencyId" :issues="issues" :can-publish="false"
-      :production="{ financial, reference: context?.contextId, saving: busy }" @save="save" @preview="openPreview" />
+      :locale="locale" :issues="issues" :financial="financial" :financial-reference="context?.contextId"
+      :saving="busy" :make-question-id="makeQuestionId" @save="save" @preview="openPreview" />
   </template>
   <dialog ref="discardDialog" aria-labelledby="production-discard-title" @cancel.prevent="resolveDiscard(false)">
     <h2 id="production-discard-title">{{ t('discardTitle') }}</h2>

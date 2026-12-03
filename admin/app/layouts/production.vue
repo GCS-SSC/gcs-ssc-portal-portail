@@ -17,15 +17,17 @@ useHead({ htmlAttrs: { lang: locale } })
 
 const navigation = [
   { path: '/workspace', label: 'workspace' },
+  { path: '/access-log', label: 'accessLog' },
+  { path: '/audit', label: 'audit' },
   { path: '/access', label: 'access' },
   { path: '/funding', label: 'funding' },
   { path: '/organizations', label: 'organizations' },
   { path: '/forms', label: 'forms' },
 ] as const
-const visibleNavigation = computed(() => navigation.filter(item => item.path !== '/access' || auth.profile.value?.isRoot))
+const visibleNavigation = computed(() => navigation.filter(item => !['/access', '/audit', '/access-log'].includes(item.path) || auth.profile.value?.isRoot))
 function destination(path: string) {
   const agency = route.value.query.agency
-  return localePath(typeof agency === 'string' && path !== '/access' && path !== '/workspace' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
+  return localePath(typeof agency === 'string' && !['/access', '/audit', '/access-log'].includes(path) && path !== '/workspace' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
 }
 
 function focusMain() { document.getElementById('main-content')?.focus({ preventScroll: true }) }

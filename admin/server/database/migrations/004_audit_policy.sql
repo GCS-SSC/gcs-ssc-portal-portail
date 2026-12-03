@@ -1,0 +1,12 @@
+SELECT audit.track_table('public.admin_agency', 'id', ARRAY['id'], ARRAY['source']);
+SELECT audit.track_table('public.admin_agency_grant', 'agency_id', ARRAY['agency_id', 'user_id'], ARRAY['role']);
+SELECT audit.track_table('public.agency_integration_connection', 'agency_id', ARRAY['id'], ARRAY[]::text[]);
+SELECT audit.track_table('public.agency_integration_key', 'agency_id', ARRAY['id'], ARRAY['revoked_at']);
+SELECT audit.track_table('business.links', 'agency_id', ARRAY['agency_id', 'link_id', 'revision'], ARRAY['active']);
+SELECT audit.track_table('business.forms', 'agency_id', ARRAY['agency_id', 'form_id', 'revision'], ARRAY[]::text[]);
+SELECT audit.track_table('business.publications', 'agency_id', ARRAY['agency_id', 'publication_id'], ARRAY['delivered_at']);
+SELECT audit.track_table('business.receipts', 'agency_id', ARRAY['agency_id', 'connection_id', 'submission_id', 'export_sequence', 'item_id', 'outcome_stage'], ARRAY[]::text[]);
+SELECT audit.track_table('business.contexts', 'agency_id', ARRAY['agency_id', 'source_id', 'context_id', 'revision'], ARRAY[]::text[]);
+SELECT audit.track_table('business.context_batches', 'agency_id', ARRAY['agency_id', 'connection_id', 'batch_id'], ARRAY['revision']);
+SELECT audit.track_table('business.manual_funding', 'agency_id', ARRAY['agency_id'], ARRAY['revision']);
+SELECT audit.track_table('public.admin_access_audit', 'agency_id', ARRAY['id'], ARRAY['actor_id', 'action', 'target_id']);

@@ -12,21 +12,12 @@ const props = defineProps<{
   records: readonly Readonly<FundingRecord>[]
   editable: boolean
   save: (input: SaveFunding) => string | null | Promise<string | null>
-  demo?: {
-    storageStatus: 'ready' | 'temporary' | 'recovery'
-    generation: number
-    actorId: string | null
-    setDirty: (value: boolean) => void
-    requestDiscard: () => Promise<boolean>
-  }
 }>()
 const route = useRoute()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => fundingCopy[locale.value])
 const production = computed(() => productionCopy[locale.value])
-const source = computed(() => props.demo
-  ? (props.activeAgency?.source === 'extension' ? copy.value.extension : copy.value.manual)
-  : production.value.manual)
+const source = computed(() => production.value.manual)
 const recordId = computed(() => readRouteId('record', route.query.record))
 const byId = computed(() => new Map(props.records.map(item => [item.id, item])))
 const record = computed(() => typeof recordId.value === 'string' ? byId.value.get(recordId.value) : undefined)
@@ -50,7 +41,7 @@ function isCatalogueKind(kind: FundingKind): kind is typeof catalogueKinds[numbe
 }
 function recordPath(id?: string) {
   const query = new URLSearchParams()
-  if (!props.demo && props.activeAgency) query.set('agency', props.activeAgency.id)
+  if (props.activeAgency) query.set('agency', props.activeAgency.id)
   if (id !== undefined) query.set('record', id)
   return localePath(query.size ? `/funding?${query}` : '/funding')
 }
@@ -121,12 +112,10 @@ function closeEditor(restoreFocus = true) {
 
 function setDirty(value: boolean) {
   dirty.value = value
-  props.demo?.setDirty(value)
 }
 
 function confirmDiscard() {
   if (pending.value || decideDiscard) return false
-  if (props.demo) return props.demo.requestDiscard()
   if (!dirty.value || !discard.value) return true
   discard.value.showModal()
   return new Promise<boolean>(resolve => { decideDiscard = resolve })
@@ -187,12 +176,8 @@ onBeforeRouteUpdate(async (to, from) => {
   closeEditor(false)
   return true
 })
-onBeforeRouteLeave(() => props.demo ? true : confirmDiscard())
+onBeforeRouteLeave(confirmDiscard)
 onBeforeUnmount(() => finishDiscard(false))
-watch([() => props.demo?.actorId, () => props.demo?.generation], () => {
-  if (draft.value) closeEditor(false)
-  saved.value = false
-})
 watch(recordId, async () => {
   saved.value = false
   await nextTick()
@@ -202,25 +187,16 @@ watch(recordId, async () => {
 </script>
 
 <template>
-  <article ref="article" class="funding" :tabindex="demo ? undefined : -1">
-    <div v-if="demo" ref="recordHeading" tabindex="-1"><DemoPageHeading :title="copy.funding" /></div>
+  <article ref="article" class="funding" tabindex="-1">
     <p v-if="!activeAgency">{{ copy.root }}</p>
     <template v-else>
-      <p v-if="demo" class="agency"><strong>{{ activeAgency.name }}</strong><br>{{ source }}</p>
-      <p v-if="demo && activeAgency.source === 'manual' && demo.storageStatus !== 'ready'" role="status">
-        {{ demo.storageStatus === 'recovery' ? copy.recovery : copy.temporary }}
-      </p>
-      <p v-if="saved" role="status">{{ demo ? (demo.storageStatus === 'ready' ? copy.saved : copy.savedTemporary) : copy.savedProduction }}</p>
-
-      <Teleport v-if="demo && recordId !== undefined" to="#admin-record-breadcrumbs" defer>
-        <DemoBreadcrumbs :lang="locale" :items="breadcrumbs" />
-      </Teleport>
-      <DemoBreadcrumbs v-else-if="recordId !== undefined" :lang="locale" :items="breadcrumbs" />
+      <p v-if="saved" role="status">{{ copy.savedProduction }}</p>
+      <DemoBreadcrumbs v-if="recordId !== undefined" :lang="locale" :items="breadcrumbs" />
       <p v-if="recordId !== undefined && !record" role="status">{{ copy.missing }}</p>
       <template v-else>
         <section v-if="record" aria-labelledby="funding-record-title">
 
-          <h2 id="funding-record-title" :ref="demo ? undefined : 'recordHeading'" :tabindex="demo ? undefined : -1">{{ record.title[locale] }}</h2>
+          <h2 id="funding-record-title" ref="recordHeading" tabindex="-1">{{ record.title[locale] }}</h2>
           <p v-if="record.description">{{ record.description[locale] }}</p>
           <p class="record-kind">{{ copy.kinds[record.kind] }}</p>
           <dl>
@@ -233,12 +209,6 @@ watch(recordId, async () => {
             <gcds-button v-if="editable" type="button" size="small" button-role="secondary" :lang="locale" @gcdsClick="openEditor($event, record.kind, record)">
               {{ copy.edit }}
             </gcds-button>
-            <NuxtLink v-if="demo && record.kind === 'opportunity'" class="context-link" :to="localePath(`/forms?opportunity=${encodeURIComponent(record.id)}`)">
-              {{ copy.design }}
-            </NuxtLink>
-            <NuxtLink v-if="demo && (record.kind === 'stream' || (record.kind === 'agreement' && parent))" class="context-link" :to="localePath(`/forms?stream=${encodeURIComponent(record.kind === 'stream' ? record.id : parent?.id ?? '')}`)">
-              {{ copy.designStream }}
-            </NuxtLink>
           </div>
           <slot name="record" :record="record" :parent="parent" />
         </section>
@@ -284,12 +254,12 @@ watch(recordId, async () => {
           <gcds-input v-if="draft.kind === 'lineItem'" id="funding-amount" input-id="funding-amount" name="funding-amount" :label="copy.amount" :hint="copy.amountHint" :value="draft.amount" :lang="locale" :error-message="invalidAmount ? copy.invalidAmount : ''" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'amount')" />
           <slot v-if="failed" name="save-error"><p role="alert">{{ copy.failed }}</p></slot>
           <div class="dialog-actions">
-            <gcds-button type="submit" :lang="locale" :disabled="pending">{{ demo ? copy.save : copy.saveProduction }}</gcds-button>
+            <gcds-button type="submit" :lang="locale" :disabled="pending">{{ copy.saveProduction }}</gcds-button>
             <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="closeEditor()">{{ copy.cancel }}</gcds-button>
           </div>
         </form>
       </dialog>
-      <dialog v-if="!demo" ref="discard" aria-labelledby="funding-discard-title" aria-describedby="funding-discard-description"
+      <dialog ref="discard" aria-labelledby="funding-discard-title" aria-describedby="funding-discard-description"
         @cancel.prevent="finishDiscard(false)">
         <h2 id="funding-discard-title">{{ t('discardTitle') }}</h2>
         <p id="funding-discard-description">{{ t('discardDescription') }}</p>

@@ -1,5 +1,7 @@
 # UI conventions
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 Portal tables generally offer filtering. The Agreement Profile fiscal-year summary displays all years without a filter. Use the [GCDS Table filter](https://design-system.canada.ca/en/components/table/) for tables without a dedicated search. Communications and Revisions provide an inline search and separate column filters for topic, status, and date. The filter button shows the applied count, and the page lists active filters with individual remove and clear-all controls. Claim expense and Forecast breakdown tables use the same filter dialog with a keyword field and structured Category, Subsection, and Line item dropdowns. Filters narrow visible rows without changing submission totals. The Agreements catalogue retains its dedicated record search.
 
 The Claim workspace follows the Figma record header, step headings, form and table layout, conversation, and version cards in the shared Portal layout. It uses GCDS Select, Textarea, Input, Table, File Uploader, Details, Notice, and Button with locally scoped spacing. The claim header shows the agreement, access role, and status. Status history uses the GCDS Details disclosure. The expense correction index uses local links to move to the corresponding editable row before focusing its heading. The request correction uses GCDS Error Summary for its mounted response field. The native withdrawal dialog confirms the selected record.
@@ -13,6 +15,8 @@ People and profile uses the shared sidebar beside the page title. A GCDS Table c
 The Portal uses a default Nuxt layout for its GCDS header, language toggle, footer and Reset demo dialog. Login, Home and Agreements reuse the page heading. Home uses a task panel and reusable record rows with page-owned request, draft, and submission fixtures. Portal uses GCDS Breadcrumbs in the shared layout. Follow the [breadcrumb convention](portal-navigation.md#breadcrumbs) for parent links and Figma placement. Agreements uses GCDS Input and Table with a slotted Vue link for each record. The [Agreements empty state](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-35451) uses GCDS Notice and a Clear search button. GCDS Table 1.7.0 provides a built-in empty row with fixed copy, so the mockup’s desktop column labels are rendered as visual text when there are no records. The Figma [Home](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3232-471) and [Agreements list](https://www.figma.com/design/7w4nSPIwdLCUnMn5T6rUnq/Portal?node-id=3288-30945) are the visual references for these views.
 
 - Rules for Portal and Administration features. Sibling component APIs, helpers, and route contracts remain references rather than dependencies.
+
+Production Admin uses two separate shell links for [Audit and Access Log](audit.md). Both use GC Design System Select, Input, Button and Table. Details use the existing labelled native dialog pattern with Escape dismissal and focus restoration.
 
 ## Interaction plan
 

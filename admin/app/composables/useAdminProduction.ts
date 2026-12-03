@@ -5,10 +5,6 @@ const sessionSchema = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
 }).nullable()
 
-export function isProductionAdmin() {
-  return useRuntimeConfig().public.production === true
-}
-
 export function adminInput(event: Event) {
   return event instanceof CustomEvent && typeof event.detail === 'string' ? event.detail : ''
 }

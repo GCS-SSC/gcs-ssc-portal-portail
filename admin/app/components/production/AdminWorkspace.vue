@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import AdminAudit from './AdminAudit.vue'
 import AdminProvisioning from './AdminProvisioning.vue'
 import AdminAgencyWorkspace from './AdminAgencyWorkspace.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ section: 'workspace' | 'access' | 'funding' | 'organizations' | 'forms' | 'unavailable' }>()
+const props = defineProps<{ section: 'workspace' | 'access-log' | 'audit' | 'access' | 'funding' | 'organizations' | 'forms' | 'unavailable' }>()
 const { locale, t, localePath } = useLocale()
 const route = useRoute()
 const router = useRouter()
@@ -38,6 +39,10 @@ function selectAgency(event: Event) {
         </ul>
       </li>
     </ul>
+  </template>
+  <template v-else-if="section === 'audit' || section === 'access-log'">
+    <AdminAudit v-if="profile?.isRoot" :kind="section === 'audit' ? 'change' : 'access'" />
+    <template v-else><DemoPageHeading :title="t(section === 'audit' ? 'audit' : 'accessLog')" /><AdminRequestError code="forbidden" /></template>
   </template>
   <template v-else-if="section === 'access'">
     <AdminProvisioning v-if="profile?.isRoot" />

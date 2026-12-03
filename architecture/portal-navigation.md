@@ -1,5 +1,7 @@
 # Portal navigation
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-profile`, `/funding`, and seeded agreement, claim, and forecast pages as static files. Sign-in opens Home, and direct entry uses the default fictional identity. The following table describes the approved routes for the full Portal and the mock application route.
 
 
@@ -88,12 +90,6 @@ The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-p
 - Agreement, Funding, and Settings retain mounted-H2 hash/direct-entry/Back/Forward handling. Local capture-phase guards request heading focus for ordinary repeated activation when the selected hash is unchanged. Modified/non-primary, download, and non-self-targeted activations retain native handling; an already-cancelled activation remains cancelled. The guard neither cancels navigation nor changes the URL, and makes no claim about a future later-bubble cancellation handler.
 - Existing locale/query handling, first activation, permissions, record identity, profile drafts, and grant selections remain. Settings keeps Permissions conditional on its management section. Both Funding section links, Your applications and the empty-history Find funding return, use the scoped 44px minimum-height treatment. Built verification must measure both clickable rectangles, wrapping, and the added H1-to-search/search-position geometry.
 
-## Static entry
+## Server entry
 
-- Portal uses `ssr: false` and `nuxt generate`. No application server or API is required after generation.
-- `portal/nuxt.config.ts` derives agreement and claim prerender entries from the fictional agreement fixtures. The current rebuild generates Home, Agreements, each seeded agreement overview and its Claim and Forecast workspaces. Nuxt also generates the root entry.
-- Browser-created records cannot have generated HTML ahead of time. The static host must serve existing files first and fall back to the generated SPA entry for application routes.
-- A reload on a browser-created record restores it from local state after the SPA loads. Missing, reset, or inaccessible records need an explicit recovery view.
-- Administration and Portal each publish their own `.output/public/` directory at an independent origin root. Directory names do not imply URL prefixes.
-
-The route table matches the implemented page tree. Browser verification must cover direct entry and reload on both seeded and locally created records; generated entries alone do not prove host fallback behavior.
+Nuxt serves Portal at its own origin root. Direct links and reloads resolve records through the organization-scoped API. A missing or inaccessible record shows an unavailable state. Verify direct entry and reload with records persisted in PostgreSQL. [Runtime setup](production-runtime.md)

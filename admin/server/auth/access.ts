@@ -1,3 +1,4 @@
+import { attributeTransaction, auditActor } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
 import { createError, getHeader } from 'h3'
 import type { H3Event } from 'h3'
@@ -61,5 +62,8 @@ export async function requireIntegrationAccess(event: H3Event, operation: Integr
   if (!key.operations.includes(operation)) {
     throw createError({ statusCode: 403, statusMessage: 'Integration operation denied' })
   }
+  const actorId = 'integration:' + key.keyId
+  auditActor(event, actorId)
+  if (transaction) await attributeTransaction(transaction, event, actorId)
   return { keyId: key.keyId, agencyId: key.agencyId, connectionId: key.connectionId }
 }

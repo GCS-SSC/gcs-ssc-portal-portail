@@ -1,5 +1,7 @@
 # Portal lifecycle and state
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 The rebuilt Portal shares the selected demo identity across page navigation in memory. Reloading starts a new session. Reset demo restores the default alias. Agreement records are read-only fixtures owned by the Agreements page. The Funding mockup uses the application state below. The lifecycle and local state sections retain the approved contract for the full Portal.
 
 ## Funding mockup

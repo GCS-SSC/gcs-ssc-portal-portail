@@ -3,9 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+if [[ $# -gt 0 && "$1" != --browser ]]; then
+  printf 'Usage: %s [--browser [Playwright options]]\n' "$0" >&2
+  exit 2
+fi
+
 for app in admin portal; do
-  if [[ ! -f "$app/.output-server/server/index.mjs" ]]; then
-    printf 'Build the %s server first with bun run build:%s:server\n' "$app" "$app" >&2
+  if [[ ! -f "$app/.output/server/index.mjs" ]]; then
+    printf 'Build the server first with bun run --cwd %s build\n' "$app" >&2
     exit 1
   fi
 done
@@ -24,11 +29,12 @@ if [[ "$admin_test_port" == "$portal_test_port" ]]; then
 fi
 
 database_suffix=
-if [[ "${1:-}" == '--demo' || "${1:-}" == '--browser' ]]; then database_suffix=_demo; fi
+if [[ "${1:-}" == '--browser' ]]; then database_suffix=_demo; fi
 database_admin="gcs_admin${database_suffix}"
 database_portal="gcs_portal${database_suffix}"
 run_dir="$(mktemp -d)"
 database_container=
+access_container=
 admin_pid=
 portal_pid=
 cleanup() {
@@ -37,6 +43,7 @@ cleanup() {
   if [[ -n "$admin_pid" ]]; then kill "$admin_pid" 2>/dev/null || true; fi
   if [[ -n "$portal_pid" ]]; then kill "$portal_pid" 2>/dev/null || true; fi
   if [[ -n "$database_container" ]]; then docker stop "$database_container" >/dev/null || true; fi
+  if [[ -n "$access_container" ]]; then docker stop "$access_container" >/dev/null || true; fi
   if (( test_result != 0 )); then
     for runtime_log in "$run_dir"/*.log; do
       if [[ -f "$runtime_log" ]]; then cat "$runtime_log" >&2; fi
@@ -61,15 +68,13 @@ sed -e "s/gcs_admin/$database_admin/g" -e "s/gcs_portal/$database_portal/g" scri
   docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres
 export ADMIN_MIGRATION_DATABASE_URL="postgres://postgres:disposable-postgres-test@127.0.0.1:$database_port/$database_admin"
 export PORTAL_MIGRATION_DATABASE_URL="postgres://postgres:disposable-postgres-test@127.0.0.1:$database_port/$database_portal"
+bun run migrate:admin
+bun run migrate:portal
+bun run migrate:admin
+bun run migrate:portal
 if [[ -n "$database_suffix" ]]; then
   export DEMO_PASSWORD="${DEMO_PASSWORD:-$(openssl rand -hex 16)}"
-  bun run seed:postgres
-  bun run seed:postgres
-else
-  bun run migrate:admin
-  bun run migrate:portal
-  bun run migrate:admin
-  bun run migrate:portal
+  bun scripts/testing/seed-browser.ts
 fi
 
 docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$database_admin" < scripts/testing/grant-admin-runtime.sql
@@ -79,9 +84,13 @@ role_results="$(docker exec "$database_container" psql -v ON_ERROR_STOP=1 -U pos
 SELECT has_database_privilege('portal_runtime','$database_admin','CONNECT'),
        has_table_privilege('admin_portal_runtime','business.drafts','SELECT'),
        has_table_privilege('admin_portal_runtime','public.account','SELECT'),
-       has_table_privilege('admin_portal_runtime','business.publications','INSERT');
+       has_table_privilege('admin_portal_runtime','business.publications','INSERT'),
+       has_table_privilege('admin_portal_runtime','audit.change_event','SELECT'),
+       has_table_privilege('portal_runtime','audit.change_event','SELECT'),
+       has_table_privilege('admin_portal_audit_reader','audit.change_event','SELECT'),
+       has_table_privilege('admin_portal_audit_reader','business.submissions','SELECT');
 ")"
-[[ "$role_results" == 'f|f|f|t' ]]
+[[ "$role_results" == 'f|f|f|t|f|f|t|f' ]]
 
 if [[ -z "$database_suffix" ]]; then
   export TEST_ADMIN_ROOT_EMAIL='root@example.test'
@@ -90,16 +99,38 @@ if [[ -z "$database_suffix" ]]; then
     ADMIN_DATABASE_URL="$ADMIN_MIGRATION_DATABASE_URL" bun admin/server/auth/provision-root.ts > /dev/null
 fi
 
+access_container="$(docker run --detach --rm --publish 127.0.0.1::5432 \
+  --env POSTGRES_PASSWORD=disposable-access-test \
+  postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b)"
+access_port="$(docker port "$access_container" 5432 | cut -d: -f2)"
+for attempt in {1..50}; do
+  if docker exec "$access_container" pg_isready --host 127.0.0.1 --username postgres >/dev/null; then break; fi
+  sleep 0.2
+done
+docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < packages/audit/access.sql
+docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres <<'SQL'
+CREATE ROLE admin_audit_writer LOGIN PASSWORD 'admin-audit-writer-test';
+CREATE ROLE portal_audit_writer LOGIN PASSWORD 'portal-audit-writer-test';
+CREATE ROLE audit_reader LOGIN PASSWORD 'audit-reader-test';
+GRANT USAGE ON SCHEMA audit TO admin_audit_writer, portal_audit_writer, audit_reader;
+GRANT INSERT ON audit.access_event TO admin_audit_writer, portal_audit_writer;
+GRANT SELECT ON audit.access_event TO audit_reader;
+SQL
+export ADMIN_ACCESS_LOG_DATABASE_URL="postgres://admin_audit_writer:admin-audit-writer-test@127.0.0.1:$access_port/postgres"
+export PORTAL_ACCESS_LOG_DATABASE_URL="postgres://portal_audit_writer:portal-audit-writer-test@127.0.0.1:$access_port/postgres"
+export ADMIN_ACCESS_LOG_READER_DATABASE_URL="postgres://audit_reader:audit-reader-test@127.0.0.1:$access_port/postgres"
+
 export TEST_ADMIN_ORIGIN="http://127.0.0.1:$admin_test_port"
 export TEST_PORTAL_ORIGIN="http://127.0.0.1:$portal_test_port"
 ADMIN_DATABASE_URL="postgres://admin_runtime:admin-runtime-test@127.0.0.1:$database_port/$database_admin" \
 ADMIN_PORTAL_DATABASE_URL="postgres://admin_portal_runtime:admin-portals-test@127.0.0.1:$database_port/$database_portal" \
+ADMIN_PORTAL_AUDIT_DATABASE_URL="postgres://admin_portal_audit_reader:admin-portal-audit-test@127.0.0.1:$database_port/$database_portal" \
 ADMIN_AUTH_SECRET='disposable-admin-local-test-secret-0000' ADMIN_AUTH_URL="$TEST_ADMIN_ORIGIN" \
-NITRO_HOST=127.0.0.1 NITRO_PORT="$admin_test_port" node admin/.output-server/server/index.mjs > "$run_dir/admin.log" 2>&1 &
+NITRO_HOST=127.0.0.1 NITRO_PORT="$admin_test_port" node admin/.output/server/index.mjs > "$run_dir/admin.log" 2>&1 &
 admin_pid=$!
 PORTAL_DATABASE_URL="postgres://portal_runtime:portal-runtime-test@127.0.0.1:$database_port/$database_portal" \
 PORTAL_AUTH_SECRET='disposable-portal-local-test-secret-0000' PORTAL_AUTH_URL="$TEST_PORTAL_ORIGIN" \
-NITRO_HOST=127.0.0.1 NITRO_PORT="$portal_test_port" node portal/.output-server/server/index.mjs > "$run_dir/portal.log" 2>&1 &
+NITRO_HOST=127.0.0.1 NITRO_PORT="$portal_test_port" node portal/.output/server/index.mjs > "$run_dir/portal.log" 2>&1 &
 portal_pid=$!
 
 wait_for_runtime() {
@@ -121,7 +152,7 @@ wait_for_runtime "$portal_pid" "$TEST_PORTAL_ORIGIN" "$run_dir/portal.log"
 if [[ -z "$database_suffix" ]]; then
   bun scripts/testing/runtime.ts
 else
-  bun scripts/demo/check.ts
+  bun scripts/testing/check-browser-fixture.ts
   if [[ "${1:-}" == '--browser' ]]; then
     mkdir -p test-results
     browser_output="$(mktemp -d test-results/production.XXXXXXXX)"
@@ -129,10 +160,5 @@ else
     shift
     bun x playwright test --output "$browser_output" "$@"
     exit
-  fi
-  if [[ "${DEMO_VERIFY_ONLY:-}" != 1 ]]; then
-    printf 'Admin   %s  demo-admin@example.test\nPortal  %s  demo-applicant@example.test\nPassword for both  %s\nPress Ctrl-C to stop and discard the demo databases.\n' \
-      "$TEST_ADMIN_ORIGIN" "$TEST_PORTAL_ORIGIN" "$DEMO_PASSWORD"
-    wait -n "$admin_pid" "$portal_pid"
   fi
 fi

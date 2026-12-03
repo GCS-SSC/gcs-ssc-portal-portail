@@ -1,5 +1,7 @@
 # Delivery status
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 ## Simulated form designer and respondent journeys
 
 - Admin and Portal passed independent Nuxt type checks, configured tests, and static generation. Admin passed its GCDS and static-host checks.

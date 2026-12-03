@@ -1,5 +1,7 @@
 # Portal scope
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 The user approved the standalone Portal UX demo. This document records requirements; source and verification establish delivery status.
 
 On 2026-11-11, the user additionally approved Administration form development and explicit Portal-organization/internal-GCS-organization linking. [Administration scope](admin-scope.md) owns that later amendment. It supersedes the original Administration placeholder and form-authoring deferral for those Administration tasks; the Portal requirements and other exclusions remain. [Delivery status](delivery-status.md) separates verified results from unfinished coverage.

@@ -1,3 +1,4 @@
+import { attributeTransaction, auditActor } from '@gcs-ssc-portal-portail/audit'
 import { createError, getHeader, getRequestHeaders } from 'h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
@@ -23,12 +24,15 @@ export async function requireIdentity(event: H3Event, transaction?: PoolClient) 
   const identity = await pending
   if (!identity) throw createError({ statusCode: 401, statusMessage: 'Sign-in required' })
 
+  auditActor(event, identity.user.id)
+
   if (transaction) {
     const active = await transaction.query(
       'SELECT id FROM "session" WHERE id = $1 AND "userId" = $2 AND "expiresAt" > now() FOR SHARE',
       [identity.session.id, identity.user.id]
     )
     if (!active.rowCount) throw createError({ statusCode: 401, statusMessage: 'Sign-in required' })
+    await attributeTransaction(transaction, event, identity.user.id)
   }
   return identity.user
 }

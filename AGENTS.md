@@ -5,7 +5,7 @@
 - Administration in `admin/` and Portal in `portal/` are independent Nuxt 4 and Vue 3 Bun workspaces. Each owns its routes, server code, shell, fixtures and deployments. Keep cross-app access at the documented database boundary.
 - Production Admin connects to the Admin database and the restricted Portal database role. Portal connects only to the Portal database. Route identity through Better Auth and use the shared authorization package before protected business reads or writes. Read the [production implementation plan](architecture/implementation-plan.md) for ownership, authorization, publication and receipt contracts.
 - The fresh extension uses the public GCS SDK and the scoped Admin integration API. Keep the sibling host unchanged and use [deferred work](deferred.md) for missing host capabilities. Keep builds independent of sibling checkouts and private tooling.
-- The static demos use fictional fixtures and app-owned browser state with **Reset demo** and storage recovery. Static builds contain no runtime APIs. Label simulated actions and retain the contracts in [Portal scope](architecture/portal-scope.md) and [Administration scope](architecture/admin-scope.md).
+- Run Admin and Portal against their configured PostgreSQL databases. Keep fictional fixtures in verification and follow the [production runtime contract](architecture/production-runtime.md).
 - Preserve immutable submitted definitions, answers and attachment metadata. Claim and Forecast remain configurable field types within forms.
 
 ## Workflow and documentation
@@ -40,7 +40,7 @@
 
 - Keep source free of prose comments. Put decisions in the owning architecture contract and keep functional tool directives and required attribution. Use the [delete-comment workflow](.agents/skills/delete-comment/SKILL.md) for comment audits.
 
-- Implementation/config changes: verify each affected app in both build modes. Generate and serve the static output independently. Exercise production routes with disposable PostgreSQL and the configured runtime roles. See [verification](architecture/verification.md).
+- Implementation/config changes: build and serve each affected app independently. Exercise routes with disposable PostgreSQL and the configured runtime roles. See [verification](architecture/verification.md).
 - Changed journeys: exercise the built app's controls and recovery paths, keyboard/focus, narrow layouts, and both languages when implemented. Inspect console errors and failed requests; add meaningful behavior tests as interactions appear.
 - Documentation-only changes: check references and consistency; no app rebuild required. Do not claim unconfigured checks exist.
 - Before delivery, review app separation, accessibility, fictional data, architecture accuracy, and scope. Report changes, verification, and skipped/unavailable checks.

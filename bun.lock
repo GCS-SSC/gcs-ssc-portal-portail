@@ -27,6 +27,7 @@
       "name": "@gcs-ssc-portal-portail/admin",
       "dependencies": {
         "@gcds-core/components": "1.7.0",
+        "@gcs-ssc-portal-portail/audit": "workspace:*",
         "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
         "@gcs-ssc-portal-portail/record-ids": "workspace:*",
@@ -42,6 +43,12 @@
         "@types/pg": "8.16.0",
         "typescript": "^5.9.3",
         "vue-tsc": "^3.3.13",
+      },
+    },
+    "packages/audit": {
+      "name": "@gcs-ssc-portal-portail/audit",
+      "dependencies": {
+        "pg": "8.18.0",
       },
     },
     "packages/authorization": {
@@ -70,6 +77,7 @@
       "name": "@gcs-ssc-portal-portail/portal",
       "dependencies": {
         "@gcds-core/components": "1.7.0",
+        "@gcs-ssc-portal-portail/audit": "workspace:*",
         "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
         "@gcs-ssc-portal-portail/record-ids": "workspace:*",
@@ -248,6 +256,8 @@
     "@gcds-core/components": ["@gcds-core/components@1.7.0", "", { "dependencies": { "@tanstack/table-core": "^8.21.3" } }, "sha512-F2Y+v14L85CE1uGgQsJWjMwqj34ijDn6trFzIeNfS3xOQYgJPzbEpGuMjfJzdGxisfX6c9dY+FLf+tgkxT42nQ=="],
 
     "@gcs-ssc-portal-portail/admin": ["@gcs-ssc-portal-portail/admin@workspace:admin"],
+
+    "@gcs-ssc-portal-portail/audit": ["@gcs-ssc-portal-portail/audit@workspace:packages/audit"],
 
     "@gcs-ssc-portal-portail/authorization": ["@gcs-ssc-portal-portail/authorization@workspace:packages/authorization"],
 

@@ -1,17 +1,15 @@
 # Production runtime
 
-Admin and Portal build standalone Nuxt server artifacts. Keep their origins, session secrets, cookies, database credentials and migrations separate. Each browser uses the API on its own origin. Static demos build and run independently. Both server runtimes connect Better Auth and identity list queries through Kysely’s PostgreSQL dialect. Existing business transactions still share the app-owned PostgreSQL pool and retain their SQL and authorization semantics.
+Admin and Portal build standalone Nuxt server artifacts. Keep their origins, session secrets, cookies, database credentials and migrations separate. Each browser uses the API on its own origin. Both server runtimes connect Better Auth and identity list queries through Kysely’s PostgreSQL dialect. Existing business transactions still share the app-owned PostgreSQL pool and retain their SQL and authorization semantics.
 
 ## Build and start
 
 | Target | Development | Build | Output |
 | --- | --- | --- | --- |
-| Admin demo | `bun run dev:admin` | `bun run build:admin` | `admin/.output/public/` |
-| Portal demo | `bun run dev:portal` | `bun run build:portal` | `portal/.output/public/` |
-| Admin server | `bun run dev:admin:server` | `bun run build:admin:server` | `admin/.output-server/server/index.mjs` |
-| Portal server | `bun run dev:portal:server` | `bun run build:portal:server` | `portal/.output-server/server/index.mjs` |
+| Admin | `bun run dev --app admin` | `bun run --cwd admin build` | `admin/.output/server/index.mjs` |
+| Portal | `bun run dev --app portal` | `bun run --cwd portal build` | `portal/.output/server/index.mjs` |
 
-Run the server entrypoints with Node.js 24. Assign separate `NITRO_PORT` values for local use. Use HTTPS and the exact externally reachable origins for production. Server mode includes the protected API routes. Static generation selects an empty server directory.
+Run the server entrypoints with Node.js 24. Set separate `NITRO_PORT` values for local use. Use HTTPS and the exact browser origins for production. For development, `--port` selects the listen port and `--public` binds to all network interfaces. Supply each app’s runtime variables through its local `.env` file or the process environment.
 
 | Variable | Owner and purpose |
 | --- | --- |
@@ -20,9 +18,12 @@ Run the server entrypoints with Node.js 24. Assign separate `NITRO_PORT` values 
 | `ADMIN_AUTH_URL`, `ADMIN_AUTH_SECRET` | Exact Admin origin and independent random Better Auth secret of at least 32 characters |
 | `PORTAL_DATABASE_URL` | Portal server login for its auth, applicant data and evidence database |
 | `PORTAL_AUTH_URL`, `PORTAL_AUTH_SECRET` | Exact Portal origin and independent random Better Auth secret of at least 32 characters |
+| `ADMIN_PORTAL_AUDIT_DATABASE_URL` | Admin-only restricted reader on the Portal change history |
+| `ADMIN_ACCESS_LOG_DATABASE_URL`, `PORTAL_ACCESS_LOG_DATABASE_URL` | App-specific write credentials for the independent access database. Capture is enabled when configured. |
+| `ADMIN_ACCESS_LOG_READER_DATABASE_URL` | Admin-only read credential for the access database |
 | `ADMIN_MIGRATION_DATABASE_URL`, `PORTAL_MIGRATION_DATABASE_URL` | Migration-only URLs, each restricted to the corresponding schema owner |
 
-The Portal deployment receives only the Portal runtime and auth variables. Keep migration credentials out of both server deployments. For failed startups or requests, inspect the server logs and the configured origin and database. Keep secrets out of logs and publishable artifacts.
+The Portal deployment receives its runtime, auth and access writer variables. Keep migration credentials out of both server deployments. For failed startups or requests, inspect the server logs and the configured origin and database. Keep secrets out of logs and publishable artifacts.
 
 ## Database setup
 
@@ -32,6 +33,8 @@ The Portal deployment receives only the Portal runtime and auth variables. Keep 
 4. Grant each application login only the access required by its server. The disposable test SQL under `scripts/testing/` demonstrates the independent logins, narrow cross-database role and restricted root assignment. Use managed secrets for real deployments.
 5. At the database provisioning boundary, run `bun admin/server/auth/provision-root.ts` with `ADMIN_DATABASE_URL` set to the owning Admin database role. Supply a protected JSON object with `name`, `email` and `password` on standard input. The operation creates the Better Auth credential and the single root assignment in one transaction.
 6. Sign in as root. Create Admin users, assign agency access and issue the selected agency connection key. Copy the one-time key to the agency administrator through an approved secret channel.
+
+Provision access history on a separate PostgreSQL instance. Apply [the access schema](../packages/audit/access.sql) as its owner. Grant each writer `USAGE ON SCHEMA audit` and `INSERT ON audit.access_event`. Grant the Admin access reader only schema usage and table SELECT. In the business databases grant change-event SELECT to Admin's runtime in Admin and to the dedicated Admin audit login in Portal. Give the Portal runtime and `portal_publisher` no audit access. Provision retention according to the [audit contract](audit.md).
 
 The GCS extension uses the Admin integration API. The SDK host prerequisites and follow-up scope are in [deferred work](../deferred.md). Keep private attachment storage and file transfer outside any acceptance claim until their production policy and implementation are approved.
 
@@ -49,21 +52,6 @@ A connected source refresh queues updates to existing publications while preserv
 
 ## Verification
 
-Use `bun run lint`, `bun run typecheck`, `bun run typecheck:server` and `bun run test`. Build both modes for each affected app. Check production behavior on two fresh databases, including root provisioning, Portal signup, tenant denials, scoped publication credentials and immutable evidence. After building both servers, run `bun run test:production` to start disposable PostgreSQL and test the independent server entrypoints. The [verification guide](verification.md) owns the static demo checks.
-
-## PostgreSQL demo
-
-`bun run demo:postgres` launches the server builds with a disposable Docker PostgreSQL instance, separate Admin and Portal databases, and the production-style runtime grants. The launcher explicitly enables the demo-only seed migration. It refuses to seed a database whose name differs from `gcs_admin_demo` or `gcs_portal_demo`. Normal migrations leave demo data out.
-
-The seed creates a manual agency, a root account, a Portal owner with the matching agreement authority, and one bilingual agreement and published report. The seed runs once per database. Each new launch creates empty databases and generates a password unless `DEMO_PASSWORD` is supplied. The servers listen on loopback. Set `TEST_ADMIN_PORT` and `TEST_PORTAL_PORT` to override 3181 and 3180. Use `DEMO_VERIFY_ONLY=1 bun run demo:postgres` to verify sign-in, draft, review, and submission and shut down automatically. The seeded scenario does not require a GCS host.
-
-### Persistent seeded databases
-
-1. Provision databases and roles as in production bootstrap steps 1 and 2. Name the persistent databases `gcs_admin_demo` and `gcs_portal_demo`. Use separate migration owners and runtime logins for each database.
-2. Supply both migration URLs and a strong password through `DEMO_PASSWORD`. Run `bun run seed:postgres` from a trusted administration shell. The command applies both the normal migrations and the demo seed, replacing bootstrap steps 3 and 5 for this instance. The migration ledger makes retry safe and keeps existing demo edits. A retry does not change the account passwords.
-3. Apply the corresponding runtime grants. Start each server build with its own runtime URL, origin, and auth secret. Admin also needs the restricted publisher URL for the Portal database. Use the actual HTTPS origins when deploying.
-4. Sign in with the seeded accounts listed in the repository README. These are regular authenticated accounts. Admin can edit and publish forms, and Portal submissions persist in PostgreSQL across app restarts.
-
-The seeded Admin account has root authority. The seed is intended for a dedicated instance with fictional data. The standard migration commands are the entry point for environments using real applicant data.
+Run `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build`. Run `bun run test:production` and `bun run test:e2e` against the built Nuxt servers. The browser harness seeds fictional records in disposable databases. [Verification](verification.md)
 
 PostgreSQL JSONB rejects NUL and lone surrogate code units. Both apps check text before persistence. Portal permits incomplete drafts while pruning inactive answers. Hidden or blank financial fields stay in submission evidence without becoming financial delivery items. The host integration must enforce agency service authority inside the native write transaction.

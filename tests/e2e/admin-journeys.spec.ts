@@ -1,125 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import { displayRecordId, routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-const { TEST_ADMIN_ORIGIN, ADMIN_STATIC_ORIGIN, DEMO_PASSWORD } = process.env
+const { TEST_ADMIN_ORIGIN, DEMO_PASSWORD } = process.env
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const input = (page: Page, id: string) => page.locator(`gcds-input input[id="${id}"]`)
 const select = (page: Page, id: string) => page.locator(`gcds-select select[id="${id}"]`)
 
-async function signIn(page: Page, origin: string, email: string, password?: string) {
+async function signIn(page: Page, origin: string, email: string, password: string) {
   await page.goto(origin + '/?lang=en')
   await page.locator('gcds-input input[type=email]').fill(email)
-  if (password) await page.locator('gcds-input input[type=password]').fill(password)
+  await page.locator('gcds-input input[type=password]').fill(password)
   await button(page, 'Sign in').click()
   await expect(page).toHaveURL(/\/workspace/)
 }
-
-test.describe('generated Admin demo', () => {
-  test.skip(!ADMIN_STATIC_ORIGIN, 'Serve the generated Admin output and set ADMIN_STATIC_ORIGIN.')
-
-  test('root creates an agency and agency administrator manages local staff', async ({ page }) => {
-    if (!ADMIN_STATIC_ORIGIN) throw new Error('Missing static origin')
-    await page.goto(ADMIN_STATIC_ORIGIN + '/access')
-    await expect(button(page, 'Sign in')).toBeVisible()
-    await signIn(page, ADMIN_STATIC_ORIGIN, 'admin-807@example.test')
-    await page.goto(ADMIN_STATIC_ORIGIN + '/access?lang=en')
-    await input(page, 'access-agency-name').fill('Test River Agency')
-    await button(page, 'Create organization').click()
-    await expect(page.getByRole('heading', { name: 'Agency administrators · Test River Agency' })).toBeVisible()
-    await input(page, 'access-person-name').fill('Fictional Administrator')
-    await input(page, 'access-person-email').fill('fictional-admin@example.test')
-    await button(page, 'Grant administrator access').click()
-    await expect(page.getByText('Demo administrator access granted.')).toBeVisible()
-    await page.reload()
-    await select(page, 'access-agency').selectOption({ label: 'Test River Agency · Manual' })
-    await expect(page.getByText('fictional-admin@example.test')).toBeVisible()
-
-    await signIn(page, ADMIN_STATIC_ORIGIN, 'admin-806@example.test')
-    await page.goto(ADMIN_STATIC_ORIGIN + '/access?lang=en')
-    await expect(page.getByRole('heading', { name: 'Agency staff · Cedar River Funding Agency' })).toBeVisible()
-    await expect(button(page, 'Create organization')).toHaveCount(0)
-    await input(page, 'access-person-name').fill('Fictional Colleague')
-    await input(page, 'access-person-email').fill('fictional-staff@example.test')
-    await button(page, 'Add staff member').click()
-    await expect(page.getByText('Staff member added.')).toBeVisible()
-    await page.reload()
-    await expect(page.getByText('fictional-staff@example.test')).toBeVisible()
-    const remove = page.getByRole('button', { name: /Remove.*Fictional Colleague/ })
-    await remove.click()
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
-    await expect(page.getByText('fictional-staff@example.test')).toBeVisible()
-    await remove.click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
-    await expect(page.getByText('fictional-staff@example.test')).toHaveCount(0)
-  })
-
-  test('manual funding and organization link persist across direct entry and reload', async ({ page }) => {
-    if (!ADMIN_STATIC_ORIGIN) throw new Error('Missing static origin')
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('requestfailed', request => errors.push(request.url()))
-    page.on('response', response => {
-      if (response.status() >= 400 || new URL(response.url()).pathname.startsWith('/api/')) errors.push(response.url())
-    })
-    await signIn(page, ADMIN_STATIC_ORIGIN, 'admin-806@example.test')
-    await page.goto(ADMIN_STATIC_ORIGIN + '/funding?lang=en')
-    await button(page, 'Add record · Program').click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('textbox', { name: 'English title' }).fill('Fictional Program')
-    await dialog.getByRole('textbox', { name: 'French title' }).fill('Programme fictif')
-    await dialog.getByRole('textbox', { name: 'English description' }).fill('Program description')
-    await dialog.getByRole('textbox', { name: 'French description' }).fill('Description du programme')
-    await dialog.getByRole('button', { name: 'Simulate save' }).click()
-    await expect(dialog).toBeHidden()
-    await page.reload()
-    await expect(page.getByRole('link', { name: 'Fictional Program' })).toBeVisible()
-
-    await page.goto(`${ADMIN_STATIC_ORIGIN}/organizations/${routeRecordId('organization', '902')}?lang=en`)
-    await expect(page.getByText('This Portal organization is not linked to a GCS organization.')).toBeVisible()
-    await select(page, 'gcs-organization').selectOption('1402')
-    await button(page, 'Link organization').click()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
-    await expect(button(page, 'Link organization')).toBeFocused()
-    await button(page, 'Link organization').click()
-    await dialog.getByRole('button', { name: 'Link organization', exact: true }).click()
-    await page.reload()
-    await expect(page.getByText('GCS-ORG-1002', { exact: true })).toBeVisible()
-    await button(page, 'Unlink organization').click()
-    await dialog.getByRole('button', { name: 'Unlink organization', exact: true }).click()
-    await expect(page.getByText('This Portal organization is not linked to a GCS organization.')).toBeVisible()
-    expect(errors).toEqual([])
-  })
-  test('extension catalogue stays read-only while local form versions can be published', async ({ page }) => {
-    if (!ADMIN_STATIC_ORIGIN) throw new Error('Missing static origin')
-    await page.setViewportSize({ width: 320, height: 780 })
-    await signIn(page, ADMIN_STATIC_ORIGIN, 'admin-804@example.test')
-    await page.goto(ADMIN_STATIC_ORIGIN + '/funding?lang=en')
-    await expect(page.getByText('Fictional GCS extension records · Read only')).toBeVisible()
-    await expect(button(page, 'Add record · Program')).toHaveCount(0)
-    await page.getByRole('link', { name: '2027 Shoreline Safety' }).click()
-    await page.getByRole('link', { name: 'Design opportunity forms' }).click()
-    await page.getByRole('link', { name: `Open form: Project application · ${displayRecordId('form', '1005')}`, exact: true }).click()
-    await page.getByRole('textbox', { name: 'Form title in English' }).fill('Shoreline project report')
-    await page.getByRole('textbox', { name: 'Form title in French' }).fill('Rapport du projet riverain')
-    await button(page, 'Save draft').click()
-    await expect(page.getByText('Draft saved locally. The separate Portal demo is unaffected.')).toBeVisible()
-    await button(page, 'Publish local version').click()
-    const dialog = page.getByRole('dialog', { name: 'Publish this local version?' })
-    await expect(dialog).toContainText('Shoreline project report')
-    await dialog.getByRole('button', { name: 'Publish local version', exact: true }).click()
-    await expect(page.getByText('A local version was published. Later edits apply only to the draft.')).toBeVisible()
-    await page.goto(page.url().replace('lang=en', 'lang=fr'))
-    await expect(page.getByRole('heading', { name: 'Rapport du projet riverain' })).toBeVisible()
-    await expect(page.getByText(/Versions publiées\s*:\s*2/)).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-  })
-
-})
 
 test.describe('PostgreSQL Admin', () => {
   test.skip(!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD, 'Run with the seeded PostgreSQL browser harness.')

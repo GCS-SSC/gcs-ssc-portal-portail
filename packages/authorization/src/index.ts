@@ -2,7 +2,7 @@ export const adminRoles = ['viewer', 'editor', 'administrator'] as const
 export type AdminRole = typeof adminRoles[number]
 
 export type AdminAccess =
-  | { action: 'identity' | 'manage-access' }
+  | { action: 'identity' | 'manage-access' | 'read-audit' }
   | { action: 'read' | 'write', agencyId: string }
 
 export function adminAccessAllowed(access: AdminAccess, principal: {

@@ -1,4 +1,5 @@
-import { Pool } from 'pg'
+import type { Pool } from 'pg'
+import { businessPool } from './audit'
 import { fail } from '../domain/http'
 
 let publisher: Pool | undefined
@@ -6,6 +7,6 @@ let publisher: Pool | undefined
 export function portalPublisher() {
   const connectionString = process.env.ADMIN_PORTAL_DATABASE_URL
   if (!connectionString) fail(503, 'Portal publisher is unavailable')
-  publisher ??= new Pool({ connectionString, connectionTimeoutMillis: 5_000 })
+  publisher ??= businessPool({ connectionString, connectionTimeoutMillis: 5_000 }, 'portal')
   return publisher
 }

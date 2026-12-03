@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth'
-import { Pool } from 'pg'
+import { businessPool } from '../database/audit'
 import { Kysely, PostgresDialect } from 'kysely'
 
 import type { AdminRole } from '@gcs-ssc-portal-portail/authorization'
@@ -23,7 +23,7 @@ function createRuntime() {
     throw new Error('ADMIN_AUTH_URL must be a public origin')
   }
 
-  const db = new Pool({ connectionString: ADMIN_DATABASE_URL, connectionTimeoutMillis: 5000 })
+  const db = businessPool({ connectionString: ADMIN_DATABASE_URL, connectionTimeoutMillis: 5000 })
   const identityDb = new Kysely<IdentityDatabase>({ dialect: new PostgresDialect({ pool: db }) })
   const auth = betterAuth({
     database: { db: identityDb, type: 'postgres' },

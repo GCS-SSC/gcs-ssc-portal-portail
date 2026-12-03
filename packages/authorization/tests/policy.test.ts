@@ -13,6 +13,13 @@ test('Admin grants allow agency operations at the assigned agency only', () => {
   expect(adminAccessAllowed({ action: 'manage-access' }, { isRoot: true })).toBe(true)
 })
 
+test('Only Admin root can read application audit evidence', () => {
+  expect(adminAccessAllowed({ action: 'read-audit' }, { isRoot: true })).toBe(true)
+  expect(adminAccessAllowed({ action: 'read-audit' }, {
+    isRoot: false, grant: { agencyId: 'agency-one', role: 'administrator' },
+  })).toBe(false)
+})
+
 test('Owner authority and agreement-subject authority are independent', () => {
   const owner = { organizationId: 'org', role: 'owner' } as const
   const subject = { kind: 'agreement', id: 'agreement-1', agencyId: 'agency', subject: 'claim' } satisfies PortalSubject

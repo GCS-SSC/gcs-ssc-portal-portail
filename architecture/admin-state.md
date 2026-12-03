@@ -1,5 +1,7 @@
 # Administration state and organization links
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 The [Administration scope](admin-scope.md) owns the approved journeys and verification status.
 
 ## Approved agency and access state
@@ -11,9 +13,9 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 ## Portal setup
 
-- [Portal setup](../admin/app/pages/portal-setup.vue) displays access guidance for root and the active agency profile for agency administrators. Manual agency administrators edit both display names, both welcome texts, and one contact email. Save validates required values, lengths, and email format. Cancel restores the last saved or seeded profile.
+- Portal setup displays access guidance for root and the active agency profile for agency administrators. Manual agency administrators edit both display names, both welcome texts, and one contact email. Save validates required values, lengths, and email format. Cancel restores the last saved or seeded profile.
 - The seeded extension agency displays its fictional provided profile in read-only form. Additional extension agencies show an unavailable-profile message until they have a provided fixture.
-- [Portal setup state](../admin/app/composables/usePortalSetup.ts) keeps a versioned map keyed by manual agency ID in `gcs-ssc-admin-portal-setup-demo-v2`. Corrupt saved data requires Reset demo before editing. Failed writes leave saved settings available in the current session and show a storage warning. Reset clears this key and restores starting profiles with the other demo settings.
+- Portal setup state keeps a versioned map keyed by manual agency ID in `gcs-ssc-admin-portal-setup-demo-v2`. Corrupt saved data requires Reset demo before editing. Failed writes leave saved settings available in the current session and show a storage warning. Reset clears this key and restores starting profiles with the other demo settings.
 
 ## Owned records and boundaries
 
@@ -39,8 +41,8 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 - [Organization domain](../admin/app/domain/organizations.ts) derives models from strict Zod schemas. The normalized envelope is `{ version: 1, links }`; each link contains `portalOrganizationId`, `gcsOrganizationId`, and `linkedAt`. Source records stay outside persistence.
 - Restore checks exact fields, distinct identity namespaces, known fixture references, valid ISO instants, and at most one relation per Portal organization. Repeated GCS targets remain valid. GCS agreements reference their organization; claims and forecasts reference an agreement.
 - The change command receives `expectedGcsOrganizationId` and returns changed, unchanged, stale, or invalid. Its detail projection supplies complete committed GCS context. No separate audit-history framework or shared business store is added.
-- [Organization state](../admin/app/composables/useOrganizations.ts) owns saved relations and storage status across routes. [Form state](../admin/app/composables/useForms.ts) owns its catalogue, draft saves, immutable published definitions, simulated editor handoff, local organization types, and storage status. Components hold unsaved selections or definitions and call those commands.
-- [Demo coordination](../admin/app/composables/useAdminDemo.ts) owns only common dirty/discard decisions, exact-key removal, and `resetGeneration`. The layout imports no domain fixtures. Each feature applies a new generation to active or cached state so old records cannot return after Reset.
+- Organization state owns saved relations and storage status across routes. Form state owns its catalogue, draft saves, immutable published definitions, simulated editor handoff, local organization types, and storage status. Components hold unsaved selections or definitions and call those commands.
+- Demo coordination owns only common dirty/discard decisions, exact-key removal, and `resetGeneration`. The layout imports no domain fixtures. Each feature applies a new generation to active or cached state so old records cannot return after Reset.
 
 ## Persistence and recovery
 

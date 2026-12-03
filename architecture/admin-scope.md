@@ -1,5 +1,7 @@
 # Administration scope
 
+Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+
 The approved Administration demo adds agency setup, delegated access, funding, and Portal setup to the form development and organization linking approved on 2026-11-11. The [Portal scope](portal-scope.md) continues to govern the independent Portal app.
 
 ## Approved journey
@@ -41,7 +43,7 @@ The static Admin app implements the routes and demo journeys above. [Delivery ev
 
 ### Workspace
 
-- The [Admin shell](../admin/app/layouts/default.vue) displays the signed-in demo person in the footer demo strip. Sign-out follows the discard guard before clearing the persona. Signed-out workspace entries lead to the person picker. Direct workspace links work within the signed-in tab.
+- The Admin shell displays the signed-in demo person in the footer demo strip. Sign-out follows the discard guard before clearing the persona. Signed-out workspace entries lead to the person picker. Direct workspace links work within the signed-in tab.
 - Root navigation offers Workspace and Access. Agency navigation also offers Portal setup, Funding, and Forms. Organizations appears only for the seeded manual agency. The [workspace](../admin/app/pages/workspace.vue) names the active role and, at agency scope, the agency and its source. Reset returns to the workspace and restores the starting context through the shared demo reset.
 - [Prerender configuration](../admin/nuxt.config.ts) registers the new top-level Admin paths, including Portal setup and seeded extension form details. The shell is available in English and French.
 
@@ -56,12 +58,12 @@ The static Admin app implements the routes and demo journeys above. [Delivery ev
 
 The following describes the earlier Admin build and its source contracts.
 
-- Administration owns its [Nuxt configuration](../admin/nuxt.config.ts), [default layout](../admin/app/layouts/default.vue), routes, fixtures, models, state, localization, component registration, and static output. Its origin starts at `/`; the `admin/` directory imposes no `/admin` URL prefix.
+- Administration owns its [Nuxt configuration](../admin/nuxt.config.ts), default layout, routes, fixtures, models, state, localization, component registration, and static output. Its origin starts at `/`; the `admin/` directory imposes no `/admin` URL prefix.
 - The prior build redirected `/` to `/forms`. `/forms` supports search and local form creation; `/forms/:id` owns configuration, draft saves, publication history, and preview. `/organizations` supports search and link-state filtering; `/organizations/:id` owns link/change/unlink and committed read-only GCS context. Missing records have recovery destinations.
 - The header exposes Forms and Organizations. [Locale handling](../admin/app/composables/useLocale.ts) reads `?lang=en|fr`, defaults to English, and preserves other query/hash data. Pages are keyed by pathname, so header-language changes retain the mounted record and unsaved work. Preview has a separate content-language choice.
 - The client-only configuration lists seeded detail paths for generation. The static helper supplies `200.html` for browser-created application paths. Generated direct entry, reload, Back/Forward, mobile navigation, and focus still require built-artifact verification.
 - The shell uses official GCDS 1.7.0 with local styles/fonts and public component APIs. Native dialogs implement task confirmation. Visible copy labels fictional records and local saves, publications, and links; there is no real sign-in or business-access grant.
-- [Demo coordination](../admin/app/composables/useAdminDemo.ts) owns dirty-path confirmation, native-exit protection, Reset demo, and the reset generation. Feature stores retain their own domain state and handle storage recovery.
+- Demo coordination owns dirty-path confirmation, native-exit protection, Reset demo, and the reset generation. Feature stores retain their own domain state and handle storage recovery.
 
 ## Verification
 

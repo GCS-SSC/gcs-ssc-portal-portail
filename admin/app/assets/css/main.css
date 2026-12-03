@@ -17,9 +17,6 @@ p { line-height: 1.6; }
 button, input, select, textarea { font: inherit; }
 .reset-feedback { padding-top: 1.5rem; }
 .reset-feedback p { max-width: 65ch; }
-.demo-strip { background: #f1f2f3; border-block: 1px solid #d6d9dc; font: var(--gcds-font-text-small); }
-.demo-strip-inner { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: 1.5rem; }
-.demo-strip p { margin: .25rem 0 0; max-width: 65ch; }
 dialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border: 0; padding: 2rem; color: var(--gcds-text-primary); background: white; box-shadow: 0 1rem 5rem #0005; }
 dialog::backdrop { background: #15243899; }
 dialog h2 { margin-top: 0; }
@@ -29,8 +26,6 @@ dialog h2 { margin-top: 0; }
   h1 { font: var(--gcds-heading-h1-mobile); }
   h2 { font: var(--gcds-heading-h3-mobile); }
   h3 { font: var(--gcds-heading-h5-mobile); }
-  .demo-strip { font: var(--gcds-font-text-small-mobile); }
-  .demo-strip-inner { align-items: flex-start; flex-direction: column; }
   dialog { padding: 1.5rem; }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -1,3 +1,4 @@
+import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
@@ -254,6 +255,7 @@ async function deliver(db: PoolClient, job: Job, retry: boolean) {
   let readback: { payload: unknown; sequence: number } | undefined
   try {
     readback = await transaction(portalPublisher(), async portal => {
+      await inheritTransactionAttribution(db, portal)
       await lock(portal, 'publication', payload.agencyId, payload.link.organizationId, payload.link.contextId)
       const key = [payload.agencyId, payload.publicationId]
       const read = async () => (await portal.query<{ payload: unknown; sequence: number }>(

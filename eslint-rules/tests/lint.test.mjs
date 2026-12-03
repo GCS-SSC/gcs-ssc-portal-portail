@@ -71,6 +71,7 @@ const invalid = [
   ['Browser uses a TS import-type expression for a server module', 'portal/app/ex.ts', "type Db = import('../server/auth/runtime').Db", server],
   ['Browser uses TypeScript import equals to load PostgreSQL', 'portal/app/ex.cts', "import pg = require('pg')", server],
   ['Browser imports Kysely', 'portal/app/ex.ts', "import { Kysely } from 'kysely'", server],
+  ['Browser cannot import the audit adapter', 'admin/app/domain/audit.ts', "import { createAuditedPool } from '@gcs-ssc-portal-portail/audit/pg'", server],
   ['Browser glob loads server files', 'portal/app/ex.ts', "const files = import.meta.glob(['./*.ts', '../server/**/*.ts'])", server],
   ['Browser requires a Node built-in', 'portal/app/ex.cjs', "const fs = require('node:fs')", server],
   ['Browser imports server Better Auth', 'portal/app/ex.ts', "import { betterAuth } from 'better-auth'", server],
