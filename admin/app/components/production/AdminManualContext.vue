@@ -19,9 +19,10 @@ const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
 const saved = ref(false)
-const draft = reactive({ opensAt: '', closesAt: '', proponentIds: '' })
+const draft = reactive({ opensAt: '', closesAt: '', proponentIds: '', agreementNumber: '' })
 const fields = ['opensAt', 'closesAt', 'proponentIds'] as const
 watch(() => props.current?.revision, () => {
+  draft.agreementNumber = props.current?.context.kind === 'agreement' ? props.current.context.agreementNumber ?? '' : ''
   draft.opensAt = props.current?.context.opensAt ?? ''
   draft.closesAt = props.current?.context.closesAt ?? ''
   draft.proponentIds = props.current?.context.proponentIds.join(', ') ?? ''
@@ -34,6 +35,7 @@ async function submit() {
     kind: props.record.kind, title: props.record.title, streamId: props.stream.id,
     opensAt: draft.opensAt.trim(), closesAt: draft.closesAt.trim(),
     proponentIds: draft.proponentIds.split(',').map(value => value.trim()).filter(Boolean),
+    agreementNumber: props.record.kind === 'agreement' ? draft.agreementNumber.trim() || undefined : undefined,
     financial: prior?.kind === 'agreement' ? prior.financial : undefined,
   })
   if (!context.success) {
@@ -57,6 +59,9 @@ async function submit() {
       <p>{{ funding.kinds.stream }} · {{ stream.title[locale] }}</p>
       <AdminRequestError :code="failure" />
       <p v-if="saved" role="status">{{ copy.contextSaved }}</p>
+      <gcds-input v-if="record.kind === 'agreement'" input-id="agreement-number" name="agreement-number"
+        :label="locale === 'fr' ? 'Numéro d’entente' : 'Agreement number'" :value="draft.agreementNumber"
+        :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft.agreementNumber = adminInput($event)" />
       <gcds-input v-for="field in fields" :key="field" :input-id="`context-${field}`" :name="field"
         :label="copy[field]" :required="field !== 'proponentIds' || record.kind === 'agreement'"
         :hint="field === 'proponentIds' ? copy.proponentHint : copy.dateHint"

@@ -61,3 +61,5 @@ A connected source refresh queues updates to existing publications while preserv
 Run `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build`. Run `bun run test:production` and `bun run test:e2e` against the built Nuxt servers. The browser harness seeds fictional records in disposable databases. [Verification](verification.md)
 
 PostgreSQL JSONB rejects NUL and lone surrogate code units. Both apps check text before persistence. Portal permits incomplete drafts while pruning inactive answers. Hidden or blank financial fields stay in submission evidence without becoming financial delivery items. The host integration must enforce agency service authority inside the native write transaction.
+
+Other forms distribution uses the existing Admin publication queue. Portal owns the lifecycle projection and grants the restricted publisher role access to update the business status of scoped submitted records. Status changes are revision-specific and attributed in Portal audit history.

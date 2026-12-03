@@ -27,7 +27,7 @@ const organization = computed(() => {
 const routeId = computed(() => typeof route.params.id === 'string' ? readRouteId(route.path.startsWith('/funding/') ? 'opportunity' : 'agreement', route.params.id) : undefined)
 const agencyId = computed(() => typeof route.query.agency === 'string' ? readRouteId('agency', route.query.agency) : undefined)
 const catalogueKind = computed(() => {
-  if (route.name === 'agreements' || route.name === 'agreements-id') return 'agreement'
+  if (route.name === 'agreements' || route.name === 'agreements-id' || route.name === 'agreements-id-form-categories-categoryId') return 'agreement'
   if (route.name === 'funding' || route.name === 'funding-id') return 'opportunity'
   return undefined
 })
@@ -39,10 +39,11 @@ const subject = computed<ApplicantSubject | undefined>(() => {
     case 'funding-id-apply': return 'application'
   }
 })
-const target = computed(() => organization.value && routeId.value && subject.value ? {
-  organizationId: organization.value.id, contextId: routeId.value, agencyId: agencyId.value, subject: subject.value,
-} : undefined)
 const formId = computed(() => typeof route.params.formId === 'string' ? readRouteId('form', route.params.formId) : undefined)
+const categoryId = computed(() => typeof route.params.categoryId === 'string' ? route.params.categoryId : undefined)
+const target = computed(() => organization.value && routeId.value && subject.value ? {
+  organizationId: organization.value.id, contextId: routeId.value, agencyId: agencyId.value, formId: formId.value, subject: subject.value,
+} : undefined)
 const draftId = computed(() => typeof route.query.draft === 'string' ? readRouteId('draft', route.query.draft) : undefined)
 const submissionId = computed(() => typeof route.query.submission === 'string' ? readRouteId('submission', route.query.submission) : undefined)
 const invalidRecordId = computed(() =>
@@ -99,8 +100,8 @@ function switchOrganization(event: Event) {
     <ApplicantNotifications v-else-if="organization && route.path === '/notifications'" :key="organization.id"
       :organization-id="organization.id" :organization-name="organization.name" />
     <ApplicantCatalogue v-else-if="organization && catalogueKind"
-      :key="JSON.stringify([organization.id, catalogueKind, routeId, agencyId])" :kind="catalogueKind"
-      :organization-id="organization.id" :organization-name="organization.name" :context-id="routeId" :agency-id="agencyId" />
+      :key="JSON.stringify([organization.id, catalogueKind, routeId, agencyId, categoryId])" :kind="catalogueKind"
+      :organization-id="organization.id" :organization-name="organization.name" :context-id="routeId" :agency-id="agencyId" :category-id="categoryId" />
     <ApplicantSubmissionReceipt v-else-if="target && submissionId" :key="workspaceKey" :target="target"
       :submission-id="submissionId" :revision="revision" :workspace-path="route.path" />
     <ApplicantSubmissionWorkspace v-else-if="target" :key="workspaceKey" :target="target"

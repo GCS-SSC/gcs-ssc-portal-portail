@@ -24,6 +24,7 @@ export default defineEventHandler(async event => {
          s.id AS "submissionId", s.agency_id AS "agencyId", s.context_id AS "agreementId", s.subject,
          f.sequence, f.payload->>'action' AS action, f.payload->>'message' AS message, f.created_at AS "createdAt"
        FROM business.submissions s
+       JOIN business.submission_lifecycle l ON l.id=s.id AND NOT l.terminal
        JOIN business.follow_ups f ON f.submission_id=s.id AND f.revision=s.revision
        JOIN LATERAL (
          SELECT payload->'link' AS link FROM business.publications p

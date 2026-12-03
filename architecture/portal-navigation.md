@@ -93,3 +93,5 @@ The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-p
 ## Server entry
 
 Nuxt serves Portal at its own origin root. Direct links and reloads resolve records through the organization-scoped API. A missing or inaccessible record shows an unavailable state. Verify direct entry and reload with records persisted in PostgreSQL. [Runtime setup](production-runtime.md)
+
+Production agreement navigation uses a GCDS Details disclosure for **Other forms**. Its links lead to category lists and uncategorized workspaces. Category routes use stable category IDs, and form routes use the existing Portal form ID codec. Authorization and run limits follow the [Other forms journey](admin-forms.md#other-forms-distribution-journey).

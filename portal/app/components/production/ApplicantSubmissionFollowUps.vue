@@ -4,6 +4,7 @@ import type { ApplicantFollowUpAction, ApplicantReceipt, ApplicantTarget } from 
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
 const props = defineProps<{ target: ApplicantTarget; workspacePath: string; receipt: ApplicantReceipt }>()
+const emit = defineEmits<{ changed: [] }>()
 const { t, locale, portalPath } = usePortalLocale()
 const endpoint = applicantEndpoint(props.target, `submissions/${encodeURIComponent(props.receipt.submissionId)}/follow-ups`)
 const { data, status, load } = useApplicantResource(endpoint, followUpsSchema)
@@ -13,7 +14,7 @@ const feedback = ref<'pickup' | 'reply'>()
 const messages = ref<Record<string, string>>({})
 const command = shallowRef<{ key: string; id: string }>()
 const entries = computed(() => data.value?.entries.filter(entry => entry.revision === props.receipt.revision) ?? [])
-const current = computed(() => data.value?.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
+const current = computed(() => !props.receipt.terminal && data.value?.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
 const latestReturns = computed(() => {
   const records = new Map<string, number>()
   for (const entry of entries.value) if ('returnId' in entry.payload) records.set(entry.payload.returnId, entry.sequence)
@@ -56,6 +57,7 @@ function send(action: ApplicantFollowUpAction) {
   void perform(async () => {
     await $fetch(endpoint, { method: 'POST', body: { ...body, commandId } })
     if (action.action === 'information-reply') messages.value = { ...messages.value, [action.requestId]: '' }
+    emit('changed')
     feedback.value = action.action === 'return-pickup' ? 'pickup' : 'reply'
     await load()
   })

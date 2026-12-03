@@ -49,3 +49,5 @@ The browser harness provisions and migrates disposable PostgreSQL databases, see
 ## Source comment gate
 
 `bun run comments:inventory` parses owned Admin and Portal code, shared code, workspace packages, extension server code, and tooling under `scripts/`. The inventory includes script, Vue, CSS, and JSON comments. `bun run lint:comments` rejects new or changed prose and stale baseline entries. The shipped baseline is empty. Externally maintained vendor source, standalone SQL migrations, shell files, and SQL comments embedded in strings sit outside this parser gate.
+
+Other forms coverage includes audience validation in Admin unit tests, scoped publication, capacity reservations and status changes in the disposable PostgreSQL runtime suite, and the bilingual Admin-to-Portal journey in the browser suite. The browser case exercises the category and direct-link navigation, keyboard activation, mobile draft reload, cancellation, availability below and at a multi-run limit, unlimited runs, and receipt readback.

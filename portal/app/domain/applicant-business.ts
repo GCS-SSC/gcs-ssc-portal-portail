@@ -13,21 +13,41 @@ const context = z.object({
   opensAt: z.iso.datetime(),
   closesAt: z.iso.datetime(),
 })
-const form = z.object({ formId: id, revision, definition: surveyV6Schema })
-const bundle = z.object({ subject: subjectSchema, forms: z.array(form).min(1) })
+const label = z.object({ en: z.string(), fr: z.string() })
+const formCategory = z.object({ id, title: label })
+const form = z.object({ formId: id, revision, definition: surveyV6Schema, otherForm: z.object({
+  maxRuns: revision.max(2147483647).nullable(), category: formCategory.optional(),
+}).optional() })
+const bundle = z.object({ subject: subjectSchema, forms: z.array(form) })
+  .refine(value => value.subject === 'agreement' || value.forms.length > 0)
 export const publicationSchema = z.object({
   publicationId: id,
   agencyId: id,
   link: z.object({ contextId: id, organizationId: id }),
   context,
   bundles: z.array(bundle),
+  atCapacity: z.boolean().optional(),
+  otherFormCategories: z.array(formCategory).optional(),
 })
 export type ApplicantPublication = z.infer<typeof publicationSchema>
 export const publicationsSchema = z.array(publicationSchema)
 export type ApplicantBundle = z.infer<typeof bundle>
 
 const formAnswer = z.object({ formId: id, answers: answersSchema })
+const businessStatus = z.object({
+  label,
+  colour: z.enum(['neutral', 'blue', 'green', 'amber', 'red']),
+  terminal: z.boolean(),
+})
+const lifecycle = {
+  status: businessStatus.nullable(), terminal: z.boolean(), requestsPending: z.boolean(),
+}
+export const submissionStateLabels = {
+  draft: { en: 'Draft', fr: 'Brouillon' }, submitted: { en: 'Submitted', fr: 'Soumis' },
+  withdrawn: { en: 'Withdrawn', fr: 'Retiré' }, cancelled: { en: 'Cancelled', fr: 'Annulé' },
+}
 export const draftSchema = z.object({
+  ...lifecycle, submissionState: z.enum(['draft', 'submitted', 'cancelled']),
   id, revision, publicationId: id,
   forms: z.array(formAnswer),
   reviewToken: z.string().nullable(),
@@ -42,6 +62,7 @@ export const reviewSchema = z.object({
   })),
 })
 export const receiptSchema = z.object({
+  ...lifecycle, submissionState: z.enum(['submitted', 'withdrawn', 'cancelled']),
   submissionId: id, revision, context, submittedAt: z.iso.datetime(),
   items: z.array(formAnswer.extend({
     formRevision: revision, definition: surveyV6Schema,
@@ -61,6 +82,7 @@ export type ApplicantTarget = {
   organizationId: string
   contextId: string
   agencyId?: string
+  formId?: string
   subject: ApplicantSubject
 }
 
@@ -73,6 +95,7 @@ function subjectApi({ organizationId, contextId, subject }: ApplicantTarget) {
 
 export function applicantEndpoint(target: ApplicantTarget, suffix: string, query: Record<string, string> = {}) {
   const parameters = new URLSearchParams(query)
+  if (target.formId) parameters.set('formId', target.formId)
   if (target.agencyId) parameters.set('agencyId', target.agencyId)
   const search = parameters.toString()
   return `${subjectApi(target)}/${suffix}${search ? `?${search}` : ''}`
@@ -90,11 +113,19 @@ export function recordPath(publication: ApplicantPublication) {
 export function bundlePath(publication: ApplicantPublication, bundle: ApplicantBundle) {
   const root = recordPath(publication)
   switch (bundle.subject) {
-    case 'agreement': return `${root}/forms/${encodeURIComponent(bundle.forms[0]?.formId ?? '')}`
+    case 'agreement': return root
     case 'claim': return `${root}/claims`
     case 'forecast': return `${root}/forecasts`
     case 'application': return `${root}/apply`
   }
+}
+
+export function agreementFormPath(publication: ApplicantPublication, formId: string) {
+  return `${recordPath(publication)}/forms/${encodeURIComponent(formId)}`
+}
+
+export function agreementCategoryPath(publication: ApplicantPublication, categoryId: string) {
+  return `${recordPath(publication)}/form-categories/${encodeURIComponent(categoryId)}`
 }
 
 export function useApplicantSubjectLabels() {
@@ -114,6 +145,7 @@ const questionId = { threadId: id, requestId: id }
 const message = z.string()
 const followUpPayload = z.discriminatedUnion('action', [
   z.object({ action: z.literal('record-linked') }),
+  z.object({ action: z.literal('status-changed'), status: businessStatus }),
   z.object({ action: z.literal('return-offered'), ...returnId, message }),
   z.object({ action: z.literal('return-withdrawn'), ...returnId }),
   z.object({ action: z.literal('return-confirmed'), ...returnId }),

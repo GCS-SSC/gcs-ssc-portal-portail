@@ -13,7 +13,7 @@ const contextFields = {
   streamTitle: bilingualName.optional(),
 }
 export const businessContext = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('agreement'), ...contextFields, financial: z.array(z.object({
+  z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: z.string().trim().min(1).max(128).optional(), financial: z.array(z.object({
     fiscalYearId: z.string(), balance: financialConfigSchema,
     lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
   })).default([]) }),
@@ -85,3 +85,5 @@ export const agencyRecords = z.object({
   publications: z.array(publicationEntry),
 })
 export type AgencyRecords = z.infer<typeof agencyRecords>
+
+export const otherFormCategory = z.object({ id: productionId, title: bilingualName })

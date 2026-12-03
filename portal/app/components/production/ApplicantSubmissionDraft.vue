@@ -65,12 +65,20 @@ async function focusStage() {
   stageHeading.value?.focus()
 }
 
-async function write(action: 'save' | 'review' | 'submit') {
+async function write(action: 'save' | 'review' | 'submit' | 'cancel') {
   if (!draft.value || pending.value) return
+  if (action === 'cancel' && !window.confirm(t('Cancel this draft?', 'Annuler ce brouillon?'))) return
   pending.value = true
   saved.value = false
   failure.value = undefined
   try {
+    if (action === 'cancel') {
+      draft.value = draftSchema.parse(await $fetch(endpoint('/cancel'), {
+        method: 'POST', body: { expectedRevision: draft.value.revision },
+      }))
+      dirty.value = false
+      return
+    }
     if (action === 'save' || (action === 'review' && dirty.value)) {
       const updated = draftSchema.parse(await $fetch<unknown>(endpoint(), { method: 'PUT', body: {
         expectedRevision: draft.value.revision, publicationId: draft.value.publicationId,
@@ -97,7 +105,7 @@ async function write(action: 'save' | 'review' | 'submit') {
         method: 'POST', body: { expectedRevision: draft.value.revision, reviewToken: review.value.reviewToken },
       }))
       if (!disposed) {
-        await navigateTo(portalPath(props.workspacePath, { ...query.value, submission: receipt.submissionId, revision: String(receipt.revision) }), { replace: true })
+        await navigateTo(portalPath(props.workspacePath, { ...query.value, submission: receipt.submissionId }), { replace: true })
       }
     }
   } catch (error) {
@@ -140,6 +148,10 @@ async function reloadDraft() {
   <template v-else-if="draft?.submissionId">
     <NuxtLink :to="portalPath(workspacePath, { ...query, submission: draft.submissionId })">{{ t('View submission receipt', 'Voir l’accusé de réception') }}</NuxtLink>
   </template>
+  <template v-else-if="draft?.terminal">
+    <p role="status">{{ t('Draft cancelled', 'Brouillon annulé') }}</p>
+    <NuxtLink :to="portalPath(workspacePath, query)">{{ t('Back to submissions', 'Retour aux dossiers') }}</NuxtLink>
+  </template>
   <template v-else-if="!matchesBundle">
     <p role="alert">{{ t('The published forms changed. Start a new draft to use the current forms.', 'Les formulaires publiés ont changé. Commencez un brouillon pour utiliser les formulaires actuels.') }}</p>
     <NuxtLink :to="portalPath(workspacePath, query)">{{ t('Back to submissions', 'Retour aux dossiers') }}</NuxtLink>
@@ -177,6 +189,9 @@ async function reloadDraft() {
           <gcds-button type="submit" button-role="secondary" :lang="locale" :disabled="pending">{{ t('Save draft', 'Enregistrer le brouillon') }}</gcds-button>
           <gcds-button type="button" :lang="locale" :disabled="pending" @gcdsClick="write('review')">{{ t('Review', 'Vérifier') }}</gcds-button>
         </template>
+        <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="write('cancel')">
+          {{ t('Cancel draft', 'Annuler le brouillon') }}
+        </gcds-button>
         <gcds-button v-if="failure === 'conflict'" type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="reloadDraft">
           {{ t('Reload saved draft', 'Recharger le brouillon enregistré') }}
         </gcds-button>

@@ -66,6 +66,21 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
           VALUES (${link.organizationId}, ${identity}, ${agencyId}, 'agreement', ${link.contextId}, 'agreement', 'manager')`.execute(db)
         await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
           VALUES (${agencyId}, ${publicationId}, 1, ${link.organizationId}, ${link.contextId}, ${JSON.stringify(payload)})`.execute(db)
+        const status = { label: { en: 'Reviewed', fr: 'Examiné' }, colour: 'green', terminal: true }
+        await sql`INSERT INTO business.submissions
+          (id, agency_id, organization_id, context_id, subject, link_id, link_revision, business_status)
+          VALUES ('1310', ${agencyId}, ${link.organizationId}, ${link.contextId}, 'agreement', ${link.id}, 1, ${JSON.stringify(status)})`.execute(db)
+        const receipt = {
+          formatVersion: 1, submissionId: '1310', revision: 1, organizationId: link.organizationId, agencyId,
+          subject: 'agreement', publicationId, contextRevision: 1, link, context,
+          submittedAt: '2026-11-30T15:00:00.000Z', submittedBy: identity,
+          items: [{ formId: '1308', itemId: '1308', formRevision: 1, definition,
+            answers: { update: 'The fictional community workshop was completed.' }, delivery: { kind: 'evidence' } }],
+        }
+        const counter = await sql<{ value: string }>`UPDATE business.export_counter SET value=value+1 RETURNING value`.execute(db)
+        await sql`INSERT INTO business.exports (sequence, submission_id, agency_id, revision, kind, payload)
+          VALUES (${counter.rows[0]?.value}, '1310', ${agencyId}, 1, 'submission', ${JSON.stringify(receipt)})`.execute(db)
+
       }
     }
   }

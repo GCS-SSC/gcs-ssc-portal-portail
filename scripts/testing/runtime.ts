@@ -294,6 +294,7 @@ await extension.request(hostFollowUp, { method: 'POST', body: {
 } })
 const notificationsPath = '/api/business/organizations/' + organization.id + '/notifications'
 const pendingQuestion = await applicant.request(notificationsPath)
+assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, true)
 assert.equal(pendingQuestion[0]?.action, 'information-requested')
 assert.equal(pendingQuestion[0]?.submissionId, financialReceipt.submissionId)
 assert.deepEqual(await owner.request(notificationsPath), [])
@@ -302,6 +303,7 @@ await owner.request(applicantFollowUp, { method: 'POST', status: 403, body: repl
 const acceptedReply = await applicant.request(applicantFollowUp, { method: 'POST', body: reply })
 await applicant.request(applicantFollowUp, { method: 'POST', status: 409, body: { ...reply, message: 'Changed reply' } })
 assert.deepEqual(await applicant.request(applicantFollowUp, { method: 'POST', body: reply }), acceptedReply)
+assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, false)
 assert.deepEqual(await applicant.request(notificationsPath), [])
 const returnId = 'return-' + fixture
 const withdrawnReturnId = returnId + '-withdrawn'
@@ -353,6 +355,21 @@ assert.deepEqual(following.entries.map((item: { kind: string }) => item.kind), [
 const followUps = await applicant.request(applicantFollowUp)
 assert.equal(followUps.revision, 2)
 assert.equal(followUps.entries.length, 8)
+
+const hostStatus = { label: { en: 'Under review', fr: 'En cours d’examen' }, colour: 'blue', terminal: false }
+const hostStatusCommand = { ...fence(followUps.sequence), revision: 2, action: 'status-changed', status: hostStatus }
+const projected = await extension.request(hostFollowUp, { method: 'POST', body: hostStatusCommand })
+assert.deepEqual(await extension.request(hostFollowUp, { method: 'POST', body: hostStatusCommand }), projected)
+assert.deepEqual((await applicant.request(forecastSubmissionPath)).status, hostStatus)
+
+const correctedExport = following.entries.at(-1)
+const correctedExportPath = integrationSubmissionPath + '?sequence=' + correctedExport.sequence
+assert.equal((await extension.request(correctedExportPath)).linkCurrent, true)
+await owner.request(forecastSubmissionPath + '/withdraw', { method: 'POST', body: { expectedRevision: 2 }, status: 403 })
+const withdrawnForecast = await applicant.request(forecastSubmissionPath + '/withdraw', { method: 'POST', body: { expectedRevision: 2 } })
+assert.equal(withdrawnForecast.submissionState, 'withdrawn')
+assert.deepEqual(withdrawnForecast.status, hostStatus)
+assert.deepEqual(await extension.request(correctedExportPath), { ...correctedExport, linkCurrent: false })
 
 const claimForm = 'claim-' + fixture
 const claimTitle = { en: 'Claim', fr: 'Demande de remboursement' }
@@ -491,6 +508,140 @@ await applicant.request(opportunityPath + '/publication', { status: 404 })
 const archivedApplication = await applicant.request(opportunityPath + '/submissions/' + applicationReceipt.submissionId)
 assert.deepEqual(archivedApplication, applicationReceipt)
 assert.equal(archivedApplication.items[0].formRevision, 1)
+
+const otherFormsPath = agencyPath + '/other-forms'
+const category = { id: 'quarterly', title: { en: 'Quarterly Submissions', fr: 'Soumissions trimestrielles' } }
+await staff.request(otherFormsPath, { status: 403 })
+await staff.request(otherFormsPath + '/categories', { method: 'POST', body: category, status: 403 })
+assert.deepEqual(await admin.request(otherFormsPath + '/categories', { method: 'POST', body: category }), category)
+assert.deepEqual(await admin.request(otherFormsPath + '/categories', { method: 'POST', body: category }), category)
+
+const program = { id: 'program-1', title: { en: 'Reporting program', fr: 'Programme de rapports' } }
+const otherAgreementNumbers = ['CA-001', 'CA-002', 'CA-003']
+const otherAgreements = ['301', '302', '303'].map((id, index) => ({
+  id, context: { ...agreement, agreementNumber: otherAgreementNumbers[index],
+    streamId: index === 1 ? '202' : '201', ...(index < 2 ? { program } : {}) },
+}))
+await extension.request(integrationPath + '/context-batches', { method: 'POST', body: {
+  batchId: contextBatch.batchId + '-other-forms', sourceRevision: 4, contexts: otherAgreements,
+} })
+for (const entry of otherAgreements.slice(1)) {
+  await admin.request(agencyPath + '/links/' + linkId + '-' + entry.id, { method: 'PUT', body: {
+    expectedRevision: 0, contextId: entry.id, organizationId: organization.id, proponentId, connectionId, active: true,
+  } })
+  await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
+    userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: entry.id, subject: 'agreement', role: 'manager',
+  } })
+}
+
+const limitedForm = 'quarter-one'
+const unlimitedForm = 'quarter-two'
+for (const otherId of [limitedForm, unlimitedForm, 'program-form', 'stream-form']) {
+  await admin.request(agencyPath + '/forms/' + otherId, { method: 'PUT', body: { expectedRevision: 0, definition } })
+}
+const publishOtherForm = {
+  commandId: 'publish-q1', form: { formId: limitedForm, revision: 1 }, maxRuns: 2,
+  categoryId: category.id, audience: { kind: 'all' },
+}
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 422, body: {
+  ...publishOtherForm, audience: { kind: 'agreements', numbers: ['CA-001', 'unknown'] },
+} })
+for (const invalid of [0, -1, 1.5, 2147483648, '2']) {
+  await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 400, body: { ...publishOtherForm, maxRuns: invalid } })
+}
+await staff.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm, status: 403 })
+assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { queued: 3 })
+assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { queued: 3 })
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
+for (const [target, targetForm, queued] of [
+  [{ kind: 'program', id: program.id }, 'program-form', 2],
+  [{ kind: 'stream', id: '201' }, 'stream-form', 2],
+  [{ kind: 'agreements', numbers: ['CA-001', 'CA-002'] }, unlimitedForm, 2],
+] as const) {
+  assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: {
+    commandId: 'publish-' + targetForm, form: { formId: targetForm, revision: 1 }, maxRuns: null, audience: target,
+  } }), { queued })
+}
+
+const agreementCatalogue = '/api/business/organizations/' + organization.id + '/agreements'
+const listOtherFormIds = async () => {
+  const rows: { link: { contextId: string }; bundles: { subject: string; forms: { formId: string; otherForm?: unknown }[] }[] }[]
+    = await applicant.request(agreementCatalogue)
+  return Object.fromEntries(rows.map(row => [row.link.contextId,
+    row.bundles.find(bundle => bundle.subject === 'agreement')?.forms.filter(form => form.otherForm).map(form => form.formId).sort()]))
+}
+const expectedAudience = {
+  '301': ['program-form', limitedForm, unlimitedForm, 'stream-form'],
+  '302': ['program-form', limitedForm, unlimitedForm],
+  '303': [limitedForm, 'stream-form'],
+}
+for (let poll = 0; poll < 30; poll += 1) {
+  if (JSON.stringify(await listOtherFormIds()) === JSON.stringify(expectedAudience)) break
+  await Bun.sleep(500)
+}
+assert.deepEqual(await listOtherFormIds(), expectedAudience)
+await owner.request(subjectPath + '/publication?formId=' + limitedForm, { status: 403 })
+const submitOtherForm = async (formId: string) => {
+  const query = '?formId=' + formId
+  const publication = await applicant.request(subjectPath + '/publication' + query)
+  assert.deepEqual(publication.bundles[0].forms.map((form: { formId: string }) => form.formId), [formId])
+  const url = subjectPath + '/drafts/' + randomUUID()
+  const input = { expectedRevision: 0, publicationId: publication.publicationId, forms: [{ formId, answers: { update: 'Quarter complete.' } }] }
+  await applicant.request(url, { method: 'PUT', body: input, status: 400 })
+  const saved = await applicant.request(url + query, { method: 'PUT', body: input })
+  const review = await applicant.request(url + '/review' + query, { method: 'POST', body: { expectedRevision: saved.revision } })
+  const body = { expectedRevision: saved.revision, reviewToken: review.reviewToken }
+  const receipt = await applicant.request(url + '/submit' + query, { method: 'POST', body })
+  assert.deepEqual(await applicant.request(url + '/submit' + query, { method: 'POST', body }), receipt)
+  return { receipt, input, query }
+}
+const limited = await submitOtherForm(limitedForm)
+await submitOtherForm(unlimitedForm)
+const openLimitedDraft = subjectPath + '/drafts/' + randomUUID()
+const openDraft = await applicant.request(openLimitedDraft + limited.query, { method: 'PUT', body: limited.input })
+assert.equal(openDraft.submissionState, 'draft')
+assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, true)
+const newDraft = subjectPath + '/drafts/' + randomUUID()
+await applicant.request(newDraft + limited.query, { method: 'PUT', body: limited.input, status: 409 })
+const openReview = await applicant.request(openLimitedDraft + '/review' + limited.query, {
+  method: 'POST', body: { expectedRevision: openDraft.revision },
+})
+const secondRun = await applicant.request(openLimitedDraft + '/submit' + limited.query, {
+  method: 'POST', body: { expectedRevision: openDraft.revision, reviewToken: openReview.reviewToken },
+})
+assert.equal(secondRun.submissionState, 'submitted')
+assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, true)
+
+const submissionStatusPath = agencyPath + '/submissions/status'
+const businessStatus = { label: { en: 'Reviewed', fr: 'Examiné' }, colour: 'green', terminal: true }
+const statusBody = { submissionId: limited.receipt.submissionId, revision: limited.receipt.revision, status: businessStatus }
+await staff.request(submissionStatusPath, { method: 'POST', body: statusBody, status: 403 })
+await admin.request(submissionStatusPath, { method: 'POST', body: { ...statusBody, revision: 999 }, status: 404 })
+await admin.request(submissionStatusPath, { method: 'POST', body: { ...statusBody, status: { ...businessStatus, colour: 'invalid' } }, status: 400 })
+await admin.request(submissionStatusPath, { method: 'POST', body: statusBody })
+const limitedReceiptPath = subjectPath + '/submissions/' + statusBody.submissionId
+assert.deepEqual(await applicant.request(limitedReceiptPath + limited.query), {
+  ...limited.receipt, status: businessStatus, terminal: true,
+})
+await applicant.request(limitedReceiptPath + '/withdraw' + limited.query, {
+  method: 'POST', body: { expectedRevision: limited.receipt.revision }, status: 409,
+})
+
+const secondReceiptPath = subjectPath + '/submissions/' + secondRun.submissionId
+const withdrawal = { expectedRevision: secondRun.revision }
+const withdrawn = await applicant.request(secondReceiptPath + '/withdraw' + limited.query, { method: 'POST', body: withdrawal })
+assert.deepEqual(withdrawn, { ...secondRun, submissionState: 'withdrawn', terminal: true })
+assert.deepEqual(await applicant.request(secondReceiptPath + '/withdraw' + limited.query, { method: 'POST', body: withdrawal }), withdrawn)
+assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, false)
+const replacement = await applicant.request(newDraft + limited.query, { method: 'PUT', body: limited.input })
+const cancel = { expectedRevision: replacement.revision }
+const cancelled = await applicant.request(newDraft + '/cancel' + limited.query, { method: 'POST', body: cancel })
+assert.equal(cancelled.submissionState, 'cancelled')
+assert.equal(cancelled.terminal, true)
+assert.deepEqual(await applicant.request(newDraft + '/cancel' + limited.query, { method: 'POST', body: cancel }), cancelled)
+assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, false)
+await submitOtherForm(unlimitedForm)
+process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 
 await admin.request('/api/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })

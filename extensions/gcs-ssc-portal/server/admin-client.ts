@@ -54,6 +54,11 @@ interface NativeLinkFence {
 }
 type NativeFollowUp = NativeLinkFence & (
   { action: 'record-linked' }
+  | { action: 'status-changed', status: {
+    label: { en: string; fr: string }
+    colour: 'neutral' | 'blue' | 'green' | 'amber' | 'red'
+    terminal: boolean
+  } }
   | { action: 'return-confirmed', returnId: string, nativeRevision: number }
 )
 

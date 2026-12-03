@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import { applicantEndpoint, receiptsSchema } from '~/domain/applicant-business'
+import { submissionStateLabels, applicantEndpoint, receiptsSchema } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
+import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
 const props = defineProps<{ target: ApplicantTarget; workspacePath: string }>()
@@ -19,6 +20,10 @@ const { data, status, load } = useApplicantResource(applicantEndpoint(props.targ
         ...(target.agencyId ? { agency: target.agencyId } : {}),
         submission: receipt.submissionId
       })">{{ displayRecordId('submission', receipt.submissionId) }}</NuxtLink>
+    <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
+      :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
+      :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
+      :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />
       <p>{{ t('Submitted', 'Soumis le') }} <time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
     </li>
   </ul>

@@ -6,6 +6,7 @@ import AdminManualFunding from './AdminManualFunding.vue'
 import AdminOrganizationLinks from './AdminOrganizationLinks.vue'
 import AdminPublicationHistory from './AdminPublicationHistory.vue'
 import AdminPublishForms from './AdminPublishForms.vue'
+import AdminOtherForms from './AdminOtherForms.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { agencyBusinessPath, agencyRecords, productionId } from '~/domain/production'
 import type { AgencyEntry, AgencyRecords, ContextRevision, FormRevision } from '~/domain/production'
@@ -207,6 +208,7 @@ function date(value: string) {
             <p class="result-meta">{{ copy.revision }} {{ item.revision }} · {{ displayRecordId('form', item.formId) }}</p>
           </li>
         </ul>
+        <AdminOtherForms v-if="writable" :key="agency.id" :agency-id="agency.id" :forms="records.forms" />
         <AdminPublishForms v-if="record && writable" :key="recordKey(record)"
           :agency-id="agency.id" :record="record" :forms="records.forms" :links="links" :organizations="records.organizations" @published="reload" />
         <AdminPublicationHistory v-if="record && publications.length" :key="recordKey(record)" :agency-id="agency.id"

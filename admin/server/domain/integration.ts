@@ -1,3 +1,4 @@
+import { submissionStatus } from '../../app/domain/submission-status'
 import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
@@ -17,11 +18,12 @@ type Submission = {
 }
 type Export = {
   sequence: string; submissionId: string; revision: number; kind: string; payload: unknown; createdAt: Date;
-  linkId: string; linkRevision: number;
+  linkId: string; linkRevision: number; submissionActive: boolean;
 }
 
 const exportSelect = `SELECT e.sequence, e.submission_id AS "submissionId", e.revision, e.kind, e.payload,
-   e.created_at AS "createdAt", s.link_id AS "linkId", s.link_revision AS "linkRevision"
+   e.created_at AS "createdAt", s.link_id AS "linkId", s.link_revision AS "linkRevision",
+   s.submission_state='submitted' AS "submissionActive"
    FROM business.exports e JOIN business.submissions s ON s.id=e.submission_id
    WHERE e.agency_id=$1 AND e.connection_id=$2`
 const pageQuery = z.strictObject({ after: cursor.default('0'), limit: z.coerce.number().int().min(1).max(100).default(50) })
@@ -39,6 +41,7 @@ const exportedItems = z.object({ items: z.array(z.object({ itemId: id, delivery:
 const fence = { revision, sequence, linkId: id, linkRevision: revision, nativeId, nativeSubmissionId: nativeId, commandId: id }
 const followUp = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('record-linked') }),
+  z.strictObject({ ...fence, action: z.literal('status-changed'), status: submissionStatus }),
   z.strictObject({ ...fence, action: z.literal('return-offered'), returnId: id, nativeRevision: revision, message: reason }),
   z.strictObject({ ...fence, action: z.literal('return-withdrawn'), returnId: id, nativeRevision: revision }),
   z.strictObject({ ...fence, action: z.literal('return-confirmed'), returnId: id, nativeRevision: revision }),
@@ -53,8 +56,8 @@ async function liveLink(db: PoolClient, scope: IntegrationScope, linkId: string,
   return link?.connectionId === scope.connectionId && link.active && link.revision === linkRevision
 }
 
-async function exportResponse(db: PoolClient, scope: IntegrationScope, entry: Export) {
-  return { ...entry, linkCurrent: await liveLink(db, scope, entry.linkId, entry.linkRevision) }
+async function exportResponse(db: PoolClient, scope: IntegrationScope, { submissionActive, ...entry }: Export) {
+  return { ...entry, linkCurrent: submissionActive && await liveLink(db, scope, entry.linkId, entry.linkRevision) }
 }
 
 export const listExports = defineEventHandler(async event => {
@@ -207,6 +210,13 @@ export const projectFollowUp = defineEventHandler(async event => {
       const next = input.sequence + 1
       await portal.query('UPDATE business.submissions SET sequence=$2,native_submission_id=$3 WHERE id=$1',
         [submission.id, next, input.nativeSubmissionId])
+      if (input.action === 'status-changed') {
+        const updated = await portal.query(
+          "UPDATE business.submissions SET business_status=$2 WHERE id=$1 AND submission_state='submitted'",
+          [submission.id, JSON.stringify(input.status)],
+        )
+        if (!updated.rowCount) fail(409, 'Submission is closed')
+      }
       await portal.query('INSERT INTO business.follow_ups (submission_id,sequence,revision,actor_id,payload) VALUES ($1,$2,$3,$4,$5)',
         [submission.id, next, input.revision, actor, JSON.stringify(input)])
       return { sequence: next, revision: input.revision }

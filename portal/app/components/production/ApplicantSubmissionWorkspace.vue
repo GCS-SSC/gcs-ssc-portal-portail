@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { z } from 'zod'
-import { applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import { agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 import ApplicantSubmissionDraft from './ApplicantSubmissionDraft.vue'
@@ -21,6 +21,12 @@ const { data: drafts, status: draftStatus } = useApplicantResource(
 )
 const bundle = computed(() => publication.value?.bundles.find(item => item.subject === props.target.subject &&
   (!props.formId || item.forms.some(form => form.formId === props.formId))))
+const selectedForm = computed(() => props.formId ? bundle.value?.forms[0] : undefined)
+const parentPath = computed(() => {
+  if (!publication.value || !props.formId) return undefined
+  const category = selectedForm.value?.otherForm?.category
+  return category ? agreementCategoryPath(publication.value, category.id) : recordPath(publication.value)
+})
 const startId = ref('')
 const starting = ref(false)
 const startError = ref<unknown>()
@@ -60,15 +66,17 @@ async function start() {
 </script>
 
 <template>
-  <DemoPageHeading :title="publication?.context.title[locale] ?? subjectLabel(target.subject)"
+  <DemoPageHeading :title="selectedForm?.definition.title[locale] ?? publication?.context.title[locale] ?? subjectLabel(target.subject)"
     :description="publication ? subjectLabel(target.subject) : undefined" />
+  <NuxtLink v-if="parentPath" :to="portalPath(parentPath, query)">{{ t('Back to other forms', 'Retour aux autres formulaires') }}</NuxtLink>
   <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
   <ApplicantResourceNotice v-else-if="!publication || !bundle" state="unavailable" />
   <ApplicantSubmissionDraft v-else-if="draftId" :key="draftId" :publication="publication" :bundle="bundle"
     :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" :draft-id="draftId" />
   <template v-else>
     <div class="funding-actions">
-      <gcds-button v-if="isOpen && draftStatus === 'ready'" :lang="locale" :disabled="starting" @gcdsClick="start">{{ t('Start a draft', 'Commencer un brouillon') }}</gcds-button>
+      <gcds-button v-if="isOpen && !publication.atCapacity && draftStatus === 'ready'" :lang="locale" :disabled="starting" @gcdsClick="start">{{ t('Start a draft', 'Commencer un brouillon') }}</gcds-button>
+      <p v-else-if="publication.atCapacity">{{ t('This form has reached its submission limit.', 'Ce formulaire a atteint sa limite de soumissions.') }}</p>
       <p v-else-if="!isOpen">{{ t('The submission window is closed.', 'La période de soumission est fermée.') }}</p>
     </div>
     <gcds-error-message v-if="startError" message-id="draft-start-error" role="alert">

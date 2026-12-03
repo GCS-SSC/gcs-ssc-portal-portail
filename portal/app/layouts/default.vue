@@ -38,7 +38,7 @@ const navigation = computed(() => [
   { name: 'notifications', path: '/notifications', label: 'Notifications' },
   { name: 'people-and-profile', path: '/people-and-profile', label: copy.value.people }
 ])
-const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts', 'agreements-id-forms-formId'].includes(String(route.name)))
+const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts', 'agreements-id-forms-formId', 'agreements-id-form-categories-categoryId'].includes(String(route.name)))
 const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
 const fundingRoute = computed(() => route.path === '/funding' || route.path.startsWith('/funding/'))
 const breadcrumbs = computed(() => {

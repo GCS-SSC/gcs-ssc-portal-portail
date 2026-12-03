@@ -17,7 +17,7 @@ const financial = z.strictObject({
   JSON.stringify([line.categoryId, line.subsectionId, line.lineItemId]))).size === value.lines.length,
 'Budget-line mappings must be unique')
 export const context = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('agreement'), ...title, proponentIds: z.array(id).min(1).max(250),
+  z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: z.string().trim().min(1).max(128).optional(), proponentIds: z.array(id).min(1).max(250),
     financial: z.array(financial).max(12).default([]) }),
   z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250) }),
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')
@@ -28,7 +28,9 @@ export const formPin = z.strictObject({ formId: id, revision })
 export const link = z.strictObject({
   id, revision, contextId: id, organizationId: id, proponentId: id, connectionId: id.nullable(), active: z.boolean(),
 })
-export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema })).min(1).max(12) })
+export const category = z.strictObject({ id, title: bilingual })
+export const otherForm = z.strictObject({ maxRuns: revision.nullable(), category: category.optional() })
+export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema, otherForm: otherForm.optional() })).min(1) })
 export const publication = z.strictObject({
   formatVersion: z.literal(1), agencyId: id, publicationId: id, contextRevision: revision,
   link, context, bundles: z.array(bundle).max(3),

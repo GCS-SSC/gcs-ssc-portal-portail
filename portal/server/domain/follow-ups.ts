@@ -39,6 +39,7 @@ export const writeFollowUp = defineEventHandler(event => applicantWrite(event, r
     exact(replay.payload, input)
     return { sequence: replay.sequence, revision: input.revision }
   }
+  if (submission.submission_state !== 'submitted' || submission.business_status?.terminal) fail(409, 'Submission is terminal')
   if (submission.revision !== input.revision || submission.sequence !== input.sequence) fail(409, 'Follow-up sequence changed')
   const isPickup = input.action === 'return-pickup'
   const related = isPickup ? 'returnId' : 'requestId'

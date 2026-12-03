@@ -1,6 +1,7 @@
 import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
 import { defineEventHandler, getQuery } from 'h3'
+import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { validateDefinition } from '../../app/domain/forms'
 import { designerSurveySchema, financialConfigurationReady } from '@gcs-ssc-portal-portail/forms'
@@ -13,7 +14,8 @@ import { readFundingCatalogue } from './manual-funding'
 import { portalPublisher } from '../database/portal'
 import { body, exact, fail, id, param, revision, sequence } from './http'
 import { fundingGroup, fundingStream, latestFundingContexts, separateFundingContexts } from './funding-browse'
-import { context, formPin, link, publication, subject } from './publication'
+import { audience, selectOtherFormAudience } from './other-form-audience'
+import { category, context, formPin, link, otherForm, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
 
@@ -134,7 +136,12 @@ export const saveContext = defineEventHandler(async event => {
     const record = records.find(item => item.id === contextId)
     if (!record || record.kind !== input.context.kind || record.parentId !== input.context.streamId)
       fail(409, 'Context must match an agreement or opportunity and its stream in this agency')
-    const nextContext = { ...input.context, title: record.title }
+    const stream = records.find(item => item.kind === 'stream' && item.id === record.parentId)
+    const program = records.find(item => item.kind === 'program' && item.id === stream?.parentId)
+    const nextContext = {
+      ...input.context, title: record.title, streamTitle: stream?.title,
+      ...(program ? { program: { id: program.id, title: program.title } } : {}),
+    }
     const current = (await db.query<ContextRow>(
       "SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id='manual' AND context_id=$2 ORDER BY revision DESC LIMIT 1",
       [agencyId, contextId],
@@ -317,6 +324,85 @@ export async function retryPendingPublications() {
   }
 }
 
+async function publicationHead(db: PoolClient, agencyId: string, mapping: Link) {
+  const row = (await db.query<{ payload: unknown }>(
+    `SELECT payload FROM business.publications
+     WHERE agency_id=$1 AND payload->'link'->>'id'=$2 AND terminal_error IS NULL
+     ORDER BY sequence DESC LIMIT 1`, [agencyId, mapping.id],
+  )).rows[0]
+  const head = row && publication.parse(row.payload)
+  return head?.link.active && head.link.revision === mapping.revision ? head : undefined
+}
+
+const distribution = z.strictObject({
+  commandId: id, form: formPin, maxRuns: otherForm.shape.maxRuns, categoryId: id.optional(), audience,
+})
+
+export async function distributeOtherForm(event: H3Event, agencyId: string) {
+  requireSameOrigin(event)
+  const input = await body(event, distribution)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const actor = await requireAdminAccess(event, { action: 'write', agencyId }, db)
+    const replay = (await db.query<{ request: unknown }>(
+      "SELECT request FROM business.publications WHERE agency_id=$1 AND request->>'commandId'=$2",
+      [agencyId, input.commandId],
+    )).rows
+    if (replay.length) {
+      exact(replay[0]?.request, input)
+      return { queued: replay.length }
+    }
+    const definition = designerSurveySchema.parse((await db.query<{ definition: unknown }>(
+      'SELECT definition FROM business.forms WHERE agency_id=$1 AND form_id=$2 AND revision=$3',
+      [agencyId, input.form.formId, input.form.revision],
+    )).rows[0]?.definition ?? fail(404, 'Form revision not found'))
+    if (definition.questions.some(question => question.type === 'claim' || question.type === 'forecast'))
+      fail(422, 'Financial fields require a financial subject')
+    const selectedCategory = input.categoryId ? category.parse((await db.query(
+      'SELECT id,title FROM business.other_form_categories WHERE agency_id=$1 AND id=$2', [agencyId, input.categoryId],
+    )).rows[0] ?? fail(404, 'Category not found')) : undefined
+    const { rows } = await db.query<ContextRow & { mapping: Link }>(
+      `WITH contexts AS (${latestFundingContexts}), links AS (
+        SELECT DISTINCT ON (link_id) link_id AS id, revision, context_id AS "contextId",
+          connection_id AS "connectionId", organization_id AS "organizationId", proponent_id AS "proponentId", active
+        FROM business.links WHERE agency_id=$1 ORDER BY link_id, revision DESC
+      )
+      SELECT contexts.context, contexts.revision, to_jsonb(links) AS mapping FROM contexts JOIN links
+        ON links."contextId"=contexts."contextId" AND links."connectionId" IS NOT DISTINCT FROM contexts."connectionId"
+      WHERE active AND context->>'kind'='agreement' AND (context->'proponentIds') ? links."proponentId"
+      ORDER BY links.id`, [agencyId],
+    )
+    const { records } = await readFundingCatalogue(db, agencyId)
+    const targets = selectOtherFormAudience(rows.flatMap(({ context, revision, mapping }) => {
+      if (context.kind !== 'agreement') return []
+      const stream = mapping.connectionId === null && records.find(item => item.kind === 'stream' && item.id === context.streamId)
+      return [{ ...mapping, mapping, context, revision, number: context.agreementNumber ?? mapping.contextId,
+        programId: context.program?.id ?? (stream ? stream.parentId ?? undefined : undefined), streamId: context.streamId }]
+    }), input.audience)
+    if (!targets?.length) fail(422, 'Audience has no linked agreements or agreement numbers are unknown or ambiguous')
+    for (const target of targets) {
+      const { mapping } = target
+      const head = await publicationHead(db, agencyId, mapping)
+      const bundles = head?.bundles ?? []
+      const forms = bundles.find(bundle => bundle.subject === 'agreement')?.forms ?? []
+      const publicationId = 'other-' + createHash('sha256').update(JSON.stringify([input.commandId, mapping.id])).digest('hex')
+      const payload = publication.parse({
+        formatVersion: 1, agencyId, publicationId, contextRevision: target.revision, link: mapping, context: target.context,
+        bundles: [...bundles.filter(bundle => bundle.subject !== 'agreement'), {
+          subject: 'agreement', forms: [...forms.filter(form => form.formId !== input.form.formId),
+            { ...input.form, definition, otherForm: { maxRuns: input.maxRuns, category: selectedCategory } }],
+        }],
+      })
+      await db.query(
+        'INSERT INTO business.publications (agency_id,publication_id,request,payload,next_attempt_at) VALUES ($1,$2,$3,$4,now())',
+        [agencyId, publicationId, JSON.stringify(input), JSON.stringify(payload)],
+      )
+    }
+    await auditAdminAccess(db, { actorId: actor.userId, action: 'publication.record', targetId: input.commandId, agencyId })
+    return { queued: targets.length }
+  })
+}
+
 export const createPublication = defineEventHandler(async event => {
   requireSameOrigin(event)
   const agencyId = param(event, 'agencyId')
@@ -343,7 +429,7 @@ export const createPublication = defineEventHandler(async event => {
       || input.bundles.some(bundle => (bundle.subject === 'application') !== (source.context.kind === 'opportunity'))
       || (mapping.active && source.context.kind === 'agreement' && !input.bundles.length))
       fail(400, 'Bundles must match the active context')
-    const bundles = await Promise.all(input.bundles.map(async bundle => ({
+    const bundles: Publication['bundles'] = await Promise.all(input.bundles.map(async bundle => ({
       subject: bundle.subject,
       forms: await Promise.all(bundle.forms.map(async pin => {
         const form = (await db.query<{ definition: unknown }>(
@@ -371,6 +457,18 @@ export const createPublication = defineEventHandler(async event => {
       const groups = bundle.forms.flatMap(form => form.definition.pages.flatMap(page => page.groups))
       if (fields.some(field => groups.some(group => group.repeatFor && group.questionIds.includes(field.id))))
         fail(422, 'A financial field cannot repeat')
+    }
+    if (mapping.active && source.context.kind === 'agreement') {
+      const head = await publicationHead(db, agencyId, mapping)
+      const distributed = head?.bundles.find(bundle => bundle.subject === 'agreement')?.forms.filter(form => form.otherForm) ?? []
+      const agreement = bundles.find(bundle => bundle.subject === 'agreement')
+      const retained = distributed.filter(form => !agreement?.forms.some(pin => pin.formId === form.formId))
+      if (agreement) {
+        agreement.forms = [...agreement.forms.map(form => {
+          const prior = distributed.find(item => item.formId === form.formId)
+          return prior ? { ...form, otherForm: prior.otherForm } : form
+        }), ...retained]
+      } else if (retained.length) bundles.push({ subject: 'agreement', forms: retained })
     }
     const payload = publication.parse({
       formatVersion: 1, agencyId, publicationId: input.publicationId, contextRevision: input.contextRevision,

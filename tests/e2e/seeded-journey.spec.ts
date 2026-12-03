@@ -37,7 +37,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await expect(publish).toBeFocused()
   await publish.click()
   await dialog.getByRole('button', { name: 'Publish bundle', exact: true }).click()
-  await expect(page.getByText('Publication delivered to Portal.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Publication delivered to Portal.', { exact: true }).first()).toBeVisible()
 
   const portal = await browser.newPage()
   try {
@@ -103,7 +103,8 @@ test('French applicant saves, resumes, reviews and reads back a submitted report
   await expect(page).toHaveURL(/\/home/)
   await page.getByRole('link', { name: 'Ententes', exact: true }).last().click()
   await page.getByRole('link', { name: 'Entente d’accès communautaire', exact: true }).click()
-  await page.getByRole('link', { name: 'Formulaires de l’entente', exact: true }).click()
+  await page.getByRole('button', { name: 'Autres formulaires', exact: true }).click()
+  await page.locator('nav').getByRole('link', { name: 'Rapport d’avancement du projet', exact: true }).click()
   await expect(page).toHaveURL(url => /^\/agreements\/A-[ACDEFHJKMNPQRTUVWXY34679]{5}\/forms\/M-[ACDEFHJKMNPQRTUVWXY34679]{5}$/.test(url.pathname))
   await page.getByRole('button', { name: 'Commencer un brouillon', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Brouillon', exact: true })).toBeVisible()
