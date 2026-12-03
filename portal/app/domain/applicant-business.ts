@@ -1,19 +1,40 @@
 import { z } from 'zod'
-import { answersSchema, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
+import { answersSchema, financialConfigSchema, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyAnswers } from '@gcs-ssc-portal-portail/forms'
+
+export const allocatedDraftId = z.object({ id: z.string().regex(/^[1-9][0-9]*$/) })
 
 export const subjectSchema = z.enum(['agreement', 'claim', 'forecast', 'application'])
 export type ApplicantSubject = z.infer<typeof subjectSchema>
 
+export function submissionRecordKind(subject?: ApplicantSubject) {
+  return subject === 'claim' || subject === 'forecast' ? subject : 'submission'
+}
+
 const id = z.string().min(1)
 const revision = z.number().int().positive()
+const label = z.object({ en: z.string(), fr: z.string() })
+const opportunityOption = z.object({ id, title: label })
 const context = z.object({
   kind: z.enum(['agreement', 'opportunity']),
-  title: z.object({ en: z.string(), fr: z.string() }),
+  title: label,
+  agreementNumber: z.string().optional(),
+  program: z.object({ id, title: label }).optional(),
+  streamId: id.optional(),
+  streamTitle: label.optional(),
+  financial: z.array(z.object({ fiscalYearId: id, balance: financialConfigSchema })).optional(),
+  information: z.object({
+    summary: label.optional(),
+    applicants: z.array(opportunityOption).optional(),
+    regions: z.array(opportunityOption).optional(),
+    funder: opportunityOption.optional(),
+    maximumCents: z.number().int().nonnegative().optional(),
+    objectives: z.array(label).optional(),
+    support: label.optional(),
+  }).optional(),
   opensAt: z.iso.datetime(),
   closesAt: z.iso.datetime(),
 })
-const label = z.object({ en: z.string(), fr: z.string() })
 const formCategory = z.object({ id, title: label })
 const form = z.object({ formId: id, revision, definition: surveyV6Schema, otherForm: z.object({
   maxRuns: revision.max(2147483647).nullable(), category: formCategory.optional(),
@@ -47,6 +68,25 @@ const lifecycle = {
 export const submissionStateLabels = {
   draft: { en: 'Draft', fr: 'Brouillon' }, submitted: { en: 'Submitted', fr: 'Soumis' },
   withdrawn: { en: 'Withdrawn', fr: 'Retiré' }, cancelled: { en: 'Cancelled', fr: 'Annulé' },
+}
+const activityRecord = z.object({
+  id, agencyId: id, contextId: id, subject: subjectSchema,
+  formId: id.nullable(), title: label, formTitle: label.nullable(),
+})
+export const activitySchema = z.array(z.discriminatedUnion('state', [
+  activityRecord.extend({ state: z.literal('draft'), submittedAt: z.null() }),
+  activityRecord.extend({ state: z.enum(['submitted', 'withdrawn', 'cancelled']), submittedAt: z.iso.datetime() }),
+]))
+export type ApplicantActivity = z.infer<typeof activitySchema>[number]
+
+export function activityPath(item: ApplicantActivity) {
+  const id = encodeURIComponent(item.contextId)
+  switch (item.subject) {
+    case 'application': return `/funding/${id}/apply`
+    case 'claim': return `/agreements/${id}/claims`
+    case 'forecast': return `/agreements/${id}/forecasts`
+    case 'agreement': return item.formId ? `/agreements/${id}/forms/${encodeURIComponent(item.formId)}` : undefined
+  }
 }
 export const draftSchema = z.object({
   ...lifecycle, submissionState: z.enum(['draft', 'submitted', 'cancelled']),

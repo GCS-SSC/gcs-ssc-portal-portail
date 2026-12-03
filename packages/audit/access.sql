@@ -2,12 +2,12 @@ CREATE SCHEMA audit;
 REVOKE ALL ON SCHEMA audit FROM PUBLIC;
 
 CREATE TABLE audit.access_event (
-  id uuid PRIMARY KEY,
+  id text PRIMARY KEY,
   occurred_at timestamptz(3) NOT NULL,
   source text NOT NULL CHECK (source IN ('admin', 'portal')),
   target text NOT NULL CHECK (target IN ('admin', 'portal')),
   actor_id text,
-  request_id uuid,
+  request_id text,
   operation text NOT NULL CHECK (operation IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'WITH', 'OTHER')),
   duration_ms integer NOT NULL CHECK (duration_ms >= 0),
   row_count integer,

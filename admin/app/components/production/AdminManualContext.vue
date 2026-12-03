@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { agencyBusinessPath, businessContext, productionRevision } from '~/domain/production'
@@ -25,7 +26,7 @@ watch(() => props.current?.revision, () => {
   draft.agreementNumber = props.current?.context.kind === 'agreement' ? props.current.context.agreementNumber ?? '' : ''
   draft.opensAt = props.current?.context.opensAt ?? ''
   draft.closesAt = props.current?.context.closesAt ?? ''
-  draft.proponentIds = props.current?.context.proponentIds.join(', ') ?? ''
+  draft.proponentIds = props.current?.context.proponentIds.map(id => displayRecordId('proponent', id)).join(', ') ?? ''
 }, { immediate: true })
 
 async function submit() {
@@ -34,9 +35,10 @@ async function submit() {
   const context = businessContext.safeParse({
     kind: props.record.kind, title: props.record.title, streamId: props.stream.id,
     opensAt: draft.opensAt.trim(), closesAt: draft.closesAt.trim(),
-    proponentIds: draft.proponentIds.split(',').map(value => value.trim()).filter(Boolean),
+    proponentIds: draft.proponentIds.split(',').map(value => value.trim()).filter(Boolean).map(value => readRouteId('proponent', value)),
     agreementNumber: props.record.kind === 'agreement' ? draft.agreementNumber.trim() || undefined : undefined,
     financial: prior?.kind === 'agreement' ? prior.financial : undefined,
+    information: prior?.kind === 'opportunity' ? prior.information : undefined,
   })
   if (!context.success) {
     failure.value = 'invalid'

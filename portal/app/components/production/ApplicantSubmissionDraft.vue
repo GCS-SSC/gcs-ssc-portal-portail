@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../../shared/page-locales'
 import { applicantEndpoint, applicantStatus, answersByForm, draftSchema, receiptSchema, reviewSchema } from '~/domain/applicant-business'
 import type { ApplicantBundle, ApplicantPublication, ApplicantTarget } from '~/domain/applicant-business'
 import { resolveSurvey } from '@gcs-ssc-portal-portail/forms'
@@ -14,6 +15,7 @@ const props = defineProps<{
   draftId: string
 }>()
 const { t, locale, portalPath } = usePortalLocale()
+const { user } = useApplicantSession()
 const route = useRoute()
 const router = useRouter()
 const endpoint = (action = '') => applicantEndpoint(props.target, `drafts/${encodeURIComponent(props.draftId)}${action}`)
@@ -30,6 +32,11 @@ const stageHeading = useTemplateRef<HTMLHeadingElement>('stageHeading')
 const query = computed(() => ({ organization: props.target.organizationId, agency: props.publication.agencyId }))
 const matchesBundle = computed(() => draft.value?.forms.length === props.bundle.forms.length &&
   draft.value.forms.every((form, index) => form.formId === props.bundle.forms[index]?.formId))
+const editorIdentity = computed(() => user.value && draft.value ? {
+  organizationId: props.target.organizationId, personId: user.value.id,
+  bundleId: props.draftId, revision: String(draft.value.revision),
+  access: 'edit' as const, editable: !review.value && !pending.value,
+} : undefined)
 
 watch(draft, value => {
   if (value) answers.value = answersByForm(value.forms)
@@ -48,9 +55,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
 }
 const unregister = router.beforeEach(to => {
   if (!dirty.value) return
-  const next = { ...to.query, lang: undefined }
-  const current = { ...route.query, lang: undefined }
-  if (to.path === route.path && JSON.stringify(next) === JSON.stringify(current)) return
+  if (canonicalPagePath(to.path) === canonicalPagePath(route.path) && JSON.stringify(to.query) === JSON.stringify(route.query)) return
   return window.confirm(t('Leave without saving your edits?', 'Quitter sans enregistrer vos modifications?'))
 })
 onMounted(() => window.addEventListener('beforeunload', beforeUnload))
@@ -177,7 +182,8 @@ async function reloadDraft() {
     <form novalidate @submit.prevent.stop="write('save')">
       <div :inert="pending">
         <ApplicantFormFields :forms="bundle.forms" :model-value="answers" :readonly="Boolean(review)"
-          :show-errors="showErrors && !review" @update:model-value="updateAnswers" />
+          :show-errors="showErrors && !review" :identity="editorIdentity" :heading="stageHeading"
+          @update:model-value="updateAnswers" />
       </div>
       <p v-if="saved && !review" role="status">{{ t('Draft saved.', 'Brouillon enregistré.') }}</p>
       <div class="funding-actions">

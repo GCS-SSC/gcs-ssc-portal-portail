@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { agreementCategoryPath, agreementFormPath, bundlePath, catalogueApi, publicationsSchema, recordPath, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
+import ApplicantCatalogueList from './ApplicantCatalogueList.vue'
+import ApplicantAgreementProfile from './ApplicantAgreementProfile.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
 const props = defineProps<{
   kind: 'agreement' | 'opportunity'
   organizationId: string
-  organizationName: string
   contextId?: string
   agencyId?: string
   categoryId?: string
 }>()
 const { t, locale, portalPath } = usePortalLocale()
+const route = useRoute()
 const subjectLabel = useApplicantSubjectLabels()
 const { data, status, load } = useApplicantResource(catalogueApi(props.organizationId, props.kind), publicationsSchema)
 const record = computed(() => {
@@ -27,20 +30,100 @@ const workBundles = computed(() => record.value?.bundles.filter(bundle => bundle
 const title = computed(() => props.kind === 'agreement' ? t('Agreements', 'Ententes') : t('Funding opportunities', 'Occasions de financement'))
 const date = (value: string) => new Date(value).toLocaleDateString(locale.value, { dateStyle: 'long' })
 const query = (publication: ApplicantPublication) => ({ organization: props.organizationId, agency: publication.agencyId })
+const agreementNav = computed(() => {
+  if (!record.value) return []
+  const publication = record.value
+  return [
+    { label: t('Profile', 'Profil'), to: portalPath(recordPath(publication), query(publication)), current: !props.categoryId },
+    ...workBundles.value.map(bundle => ({
+      label: subjectLabel(bundle.subject), to: portalPath(bundlePath(publication, bundle), query(publication)),
+    })),
+  ]
+})
+const fundingBack = computed(() => {
+  const { agency: _agency, section: _section, ...browseQuery } = route.query
+  const target = portalPath('/funding', { organization: props.organizationId })
+  return { ...target, query: { ...browseQuery, ...target.query } }
+})
+const summary = computed(() => ({ id: 'summary', title: t('Summary', 'Résumé') }))
+const sections = computed(() => [
+  summary.value,
+  { id: 'eligibility', title: t('Eligibility', 'Admissibilité') },
+  { id: 'objectives', title: t('Objectives', 'Objectifs') },
+  { id: 'dates', title: t('Dates', 'Dates') },
+  { id: 'how-to-apply', title: t('How to apply', 'Comment présenter une demande') },
+  { id: 'support', title: t('Supporting information', 'Renseignements à l’appui') },
+])
+const information = computed(() => record.value?.context.information)
+const maximumFunding = computed(() => information.value?.maximumCents === undefined ? undefined
+  : new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', { style: 'currency', currency: 'CAD' }).format(information.value.maximumCents / 100))
+const section = computed(() => sections.value.find(item => item.id === route.query.section) ?? summary.value)
 </script>
 
 <template>
-  <DemoPageHeading :title="category?.title[locale] ?? record?.context.title[locale] ?? title" :description="category && record ? record.context.title[locale] : organizationName" />
+  <NuxtLink v-if="record && kind === 'opportunity'" class="funding-back" :to="fundingBack">{{ t('Back to funding opportunities', 'Retour aux occasions de financement') }}</NuxtLink>
+  <DemoPageHeading v-if="kind !== 'agreement' || !record || status !== 'ready'"
+    :title="record?.context.title[locale] ?? title"
+    :description="kind === 'agreement' && !contextId
+      ? t('Search your agreements and find their program and funding details.', 'Recherchez vos ententes et consultez leur programme et leur financement.')
+      : undefined" />
   <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
+  <template v-else-if="record && kind === 'opportunity'">
+    <div class="funding-intro">
+      <div>
+        <p v-if="information?.summary">{{ information.summary[locale] }}</p>
+        <p class="funding-date"><strong>{{ t('Opens', 'Ouverture') }}</strong> <time :datetime="record.context.opensAt">{{ date(record.context.opensAt) }}</time></p>
+        <p class="funding-date"><strong>{{ t('Closes', 'Clôture') }}</strong> <time :datetime="record.context.closesAt">{{ date(record.context.closesAt) }}</time></p>
+        <NuxtLink v-if="record.hasSharedApplications || workBundles.length" class="funding-primary"
+          :to="portalPath(recordPath(record) + '/apply', query(record))">{{ workBundles.length
+            ? t('Funding application', 'Demande de financement') : t('Applications', 'Demandes') }}</NuxtLink>
+      </div>
+      <aside>
+        <h2>{{ t('Funding at a glance', 'Le financement en bref') }}</h2>
+        <p v-if="maximumFunding">{{ maximumFunding }}</p>
+        <NuxtLink :to="portalPath('/funding/applications', { organization: organizationId })">{{ t('Your applications', 'Vos demandes') }}</NuxtLink>
+      </aside>
+    </div>
+    <nav class="funding-tabs funding-detail-tabs" :aria-label="t('Opportunity information', 'Renseignements sur l’occasion')">
+      <NuxtLink v-for="item in sections" :key="item.id" :to="{ query: { ...route.query, section: item.id === 'summary' ? undefined : item.id } }"
+        :aria-current="section.id === item.id ? 'page' : undefined">{{ item.title }}</NuxtLink>
+    </nav>
+    <section class="funding-detail-panel">
+      <h2>{{ section.title }}</h2>
+      <dl v-if="section.id === 'dates'" class="funding-facts">
+        <div><dt>{{ t('Opens', 'Ouverture') }}</dt><dd>{{ date(record.context.opensAt) }}</dd></div>
+        <div><dt>{{ t('Closes', 'Clôture') }}</dt><dd>{{ date(record.context.closesAt) }}</dd></div>
+      </dl>
+      <NuxtLink v-else-if="section.id === 'how-to-apply' && (workBundles.length || record.hasSharedApplications)"
+        :to="portalPath(recordPath(record) + '/apply', query(record))">{{ t('Open applications', 'Ouvrir les demandes') }}</NuxtLink>
+      <p v-else-if="section.id === 'how-to-apply'">{{ t('Applications are unavailable.', 'Les demandes ne sont pas disponibles.') }}</p>
+      <ul v-else-if="section.id === 'eligibility' && information?.applicants?.length">
+        <li v-for="applicant in information.applicants" :key="applicant.id">{{ applicant.title[locale] }}</li>
+      </ul>
+      <ul v-else-if="section.id === 'objectives' && information?.objectives?.length">
+        <li v-for="(objective, index) in information.objectives" :key="index">{{ objective[locale] }}</li>
+      </ul>
+      <p v-else-if="section.id === 'support' && information?.support">{{ information.support[locale] }}</p>
+      <p v-else-if="section.id !== 'summary'">{{ t('The funding organization has not provided this information.', 'L’organisme de financement n’a pas fourni ces renseignements.') }}</p>
+      <p v-else-if="information?.summary">{{ information.summary[locale] }}</p>
+      <ul v-else-if="workBundles.length" class="applicant-results">
+        <template v-for="bundle in workBundles" :key="bundle.subject">
+          <li v-for="form in bundle.forms" :key="form.formId">{{ form.definition.title[locale] }}</li>
+        </template>
+      </ul>
+      <p v-else>{{ t('The funding organization has not provided a summary.', 'L’organisme de financement n’a pas fourni de résumé.') }}</p>
+    </section>
+  </template>
   <template v-else-if="record">
-    <div class="agreement-layout">
-      <nav v-if="kind === 'agreement'" :aria-label="t('Agreement navigation', 'Navigation de l’entente')">
-        <NuxtLink :to="portalPath(recordPath(record), query(record))">{{ t('Agreement overview', 'Aperçu de l’entente') }}</NuxtLink>
-        <ul v-if="workBundles.length" class="applicant-results">
-          <li v-for="bundle in workBundles" :key="bundle.subject">
-            <NuxtLink :to="portalPath(bundlePath(record, bundle), query(record))">{{ subjectLabel(bundle.subject) }}</NuxtLink>
-          </li>
-        </ul>
+    <div class="agreement-workspace">
+      <div class="workspace-heading">
+        <DemoPageHeading :title="category?.title[locale] ?? record.context.title[locale]"
+          :description="category ? record.context.title[locale] : undefined" />
+        <gcds-text v-if="!category" size="small" text-role="secondary">
+          {{ record.context.agreementNumber ?? displayRecordId('agreement', record.link.contextId) }}
+        </gcds-text>
+      </div>
+      <PortalAgreementWorkNav class="workspace-navigation" :label="t('Agreement navigation', 'Navigation de l’entente')" :items="agreementNav">
         <gcds-details v-if="otherForms.length || categories.length" :open="Boolean(categoryId)" :lang="locale"
           :details-title="t('Other forms', 'Autres formulaires')">
           <ul class="applicant-results">
@@ -53,8 +136,8 @@ const query = (publication: ApplicantPublication) => ({ organization: props.orga
             </li>
           </ul>
         </gcds-details>
-      </nav>
-      <div v-if="categoryId">
+      </PortalAgreementWorkNav>
+      <div v-if="categoryId" class="workspace-body">
         <ul v-if="categoryForms.length" class="applicant-results">
           <li v-for="form in categoryForms" :key="form.formId">
             <NuxtLink :to="portalPath(agreementFormPath(record, form.formId), query(record))">{{ form.definition.title[locale] }}</NuxtLink>
@@ -62,48 +145,30 @@ const query = (publication: ApplicantPublication) => ({ organization: props.orga
         </ul>
         <p v-else>{{ t('No forms are available in this category.', 'Aucun formulaire n’est disponible dans cette catégorie.') }}</p>
       </div>
-      <div v-else>
-        <dl>
-          <dt>{{ t('Opens', 'Ouverture') }}</dt>
-          <dd><time :datetime="record.context.opensAt">{{ date(record.context.opensAt) }}</time></dd>
-          <dt>{{ t('Closes', 'Clôture') }}</dt>
-          <dd><time :datetime="record.context.closesAt">{{ date(record.context.closesAt) }}</time></dd>
-        </dl>
-        <template v-if="kind === 'opportunity'">
-          <gcds-heading tag="h2">{{ t('Forms and submissions', 'Formulaires et soumissions') }}</gcds-heading>
-          <ul class="applicant-results">
-            <li v-if="record.hasSharedApplications && !workBundles.length">
-              <NuxtLink :to="portalPath(recordPath(record) + '/apply', query(record))">{{ t('Applications', 'Demandes') }}</NuxtLink>
-            </li>
-            <li v-for="bundle in workBundles" :key="bundle.subject">
-              <NuxtLink :to="portalPath(bundlePath(record, bundle), query(record))">{{ subjectLabel(bundle.subject) }}</NuxtLink>
-              <ul><li v-for="form in bundle.forms" :key="form.formId">{{ form.definition.title[locale] }}</li></ul>
-            </li>
-          </ul>
-        </template>
-      </div>
+      <ApplicantAgreementProfile v-else class="workspace-body" :publication="record" />
     </div>
   </template>
   <template v-else-if="contextId">
     <ApplicantResourceNotice state="unavailable" />
     <NuxtLink :to="portalPath(kind === 'agreement' ? '/agreements' : '/funding', { organization: organizationId })">{{ title }}</NuxtLink>
   </template>
-  <ul v-else-if="data?.length" class="applicant-results">
-    <li v-for="publication in data" :key="publication.publicationId">
-      <NuxtLink :to="portalPath(recordPath(publication), query(publication))">{{ publication.context.title[locale] }}</NuxtLink>
-      <p>{{ t('Closes', 'Clôture') }} <time :datetime="publication.context.closesAt">{{ date(publication.context.closesAt) }}</time></p>
-    </li>
-  </ul>
-  <p v-else>{{ kind === 'agreement' ? t('No agreements are available to you for this organization.', 'Aucune entente ne vous est accessible pour cette organisation.') : t('No funding opportunities are available to you for this organization.', 'Aucune occasion de financement ne vous est accessible pour cette organisation.') }}</p>
+  <ApplicantCatalogueList v-else :items="data ?? []" :kind="kind" :organization-id="organizationId" />
 </template>
 
 <style scoped>
 .applicant-results { display: grid; gap: var(--gcds-spacing-200); }
 .applicant-results a { display: inline-flex; align-items: center; min-height: 44px; }
-.agreement-layout { display: grid; gap: var(--gcds-spacing-300); }
-.agreement-layout nav > a { display: inline-flex; align-items: center; min-height: 44px; }
-@media (min-width: 48rem) {
-  .agreement-layout:has(nav) { grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); }
+.agreement-workspace {
+  display: grid;
+  grid-template-columns: minmax(11rem, 23.2%) minmax(0, 1fr);
+  column-gap: 2.25rem;
+  row-gap: var(--gcds-spacing-300);
 }
-dd { margin-inline-start: 0; margin-block-end: var(--gcds-spacing-200); }
+.workspace-heading, .workspace-body { min-width: 0; }
+@media (width >= 48em) {
+  .workspace-heading { grid-area: 1 / 2; }
+  .workspace-navigation { grid-area: 1 / 1 / span 2; }
+  .workspace-body { grid-area: 2 / 2; }
+}
+@media (width < 48em) { .agreement-workspace { grid-template-columns: minmax(0, 1fr); } }
 </style>

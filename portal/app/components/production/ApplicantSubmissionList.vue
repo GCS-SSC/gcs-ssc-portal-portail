@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import { submissionStateLabels, applicantEndpoint, receiptsSchema } from '~/domain/applicant-business'
+import { submissionRecordKind, submissionStateLabels, applicantEndpoint, receiptsSchema } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
@@ -19,7 +19,7 @@ const { data, status, load } = useApplicantResource(applicantEndpoint(props.targ
         organization: target.organizationId,
         ...(target.agencyId ? { agency: target.agencyId } : {}),
         submission: receipt.submissionId
-      })">{{ displayRecordId('submission', receipt.submissionId) }}</NuxtLink>
+      })">{{ displayRecordId(submissionRecordKind(target.subject), receipt.submissionId) }}</NuxtLink>
       <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
         :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
         :badge-label="receipt.statusBadge?.label[locale]" :badge-colour="receipt.statusBadge?.colour"

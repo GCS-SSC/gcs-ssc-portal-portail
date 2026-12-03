@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { nanoid } from 'nanoid'
 import type { PoolClient } from 'pg'
 
 const requestIds = new WeakMap<object, string>()
@@ -7,7 +7,7 @@ const actors = new WeakMap<object, string>()
 export function auditRequestId(request: object) {
   let id = requestIds.get(request)
   if (!id) {
-    id = randomUUID()
+    id = nanoid()
     requestIds.set(request, id)
   }
   return id

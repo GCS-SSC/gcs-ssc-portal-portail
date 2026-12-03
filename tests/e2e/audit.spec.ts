@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { pageUrl } from './helpers/page-url'
+import { nanoid } from 'nanoid'
 import { expect, test } from '@playwright/test'
 
 const { TEST_ADMIN_ORIGIN, TEST_PORTAL_ORIGIN, DEMO_PASSWORD } = process.env
@@ -11,11 +12,11 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   page.on('requestfailed', request => {
     if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(request.url())
   })
-  await page.goto(TEST_ADMIN_ORIGIN + '/?lang=en')
+  await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/?lang=en'))
   await page.locator('gcds-input input[type=email]').fill('demo-admin@example.test')
   await page.locator('gcds-input input[type=password]').fill(DEMO_PASSWORD ?? '')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).toHaveURL(/\/workspace/)
+  await expect(page).toHaveURL(/\/(?:workspace|espace-de-travail)/)
 
   await page.setViewportSize({ width: 874, height: 930 })
   await page.getByRole('button', { name: 'Administration', exact: true }).click()
@@ -71,7 +72,7 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.goto(TEST_ADMIN_ORIGIN + '/access-log?lang=fr')
+  await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access-log?lang=fr'))
   await expect(page.getByRole('heading', { name: 'Journal des accès' })).toBeVisible()
   await expect(page.getByRole('table')).toBeVisible()
   const accessMatches = await page.request.get(TEST_ADMIN_ORIGIN + '/v1/audit/access?q=SUCCESS&target=admin&transaction=committed')
@@ -81,7 +82,7 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   expect(matches.items.every(item => item.target === 'admin' && item.outcome === 'success'
     && item.transaction_outcome === 'committed')).toBe(true)
   await page.getByRole('button', { name: 'Filtres', exact: true }).click()
-  await page.locator('gcds-input input#audit-request').fill(randomUUID())
+  await page.locator('gcds-input input#audit-request').fill(nanoid())
   await page.getByRole('button', { name: 'Appliquer les filtres' }).click()
   await expect(page.getByText('Aucune requête ne correspond aux filtres.')).toBeVisible()
   await page.route('**/v1/audit/access?**', route => route.fulfill({ status: 503, json: {} }), { times: 1 })

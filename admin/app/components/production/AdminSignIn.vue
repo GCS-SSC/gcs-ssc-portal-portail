@@ -79,8 +79,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-page">
-    <DemoPageHeading :title="t('signIn')" :description="copy.intro" />
+  <DemoSignIn :title="t('signIn')" :description="copy.intro">
     <form ref="credentialsForm" class="production-form" novalidate :aria-busy="busy" @submit.prevent.stop="submit">
       <div v-if="error" ref="feedback" tabindex="-1" role="alert">
         <gcds-error-message message-id="login-error" :lang="locale">{{ copy[error] }}</gcds-error-message>
@@ -98,9 +97,5 @@ async function submit() {
         @gcdsInput="password = adminInput($event); error = undefined" @keydown.enter.prevent="credentialsForm?.requestSubmit()" />
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ t('signIn') }}</gcds-button></div>
     </form>
-  </div>
+  </DemoSignIn>
 </template>
-
-<style scoped>
-.login-page { max-width: min(100%, 47rem); }
-</style>

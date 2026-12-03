@@ -7,7 +7,6 @@ const agencySourceSchema = z.enum(['manual', 'extension'])
 export type AgencySource = z.infer<typeof agencySourceSchema>
 
 export const agencyInputSchema = z.strictObject({
-  id: agencyIdSchema,
   name: agencyNameSchema,
   source: agencySourceSchema
 })

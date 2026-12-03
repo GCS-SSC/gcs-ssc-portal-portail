@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SurveyCurrencyInput from './SurveyCurrencyInput.vue'
-import { computed, nextTick, ref } from 'vue'
+import SurveyColumnFilters from './SurveyColumnFilters.vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { emptyClaimAnswer, emptyForecastAnswer, readClaimAnswer, readForecastAnswer, financialPeriods, financialAdvisories, financialIssues, presentFinancialMessage, financialTotal, parseMoneyDraft, centsText } from '../index'
 import type { ClaimQuestion, ForecastQuestion, ClaimAnswer, ForecastAnswer } from '../index'
 import { displayCurrencyInput, formatMoney } from '../money'
@@ -42,6 +43,94 @@ const combinations = computed(() => props.question.config.categories.flatMap(cat
 const selectedCombination = (categoryId: string, subsectionId: string) => combinations.value.find(item => item.categoryId === categoryId && item.subsectionId === subsectionId)
 const comboLabel = (categoryId: string, subsectionId: string) => selectedCombination(categoryId, subsectionId)?.label ?? t('Choose a budget combination', 'Choisissez une combinaison budgétaire')
 const lineItemLabel = (row: ClaimAnswer['rows'][number]) => selectedCombination(row.categoryId, row.subsectionId)?.lineItems.find(item => item.id === row.lineItemId)?.label[props.locale]
+const selectedClaim = ref<string>()
+const selectedForecast = ref<number>()
+const quarter = ref<number>()
+const filters = ref({ category: '', subsection: '', line: '' })
+watch(() => props.locale, () => { filters.value = { category: '', subsection: '', line: '' } })
+const filterOptions = computed(() => [
+  { key: 'category', label: t('Category', 'Catégorie'), values: props.question.config.categories.map(item => item.label[props.locale]) },
+  { key: 'subsection', label: t('Subsection', 'Sous-section'), values: [...new Set(props.question.config.categories.flatMap(item => item.subsections.map(entry => entry.label[props.locale])))] },
+  ...(props.question.type === 'claim' ? [{ key: 'line', label: t('Line item', 'Poste budgétaire'), values: [...new Set(props.question.config.categories.flatMap(item =>
+    item.subsections.flatMap(entry => (entry.lineItems ?? []).map(line => line.label[props.locale]))))] }] : []),
+].filter(option => option.values.length))
+function budgetLabels(row: { categoryId: string; subsectionId: string }) {
+  const category = props.question.config.categories.find(item => item.id === row.categoryId)
+  const subsection = category?.subsections.find(item => item.id === row.subsectionId)
+  return { category: category?.label[props.locale] ?? '', subsection: subsection?.label[props.locale] ?? '' }
+}
+function matchesFilters(row: { category: string; subsection: string; line?: string }) {
+  return (!filters.value.category || filters.value.category === row.category)
+    && (!filters.value.subsection || filters.value.subsection === row.subsection)
+    && (props.question.type === 'forecast' || !filters.value.line || filters.value.line === row.line)
+}
+const amountColumn = computed(() => t('Amount', 'Montant') + ' (' + props.question.config.currency + ')')
+const baseline = computed(() => {
+  const config = props.question.config
+  const budget = parseMoneyDraft(config.agreementValue)
+  const claimed = parseMoneyDraft(config.alreadyClaimed)
+  return [
+    { label: t('Budget', 'Budget'), value: amountLabel(config.agreementValue) },
+    { label: t('Already claimed', 'Déjà réclamé'), value: amountLabel(config.alreadyClaimed) },
+    { label: t('Remaining balance', 'Solde disponible'), value: budget.kind === 'valid' && claimed.kind === 'valid'
+      ? amountLabel(centsText(budget.cents - claimed.cents)) : '—' },
+    { label: t('Baseline as of', 'Référence au'), value: new Date(config.asOf).toLocaleDateString(props.locale, { dateStyle: 'long', timeZone: 'UTC' }) },
+  ]
+})
+const budgetColumns = computed(() => [
+  { field: 'category', header: t('Category', 'Catégorie'), rowHeader: true },
+  { field: 'subsection', header: t('Subsection', 'Sous-section') },
+])
+const actionColumn = computed(() => ({ field: 'actions', header: t('Actions', 'Actions'), slotted: true }))
+const claimColumns = computed(() => [
+  ...budgetColumns.value, { field: 'line', header: t('Line item', 'Poste budgétaire') },
+  { field: 'description', header: t('Expense description', 'Description de la dépense') },
+  { field: 'amount', header: amountColumn.value }, actionColumn.value,
+])
+const claimRows = computed(() => claim.value.rows.map(row => ({
+  id: row.id, ...budgetLabels(row), line: lineItemLabel(row) ?? '', description: row.description, amount: amountLabel(row.amount),
+})).filter(matchesFilters))
+const periodsPerQuarter = computed(() => props.question.config.cadence === 'quarterly' ? 1 : 3)
+const quarterIndexes = [0, 1, 2, 3]
+function quarterLabel(index: number) { return t('Quarter', 'Trimestre') + ' ' + (index + 1) }
+function quarterTotal(amounts: string[], index: number) {
+  const start = index * periodsPerQuarter.value
+  const entries = amounts.slice(start, start + periodsPerQuarter.value).map(parseMoneyDraft)
+  let amount = 0n
+  for (const entry of entries) {
+    if (entry.kind !== 'valid') return amountLabel(undefined)
+    amount += entry.cents
+  }
+  return amountLabel(centsText(amount))
+}
+const forecastColumns = computed(() => [
+  ...budgetColumns.value,
+  ...(quarter.value === undefined
+    ? quarterIndexes.map(index => ({ field: `period${index}`, header: quarterLabel(index) }))
+    : periods.value.flatMap((period, index) => Math.floor(index / periodsPerQuarter.value) === quarter.value
+      ? [{ field: `period${index}`, header: periodLabel(period, index) }] : [])),
+  actionColumn.value,
+])
+const forecastRows = computed(() => forecast.value.rows.map((row, index) => ({
+  index, ...budgetLabels(row), ...Object.fromEntries(quarter.value === undefined
+    ? quarterIndexes.map(period => [`period${period}`, quarterTotal(row.amounts, period)])
+    : periods.value.map((_, period) => [`period${period}`, amountLabel(row.amounts[period])])),
+})).filter(matchesFilters))
+async function openClaim(id: string) {
+  selectedClaim.value = id
+  await nextTick()
+  document.getElementById(`${props.fieldId}-expense-${id}`)?.focus()
+}
+async function openForecast(index: number) {
+  selectedForecast.value = index
+  quarter.value ??= 0
+  await nextTick()
+  document.getElementById(`${props.fieldId}-forecast-${index}`)?.focus()
+}
+function revealForecast(index: number, period: number) {
+  selectedForecast.value = index
+  quarter.value = Math.floor(period / periodsPerQuarter.value)
+}
 const total = computed(() => financialTotal(props.question, props.modelValue))
 const issues = computed(() => props.showErrors && !props.readonly ? financialIssues(props.question, props.modelValue) : [])
 const issueMessage = (issue: typeof issues.value[number]) => presentFinancialMessage({ issue, locale: props.locale, currency: props.question.config.currency })
@@ -92,6 +181,7 @@ function updateCombination(index: number, next: string) {
 async function addClaim() {
   let next = claim.value.rows.length + 1
   while (claim.value.rows.some(row => row.id === `r_${next}`)) next++
+  selectedClaim.value = `r_${next}`
   saveClaim({ ...claim.value, rows: [...claim.value.rows, { id: `r_${next}`, categoryId: '', subsectionId: '', description: '', amount: '' }] })
   await nextTick()
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
@@ -99,6 +189,7 @@ async function addClaim() {
   host?.shadowRoot?.querySelector('select')?.focus()
 }
 async function removeClaim(id: string) {
+  if (selectedClaim.value === id) selectedClaim.value = undefined
   saveClaim({ ...claim.value, rows: claim.value.rows.filter(row => row.id !== id) })
   await nextTick()
   addButton.value?.shadowRoot?.querySelector('button')?.focus()
@@ -115,6 +206,9 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
     <p v-if="!readonly" :id="`${fieldId}-financial-help`">{{ t('Amounts in', 'Montants en') }} {{ question.config.currency }}. {{ t('Use a period for cents, for example 1,234.56.', 'Utilisez une virgule pour les cents, par exemple 1 234,56.') }} {{ t('Enter 0 for no expenditure. Leave unfinished amounts blank; blanks are not zero.', 'Saisissez 0 en l’absence de dépense. Laissez les montants incomplets vides; une case vide ne vaut pas zéro.') }}</p>
     <gcds-error-message v-if="messages.length" :id="`${fieldId}-financial-error`" :message-id="`${fieldId}-financial-errors`" :lang="locale"><ul><li v-for="message in messages" :key="message">{{ message }}</li></ul></gcds-error-message>
     <p v-if="question.hint" :lang="locale">{{ question.hint[locale] }}</p>
+    <dl class="financial-baseline">
+      <div v-for="item in baseline" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>
+    </dl>
     <gcds-notice v-if="advisories.length" :id="`${fieldId}-financial-advisories`" notice-role="warning"
       :notice-title="t('Budget balance advisory', 'Avis sur le solde budgétaire')" notice-title-tag="h3" :lang="locale" role="status">
       <ul><li v-for="advisory in advisories" :key="advisory">{{ advisory }}</li></ul>
@@ -129,7 +223,20 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
         </gcds-select>
       </div>
       <p v-else>{{ t('Reporting period', 'Période de déclaration') }}: {{ monthLabel(claimPeriods[claim.periodStart]) }} – {{ monthLabel(claimPeriods[claim.periodEnd]) }}</p>
-      <fieldset v-for="(row, index) in claim.rows" :key="row.id" class="survey-claim-row">
+      <h3>{{ t('Eligible expenditures', 'Dépenses admissibles') }}</h3>
+      <SurveyColumnFilters v-if="claim.rows.length" v-model="filters" :lang="locale" :options="filterOptions" />
+      <gcds-table v-if="claimRows.length" :lang="locale" :columns.prop="claimColumns" :data.prop="claimRows">
+        <div v-for="(row, index) in claimRows" :key="row.id" :slot="`cell-${index}-actions`" class="financial-row-actions">
+          <gcds-button type="button" button-role="secondary" size="small" :lang="locale"
+            @gcdsClick="openClaim(row.id)">{{ readonly ? t('View', 'Voir') : t('Edit', 'Modifier') }}</gcds-button>
+          <gcds-button v-if="!readonly" type="button" button-role="danger" size="small" :lang="locale"
+            @gcdsClick="removeClaim(row.id)">{{ t('Remove', 'Retirer') }}</gcds-button>
+        </div>
+      </gcds-table>
+      <p v-else-if="claim.rows.length" role="status">{{ t('No expenses match your filters.', 'Aucune dépense ne correspond à vos filtres.') }}</p>
+      <fieldset v-for="(row, index) in claim.rows" v-show="selectedClaim === row.id" :key="row.id"
+        :id="`${fieldId}-expense-${row.id}`" tabindex="-1" class="survey-claim-row"
+        @survey-reveal-error-control="selectedClaim = row.id">
         <legend>{{ t('Expense', 'Dépense') }} {{ index + 1 }}</legend>
         <template v-if="readonly"><dl><dt>{{ t('Budget combination', 'Combinaison budgétaire') }}</dt><dd>{{ comboLabel(row.categoryId, row.subsectionId) }}</dd><template v-if="lineItemLabel(row)"><dt>{{ t('Line item', 'Poste budgétaire') }}</dt><dd>{{ lineItemLabel(row) }}</dd></template><dt>{{ t('Description', 'Description') }}</dt><dd>{{ row.description }}</dd><dt>{{ t('Amount', 'Montant') }}</dt><dd>{{ amountLabel(row.amount) }}</dd></dl></template>
         <template v-else>
@@ -148,7 +255,6 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
           <template v-for="control in [rowControl({ row, index, part: 'amount', paths: [`rows.${index}.amount`] })]" :key="`${row.id}-amount`">
           <SurveyCurrencyInput v-error-control="control" :locale="locale" :field-id="`${fieldId}-${row.id}-amount`" :label="`${t('Amount', 'Montant')} (${question.config.currency})`" :currency="question.config.currency" :error="control.projection.message" :maxlength="30" :value="row.amount" required @change="updateClaim(index, 'amount', $event)" />
           </template>
-          <gcds-button type="button" button-role="danger" size="small" @click="removeClaim(row.id)">{{ t('Remove expense', 'Retirer la dépense') }} {{ index + 1 }}</gcds-button>
         </template>
       </fieldset>
       <p v-if="!claim.rows.length">{{ t('No expenses added.', 'Aucune dépense ajoutée.') }}</p>
@@ -157,14 +263,40 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
       <p v-else>{{ t('Final claim', 'Demande finale') }}: {{ claim.isFinal ? t('Yes', 'Oui') : t('No', 'Non') }}</p>
     </template>
     <template v-else>
-      <p>{{ question.config.cadence === 'quarterly' ? t('Quarterly forecast · 4 periods', 'Prévisions trimestrielles · 4 périodes') : t('Monthly forecast · 12 periods', 'Prévisions mensuelles · 12 périodes') }}</p>
-      <fieldset v-for="(row, rowIndex) in forecast.rows" :key="`${row.categoryId}:${row.subsectionId}`" class="survey-forecast-row">
+      <h3>{{ t('Forecast breakdown', 'Ventilation des prévisions') }}</h3>
+      <div class="financial-row-actions" role="group" :aria-label="t('Forecast periods', 'Périodes de prévision')">
+        <gcds-button type="button" size="small" :lang="locale" :button-role="quarter === undefined ? 'primary' : 'secondary'"
+          :aria-pressed="quarter === undefined" @gcdsClick="quarter = undefined">{{ t('Quarterly', 'Trimestriel') }}</gcds-button>
+        <gcds-button v-for="index in quarterIndexes" :key="index" type="button" size="small" :lang="locale"
+          :button-role="quarter === index ? 'primary' : 'secondary'" :aria-pressed="quarter === index" @gcdsClick="quarter = index">
+          {{ quarterLabel(index) }}
+        </gcds-button>
+      </div>
+      <SurveyColumnFilters v-if="forecast.rows.length" v-model="filters" :lang="locale" :options="filterOptions" />
+      <gcds-table v-if="forecastRows.length" :lang="locale" :columns.prop="forecastColumns" :data.prop="forecastRows">
+        <div v-for="(row, index) in forecastRows" :key="row.index" :slot="`cell-${index}-actions`">
+          <gcds-button type="button" button-role="secondary" size="small" :lang="locale" @gcdsClick="openForecast(row.index)">
+            {{ readonly ? t('View', 'Voir') : t('Edit', 'Modifier') }}
+          </gcds-button>
+        </div>
+      </gcds-table>
+      <p v-else role="status">{{ t('No forecast lines match your filters.', 'Aucun poste de prévision ne correspond à vos filtres.') }}</p>
+      <fieldset v-for="(row, rowIndex) in forecast.rows" v-show="selectedForecast === rowIndex && quarter !== undefined"
+        :key="`${row.categoryId}:${row.subsectionId}`" :id="`${fieldId}-forecast-${rowIndex}`" tabindex="-1" class="survey-forecast-row">
         <legend>{{ comboLabel(row.categoryId, row.subsectionId) }}</legend>
-        <dl v-if="readonly" class="survey-forecast-grid"><div v-for="(period, index) in periods" :key="period"><dt>{{ periodLabel(period, index) }}</dt><dd>{{ amountLabel(row.amounts[index]) }}</dd></div></dl>
-        <div v-else class="survey-forecast-grid">
-          <template v-for="(period, index) in periods" :key="period"><template v-for="control in [forecastControl(row, period, rowIndex, index)]" :key="period">
-          <SurveyCurrencyInput v-error-control="control" :locale="locale" :field-id="`${fieldId}-${rowIndex}-${index}`" :label="`${periodLabel(period, index)} (${question.config.currency})`" :currency="question.config.currency" :error="control.projection.message" :maxlength="30" :value="row.amounts[index] ?? ''" required @change="updateForecast(rowIndex, index, $event)" />
-          </template></template>
+        <div class="survey-forecast-grid">
+          <div v-for="(period, index) in periods" v-show="Math.floor(index / periodsPerQuarter) === quarter"
+            :key="period" @survey-reveal-error-control="revealForecast(rowIndex, index)">
+            <dl v-if="readonly"><dt>{{ periodLabel(period, index) }}</dt><dd>{{ amountLabel(row.amounts[index]) }}</dd></dl>
+            <template v-else>
+              <template v-for="control in [forecastControl(row, period, rowIndex, index)]" :key="period">
+                <SurveyCurrencyInput v-error-control="control" :locale="locale" :field-id="`${fieldId}-${rowIndex}-${index}`"
+                  :label="`${periodLabel(period, index)} (${question.config.currency})`" :currency="question.config.currency"
+                  :error="control.projection.message" :maxlength="30" :value="row.amounts[index] ?? ''" required
+                  @change="updateForecast(rowIndex, index, $event)" />
+              </template>
+            </template>
+          </div>
         </div>
       </fieldset>
     </template>
@@ -173,5 +305,10 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
 </template>
 
 <style scoped>
+.financial-row-actions { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-100); }
+.financial-baseline { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; padding-block: .65rem; border-block: 1px solid #d6d9dc; }
+.financial-baseline dd { margin: 0; }
+.survey-financial gcds-table { display: block; max-inline-size: 100%; }
+.survey-claim-row,.survey-forecast-row { border-inline-start: 3px solid #507293; }
 .survey-financial{border:0;padding:0;min-width:0}.survey-financial>legend{font-size:1.25rem;font-weight:700}.survey-financial p{max-width:70ch}.survey-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}.survey-claim-row,.survey-forecast-row{border:1px solid #b8bfc5;padding:1.25rem;margin:1.5rem 0;min-width:0}.survey-claim-row legend,.survey-forecast-row legend{font-weight:700;padding:0 .5rem}.survey-forecast-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;align-items:end}.survey-total{border-top:2px solid #26374a;padding-top:1rem}dt{font-weight:700}dd{margin:0 0 1rem;overflow-wrap:anywhere}gcds-input,gcds-select,gcds-radios{display:block;margin-bottom:1rem;min-width:0}@media(max-width:700px){.survey-forecast-grid,.survey-periods{grid-template-columns:1fr}.survey-claim-row,.survey-forecast-row{padding:1rem}}
 </style>

@@ -2,11 +2,14 @@
 import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
 import { resolveSurvey, validateAnswers } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyAnswers, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
+import type { EditorErrorContext } from '@gcs-ssc-portal-portail/forms/useLocalErrorIndex'
 
 const props = defineProps<{
   forms: readonly { formId: string; definition: SurveyDefinition }[]
   readonly?: boolean
   showErrors?: boolean
+  identity?: Omit<EditorErrorContext['identity'], 'formId'>
+  heading?: HTMLElement | null
 }>()
 const answers = defineModel<Record<string, SurveyAnswers>>({ required: true })
 const { locale, t } = usePortalLocale()
@@ -27,6 +30,14 @@ function change(formId: string, value: SurveyAnswers) {
 
 function select(event: Event) {
   if (event instanceof CustomEvent && typeof event.detail === 'string') selectedId.value = event.detail
+}
+function errorContext(): EditorErrorContext | null {
+  const form = selected.value
+  if (!form || !props.identity) return null
+  return {
+    identity: { ...props.identity, formId: form.formId },
+    definition: form.definition, answers: answers.value[form.formId] ?? empty, heading: props.heading ?? null,
+  }
 }
 </script>
 
@@ -58,7 +69,8 @@ function select(event: Event) {
       <p>{{ ending[locale] }}</p>
     </gcds-notice>
     <SurveyRenderer :key="selected.formId" :definition="selected.definition" :locale="locale"
-      :model-value="answers[selected.formId] ?? empty" :show-errors="showErrors" @update:model-value="change(selected.formId, $event)" />
+      :model-value="answers[selected.formId] ?? empty" :show-errors="showErrors" :error-context="errorContext"
+      @update:model-value="change(selected.formId, $event)" />
   </template>
 </template>
 

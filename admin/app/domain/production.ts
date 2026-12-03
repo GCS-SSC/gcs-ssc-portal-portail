@@ -12,12 +12,22 @@ const contextFields = {
   program: z.object({ id: productionId, title: bilingualName }).optional(),
   streamTitle: bilingualName.optional(),
 }
+const opportunityOption = z.object({ id: productionId, title: bilingualName })
+const opportunityInformation = z.object({
+  summary: bilingualName.optional(),
+  applicants: z.array(opportunityOption).max(50).optional(),
+  regions: z.array(opportunityOption).max(50).optional(),
+  funder: opportunityOption.optional(),
+  maximumCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  objectives: z.array(bilingualName).max(50).optional(),
+  support: bilingualName.optional(),
+}).optional()
 export const businessContext = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: z.string().trim().min(1).max(128).optional(), financial: z.array(z.object({
     fiscalYearId: z.string(), balance: financialConfigSchema,
     lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
   })).default([]) }),
-  z.object({ kind: z.literal('opportunity'), ...contextFields }),
+  z.object({ kind: z.literal('opportunity'), ...contextFields, information: opportunityInformation }),
 ]).refine(value => value.opensAt < value.closesAt && (value.kind !== 'agreement' || value.proponentIds.length > 0))
 
 export const formRevision = z.object({ formId: productionId, revision: productionRevision, definition: designerSurveySchema })

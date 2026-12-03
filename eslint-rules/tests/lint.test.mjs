@@ -124,8 +124,8 @@ test('record link helpers, typed IDs, collection links and reference labels pass
     router.replace(portalPath('/agreements/' + record.id))
   </script><template>
     <NuxtLink :to="portalPath('/forms/' + record.formId)">{{ displayRecordId('form', record.formId) }}</NuxtLink>
-    <NuxtLink to="/funding/applications">Applications</NuxtLink>
-    <NuxtLink to="/agreements/">Agreements</NuxtLink><span>{{ copy.formId }} {{ record.reference }}</span>
+    <NuxtLink :to="portalPath('/funding/applications')">Applications</NuxtLink>
+    <NuxtLink :to="portalPath('/agreements')">Agreements</NuxtLink><span>{{ copy.formId }} {{ record.reference }}</span>
   </template>`
 ))
 
@@ -179,7 +179,7 @@ test('record IDs in literal query strings must also use the app route helper', (
 
 test('inline query fields use the codec in script destinations', () => check(
   'admin/app/example.ts',
-  "router.push({ path: '/forms', query: { agency: id, ['section']: sectionId, lang: 'fr' } })",
+  "router.push({ path: '/fr/formulaires', query: { agency: id, ['section']: sectionId, lang: 'fr' } })",
   [presentation('path'), presentation('path')]
 ))
 
@@ -197,8 +197,8 @@ test('explicit fields accept the matching codec kind and ordinary query values',
 
 test('explicit record fields reject the wrong codec kind', () => check(
   'admin/app/example.ts',
-  "navigateTo({ path: '/workspace', query: { agency: routeRecordId('organization', id) } })",
-  [presentation('path')]
+  "navigateTo({ path: '/en/workspace', query: { agency: routeRecordId('organization', id) } })",
+  [presentation('prefix')]
 ))
 
 test('record query keys after interpolated or concatenated segments are checked', () => check(
@@ -219,5 +219,58 @@ test('Vue template event navigation is checked', () => check(
 
 test('hash content, query spreads and unrecognized named routes remain outside the check', () => check(
   'admin/app/example.ts',
-  `navigateTo('/forms#details?section=heading'); navigateTo({ name: 'other-id', params: { id }, query: { ...currentQuery } })`
+  `navigateTo('/en/forms#details?section=heading'); navigateTo({ name: 'other-id', params: { id }, query: { ...currentQuery } })`
 ))
+
+test('approved screens reject the previous bespoke catalogue, login and breadcrumb markup', async () => {
+  const ui = 'local/approved-ui-composition'
+  await check('portal/app/components/production/ApplicantCatalogueList.vue', '<template><div class="funding-catalogue"><gcds-input /></div></template>', [[ui, 'shared'], [ui, 'shared']])
+  await check('admin/app/components/production/AdminSignIn.vue', '<template><DemoSignIn><form /></DemoSignIn></template>', [[ui, 'persona']])
+  await check('admin/app/layouts/production.vue', '<template><gcds-header><gcds-breadcrumbs slot="breadcrumb" /></gcds-header></template>', [[ui, 'shared'], [ui, 'breadcrumbs']])
+  await check('portal/app/components/production/ApplicantPage.vue', '<template><gcds-select select-id="selected-organization" /><ApplicantOrganizationHome /></template>', [[ui, 'organization']])
+  await check('portal/app/components/CatalogueBrowse.vue', '<template><div /></template>', [[ui, 'duplicate']])
+})
+
+test('shared controls keep catalogue option labels and Enter submission', async () => {
+  const ui = 'local/approved-ui-composition'
+  await check('shared/components/CatalogueSearchSidebar.vue', '<template><gcds-checkboxes hide-label /></template>', [[ui, 'labels']])
+  await check('shared/components/CatalogueSearchSidebar.vue', '<template><gcds-checkboxes hide-legend /></template>')
+  await check('shared/components/CatalogueBrowse.vue', '<template><gcds-input /><CatalogueSearchSidebar /></template>', [[ui, 'searchForm']])
+  await check('shared/components/CatalogueBrowse.vue', '<template><form><gcds-input /></form><CatalogueSearchSidebar /></template>')
+  await check('portal/app/components/production/ApplicantAccess.vue', '<template><DemoSignIn><gcds-select name="persona" /></DemoSignIn></template>')
+  await check('portal/app/layouts/default.vue', '<template><gcds-header><DemoBreadcrumbs slot="breadcrumb" /></gcds-header></template>')
+})
+
+test('seed credentials are fetched only from a development branch', async () => {
+  const ui = 'local/approved-ui-composition'
+  await check('portal/app/composables/login.ts', "$fetch('/v1/__dev/seed-login')", [[ui, 'devOnly']])
+  await check('portal/app/composables/login.ts', "if (import.meta.dev) { onMounted(() => $fetch('/v1/__dev/seed-login')) }")
+  await check('portal/app/composables/login.ts', "if (import.meta.dev) {} else { $fetch('/v1/__dev/seed-login') }", [[ui, 'devOnly']])
+})
+
+test('record references reject previous raw folder queries, category links and displayed identifiers', async () => {
+  const rule = 'local/record-id-presentation'
+  await check('admin/app/components/Test.vue', '<template><NuxtLink :to="{ path: \'/en/funding\', query: { group: item.id } }" /></template>', [[rule, 'path']])
+  await check('portal/app/components/Test.vue', '<template><NuxtLink to="/agreements/1304/form-categories/2000" /></template>', [[rule, 'path']])
+  await check('portal/app/components/Test.vue', '<template><span>{{ receipt.nativeId }}</span><span>{{ selected.actor_id ?? fallback }}</span></template>', [[rule, 'display'], [rule, 'display']])
+  await check('portal/app/components/Test.vue', '<template><span>{{ displayRecordId(\'intake\', receipt.nativeId) }}</span></template>')
+  await check('portal/app/components/Test.vue', '<template><gcds-button :aria-label="receipt.submissionId">Open</gcds-button></template>', [[rule, 'display']])
+})
+
+test('record codecs use the entity prefix in displays, reads, and path-aware submission links', async () => {
+  await check('portal/app/Test.vue', `<template>{{ displayRecordId('person', receipt.nativeId) }}</template>`, [presentation('prefix')])
+  await check('portal/app/example.ts', "readRouteId('organization', route.query.agency)", [presentation('prefix')])
+  await check('portal/app/example.ts', "portalPath('/agreements/A-FR4H/claims', { submission: routeRecordId('forecast', id) })", [presentation('prefix')])
+  await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-claims', query: { submission: routeRecordId('claim', id) } })")
+  await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-forecasts', query: { submission: routeRecordId('claim', id) } })", [presentation('prefix')])
+  await check('portal/app/Test.vue', `<template>{{ displayRecordId('intake', receipt.nativeId) }}</template>`)
+})
+
+test('browser links use localized pages and translated detail paths retain ID checks', async () => {
+  await check('portal/app/example.ts', "navigateTo('/funding/applications')", [presentation('locale')])
+  await check('portal/app/example.ts', "navigateTo(portalPath('/funding/applications'))")
+  await check('portal/app/example.ts', "navigateTo('/fr/ententes/raw-id/reclamations')", [presentation('path')])
+  await check('admin/app/example.ts', "navigateTo('/fr/espace-de-travail')")
+  await check('admin/app/example.ts', "navigateTo('/fr/workspace')", [presentation('locale')])
+  await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-claims___fr', query: { submission: routeRecordId('forecast', id) } })", [presentation('prefix')])
+})

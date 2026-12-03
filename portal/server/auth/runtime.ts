@@ -30,7 +30,7 @@ function createRuntime() {
     baseURL: url.origin,
     basePath: '/v1/auth',
     secret: PORTAL_AUTH_SECRET,
-    advanced: { cookiePrefix: 'gcs-ssc-portal' },
+    advanced: { database: { generateId: false }, cookiePrefix: 'gcs-ssc-portal' },
     session: { cookieCache: { enabled: false } },
     emailAndPassword: { enabled: true, minPasswordLength }
   })

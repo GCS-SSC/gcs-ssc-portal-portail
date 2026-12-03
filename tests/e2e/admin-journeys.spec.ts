@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { pageUrl } from './helpers/page-url'
+import { nanoid } from 'nanoid'
 import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -10,11 +11,11 @@ const input = (page: Page, id: string) => page.locator(`gcds-input input[id="${i
 const select = (page: Page, id: string) => page.locator(`gcds-select select[id="${id}"]`)
 
 async function signIn(page: Page, origin: string, email: string, password: string) {
-  await page.goto(origin + '/?lang=en')
+  await page.goto(pageUrl(origin + '/?lang=en'))
   await page.locator('gcds-input input[type=email]').fill(email)
   await page.locator('gcds-input input[type=password]').fill(password)
   await button(page, 'Sign in').click()
-  await expect(page).toHaveURL(/\/workspace/)
+  await expect(page).toHaveURL(/\/(?:workspace|espace-de-travail)/)
 }
 
 test.describe('PostgreSQL Admin', () => {
@@ -22,15 +23,16 @@ test.describe('PostgreSQL Admin', () => {
 
   test('root provisions a staff account and can revoke its agency access', async ({ page, browser }) => {
     if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
-    const suffix = randomUUID().slice(0, 8)
-    const agencyId = `agency-${suffix}`
+    const suffix = nanoid(8)
     const email = `admin-staff-${suffix}@example.test`
     await signIn(page, TEST_ADMIN_ORIGIN, 'demo-admin@example.test', DEMO_PASSWORD)
-    await page.goto(TEST_ADMIN_ORIGIN + '/access?lang=en')
-    await input(page, 'access-agency-id').fill(agencyId)
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access?lang=en'))
     await input(page, 'access-agency-en').fill('Fictional Test Agency')
     await input(page, 'access-agency-fr').fill('Agence de test fictive')
+    const createdAgency = page.waitForResponse(response => response.url().endsWith('/v1/access/agencies') && response.status() === 201)
     await button(page, 'Create funding agency').click()
+    const { id: agencyId } = await (await createdAgency).json()
+    expect(agencyId).toMatch(/^\d+$/)
     await expect(page.getByText('Funding agency created.')).toBeVisible()
     await input(page, 'access-name').fill('Fictional Staff Account')
     await input(page, 'access-email').fill(email)
@@ -49,7 +51,7 @@ test.describe('PostgreSQL Admin', () => {
       const agencyPath = TEST_ADMIN_ORIGIN + '/v1/business/agencies/'
       expect((await staff.request.get(agencyPath + agencyId)).status()).toBe(200)
       expect((await staff.request.get(agencyPath + '1301')).status()).toBe(403)
-      await staff.goto(TEST_ADMIN_ORIGIN + '/access?lang=en')
+      await staff.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access?lang=en'))
       await expect(button(staff, 'Create funding agency')).toHaveCount(0)
 
       await select(page, 'access-role').selectOption('remove')
@@ -64,8 +66,8 @@ test.describe('PostgreSQL Admin', () => {
   test('root configures manual funding and links a Portal organization to it', async ({ page }) => {
     if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
     await signIn(page, TEST_ADMIN_ORIGIN, 'demo-admin@example.test', DEMO_PASSWORD)
-    await page.goto(TEST_ADMIN_ORIGIN + '/funding?lang=en&agency=' + routeRecordId('agency', '1301'))
-    const suffix = randomUUID().slice(0, 8)
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?lang=en&agency=' + routeRecordId('agency', '1301')))
+    const suffix = nanoid(8)
     const dialog = page.getByRole('dialog')
     const program = `Fictional Program ${suffix}`
     const stream = `Fictional Stream ${suffix}`
@@ -85,12 +87,14 @@ test.describe('PostgreSQL Admin', () => {
       }
       await dialog.getByRole('button', { name: 'Save record', exact: true }).click()
       await expect(dialog).toBeHidden()
+      if (kind === 'Stream') await button(page, 'Browse streams').click()
       await page.getByRole('link', { name, exact: true }).click()
+      await expect(page).toHaveURL(url => /^R-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get('record') ?? ''))
     }
     await button(page, 'Configure funding context').click()
     await input(page, 'context-opensAt').fill('2026-01-01T00:00:00Z')
     await input(page, 'context-closesAt').fill('2099-01-01T00:00:00Z')
-    await input(page, 'context-proponentIds').fill('test-proponent')
+    await input(page, 'context-proponentIds').fill(routeRecordId('proponent', 'test-proponent'))
     await button(page, 'Save funding context').click()
     await expect(page.getByText('Funding context saved.')).toBeVisible()
     await page.getByRole('link', { name: 'Manage organization links' }).click()
@@ -123,15 +127,20 @@ test.describe('PostgreSQL Admin', () => {
     if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
     await signIn(page, TEST_ADMIN_ORIGIN, 'demo-admin@example.test', DEMO_PASSWORD)
     const query = new URLSearchParams({ lang: 'en', agency: routeRecordId('agency', '1301'), context: routeRecordId('context', '1304') })
-    await page.goto(TEST_ADMIN_ORIGIN + '/forms?' + query)
-    await page.getByRole('link', { name: 'Create form' }).click()
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/forms?' + query))
+    await button(page, 'Create form').click()
     await page.getByRole('textbox', { name: 'Form title in English' }).fill('Fictional progress report')
     await page.getByRole('textbox', { name: 'Form title in French' }).fill('Rapport d’étape fictif')
     await button(page, 'Save draft').click()
     await expect(page.getByText('Form revision saved.')).toBeVisible()
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Fictional progress report' })).toBeVisible()
-    await page.goto(page.url().replace('lang=en', 'lang=fr'))
+    const editedTitle = page.getByRole('textbox', { name: 'Form title in English' })
+    await editedTitle.fill('Fictional revised progress report')
+    const english = new URL(page.url())
+    await page.getByRole('link', { name: 'Français', exact: true }).click()
+    await expect(page).toHaveURL(url => /^\/fr\/formulaires\/M-[A-Z0-9]{4}$/.test(url.pathname) && url.search === english.search)
     await expect(page.getByRole('heading', { name: 'Rapport d’étape fictif' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Titre du formulaire en anglais' })).toHaveValue('Fictional revised progress report')
   })
 })

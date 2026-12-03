@@ -1,3 +1,4 @@
+import { canonicalPagePath, localizedPagePath } from '../../../shared/page-locales'
 import { encodeRecordPath, routeRecordId, recordQueryKind } from '@gcs-ssc-portal-portail/record-ids'
 
 export type Locale = 'en' | 'fr'
@@ -35,13 +36,14 @@ export function localePathFor(path: string, locale: Locale): string {
   const base = new URL('https://admin.example.invalid')
   const url = new URL(path, base)
   if (url.origin !== base.origin) throw new Error('Expected an internal Administration destination.')
+  url.searchParams.delete('lang')
+  const canonical = canonicalPagePath(url.pathname)
   for (const key of new Set(url.searchParams.keys())) {
     const value = url.searchParams.get(key)
-    const kind = recordQueryKind(key, url.pathname)
+    const kind = recordQueryKind(key, canonical)
     if (value && kind && url.searchParams.getAll(key).length === 1) url.searchParams.set(key, routeRecordId(kind, value))
   }
-  url.searchParams.set('lang', locale)
-  return `${encodeRecordPath(url.pathname)}${url.search}${url.hash}`
+  return `${localizedPagePath(encodeRecordPath(canonical), locale)}${url.search}${url.hash}`
 }
 
 export const agencyAccessCopy = {

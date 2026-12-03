@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import { submissionStateLabels, applicantEndpoint, answersByForm, receiptSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import { submissionRecordKind, submissionStateLabels, applicantEndpoint, answersByForm, receiptSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import ApplicantFormFields from './ApplicantFormFields.vue'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
@@ -47,8 +47,8 @@ const answers = computed(() => answersByForm(receipt.value?.items ?? []))
   <template v-else-if="receipt">
     <gcds-notice :lang="locale" notice-role="success" notice-title-tag="h2"
       :notice-title="t('Submission received', 'Soumission reçue')">
-      <p>{{ t('Submission ID', 'Identifiant de soumission') }} <strong class="receipt-id">{{ displayRecordId('submission', receipt.submissionId) }}</strong></p>
-      <p v-if="target.subject === 'application' && receipt.nativeId">{{ t('Intake reference', 'Référence de la demande') }} <strong>{{ receipt.nativeId }}</strong></p>
+      <p>{{ t('Submission ID', 'Identifiant de soumission') }} <strong class="receipt-id">{{ displayRecordId(submissionRecordKind(target.subject), receipt.submissionId) }}</strong></p>
+      <p v-if="target.subject === 'application' && receipt.nativeId">{{ t('Intake reference', 'Référence de la demande') }} <strong>{{ displayRecordId('intake', receipt.nativeId) }}</strong></p>
       <p>{{ t('Revision', 'Version') }} {{ receipt.revision }}</p>
       <p><time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
     </gcds-notice>

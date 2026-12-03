@@ -7,6 +7,30 @@ import { fixtureAccounts } from '../dev-fixture'
 
 const seededPublicationSequence = { agreement: 1, application: 2, sharedIntake: 3 }
 
+const agencyId = '1301'
+const contextId = '1304'
+const streamId = '1307'
+const agreementTitle = { en: 'Community access agreement', fr: 'Entente d’accès communautaire' }
+
+export async function seedManualCatalogue(db: Parameters<Migration['up']>[0]) {
+  const catalogue = [
+    { id: '1309', kind: 'program', parentId: null, amountCents: null,
+      title: { en: 'Community investment', fr: 'Investissement communautaire' },
+      description: { en: 'Funding for local services and infrastructure.', fr: 'Financement des services et infrastructures locaux.' } },
+    { id: streamId, kind: 'stream', parentId: '1309', amountCents: null,
+      title: { en: 'Community access', fr: 'Accès communautaire' } },
+    { id: contextId, kind: 'agreement', parentId: streamId, amountCents: null, title: agreementTitle },
+  ]
+  await sql`INSERT INTO business.manual_funding (agency_id, revision, records)
+    SELECT ${agencyId}, 1, ${JSON.stringify(catalogue)}::jsonb
+    WHERE EXISTS (
+      SELECT 1 FROM business.contexts WHERE agency_id=${agencyId} AND source_id='manual' AND context_id=${contextId}
+        AND context->>'streamId'=${streamId} AND context->>'kind'='agreement'
+    )
+    ON CONFLICT (agency_id) DO NOTHING`.execute(db)
+}
+
+
 export function demoMigration(app: 'admin' | 'portal', password: string): Migration {
   const { id: identity, email } = fixtureAccounts[app]
   const name = app === 'admin' ? 'Demo Administrator' : 'Demo Applicant'
@@ -17,15 +41,15 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
     pages: [{ id: 'report', title, questionIds: ['update'], groups: [], branches: [] }]
   })
   const payload = {
-    formatVersion: 1, agencyId: '1301', publicationId: '1302', contextRevision: 1,
-    link: { id: '1303', revision: 1, contextId: '1304', organizationId: '1305',
+    formatVersion: 1, agencyId, publicationId: '1302', contextRevision: 1,
+    link: { id: '1303', revision: 1, contextId, organizationId: '1305',
       proponentId: '1306', connectionId: null, active: true },
-    context: { kind: 'agreement', title: { en: 'Community access agreement', fr: 'Entente d’accès communautaire' },
-      streamId: '1307', opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
+    context: { kind: 'agreement', title: agreementTitle,
+      streamId, opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
       proponentIds: ['1306'], financial: [] },
     bundles: [{ subject: 'agreement', forms: [{ formId: '1308', revision: 1, definition }] }]
   }
-  const { agencyId, publicationId, link, context } = payload
+  const { publicationId, link, context } = payload
   const request = {
     publicationId, linkId: link.id, linkRevision: 1, contextRevision: 1,
     bundles: [{ subject: 'agreement', forms: [{ formId: '1308', revision: 1 }] }]
@@ -40,18 +64,9 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         await sql`INSERT INTO admin_root (user_id) VALUES (${identity})`.execute(db)
         await sql`INSERT INTO admin_agency (id, name_en, name_fr, source)
           VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual')`.execute(db)
-        const catalogue = [
-          { id: '1309', kind: 'program', parentId: null, amountCents: null,
-            title: { en: 'Community investment', fr: 'Investissement communautaire' },
-            description: { en: 'Funding for local services and infrastructure.', fr: 'Financement des services et infrastructures locaux.' } },
-          { id: context.streamId, kind: 'stream', parentId: '1309', amountCents: null,
-            title: { en: 'Community access', fr: 'Accès communautaire' } },
-          { id: link.contextId, kind: 'agreement', parentId: context.streamId, amountCents: null, title: context.title },
-        ]
-        await sql`INSERT INTO business.manual_funding (agency_id, revision, records)
-          VALUES (${agencyId}, 1, ${JSON.stringify(catalogue)})`.execute(db)
         await sql`INSERT INTO business.contexts (agency_id, source_id, revision, context_id, context)
           VALUES (${agencyId}, 'manual', 1, ${link.contextId}, ${JSON.stringify(context)})`.execute(db)
+        await seedManualCatalogue(db)
         await sql`INSERT INTO business.links (agency_id, link_id, revision, context_id, organization_id, proponent_id, active)
           VALUES (${agencyId}, ${link.id}, 1, ${link.contextId}, ${link.organizationId}, ${link.proponentId}, true)`.execute(db)
         await sql`INSERT INTO business.forms (agency_id, form_id, revision, definition)

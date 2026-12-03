@@ -23,7 +23,7 @@ interface AccessDatabase {
 
 const cursor = z.object({
   time: z.iso.datetime(),
-  id: z.uuid(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{21,36}$/),
 })
 const filters = auditFilters.extend({
   outcome: z.enum(['success', 'failed']).optional(),
@@ -62,7 +62,7 @@ export default defineEventHandler(async event => {
     const [time, id] = before.split(',')
     const parsedCursor = cursor.safeParse({ time, id })
     if (!parsedCursor.success) throw createError({ statusCode: 400, statusMessage: 'Invalid access cursor' })
-    query = query.where(sql<boolean>`(occurred_at, id) < (${parsedCursor.data.time}::timestamptz, ${parsedCursor.data.id}::uuid)`)
+    query = query.where(sql<boolean>`(occurred_at, id) < (${parsedCursor.data.time}::timestamptz, ${parsedCursor.data.id}::text)`)
   }
   try {
     const rows = await query.orderBy('occurred_at', 'desc').orderBy('id', 'desc').limit(26).execute()

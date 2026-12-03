@@ -7,6 +7,7 @@
     "./pg": "./pg.ts"
   },
   "dependencies": {
+    "nanoid": "^5.1.6",
     "pg": "8.18.0"
   }
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../../shared/page-locales'
 import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import FundingCatalogue from '~/components/funding/FundingCatalogue.vue'
+import { CatalogueBrowse } from '#components'
+import FundingResults from './FundingResults.vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { catalogueKinds, childKinds, parseFundingAmount } from '~/domain/agencyFunding'
 import type { FundingKind, FundingRecord, SaveFunding } from '~/domain/agencyFunding'
@@ -18,6 +20,7 @@ const route = useRoute()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => fundingCopy[locale.value])
 const production = computed(() => productionCopy[locale.value])
+const resultLabel = computed(() => locale.value === 'fr' ? 'Résultats' : 'Results')
 const source = computed(() => production.value.manual)
 const recordId = computed(() => readRouteId('record', route.query.record))
 const byId = computed(() => new Map(props.records.map(item => [item.id, item])))
@@ -26,22 +29,24 @@ const parent = computed(() => record.value?.parentId ? byId.value.get(record.val
 const outcomes = computed(() => props.records.filter(item => item.kind === 'outcome'
   && item.parentId === (record.value?.kind === 'agreement' ? record.value.parentId : parent.value?.kind === 'agreement' ? parent.value.parentId : undefined)))
 const childSearch = ref('')
-const browseChildren = computed(() => record.value?.kind === 'program' || record.value?.kind === 'stream')
+const appliedChildSearch = ref('')
+const childKind = ref('')
 const sections = computed(() => {
   const kinds = record.value?.kind === 'stream' ? ['agreement', 'opportunity', 'streamCategory', 'outcome'] as const
     : record.value ? childKinds[record.value.kind] : ['program'] as const
-  return kinds.map(kind => ({
+  return kinds.filter(kind => record.value?.kind !== 'stream' || !childKind.value || kind === childKind.value
+      || (kind !== 'agreement' && kind !== 'opportunity')).map(kind => ({
     kind,
     title: isCatalogueKind(kind) ? copy.value.sections[kind] : copy.value.kinds[kind],
     entries: props.records.filter(item => item.kind === kind && item.parentId === (record.value?.id ?? null)
-      && (!browseChildren.value || [item.title.en, item.title.fr, item.id, displayRecordId('record', item.id)]
-        .some(value => value.toLowerCase().includes(childSearch.value.trim().toLowerCase())))),
+      && (!isCatalogueKind(kind) || [item.title.en, item.title.fr, item.id, displayRecordId('record', item.id)]
+        .some(value => value.toLowerCase().includes(appliedChildSearch.value.toLowerCase())))),
   }))
 })
 const childPageSize = 25
 type ChildPages = Partial<Record<FundingKind, number>>
 const childPages = ref<ChildPages>({})
-const visitedLists = new Map<string, { search: string; pages: ChildPages }>()
+const visitedLists = new Map<string, { search: string; kind: string; pages: ChildPages }>()
 function childPage(kind: FundingKind) { return childPages.value[kind] ?? 1 }
 function childRange(kind: FundingKind, entries: readonly FundingRecord[]) {
   return entries.slice((childPage(kind) - 1) * childPageSize, childPage(kind) * childPageSize)
@@ -51,8 +56,17 @@ async function turnChildren(kind: FundingKind, next: number) {
   await nextTick()
   document.getElementById('funding-' + kind)?.focus()
 }
-function filterChildren(event: Event) {
-  childSearch.value = adminInput(event)
+function updateChildSearch(value: string) {
+  childSearch.value = value
+  appliedChildSearch.value = childSearch.value.trim()
+  childPages.value = {}
+}
+function clearChildren() {
+  childKind.value = ''
+  updateChildSearch('')
+}
+function filterKind(event: Event) {
+  childKind.value = adminInput(event)
   childPages.value = {}
 }
 const money = computed(() => new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
@@ -81,6 +95,12 @@ const breadcrumbs = computed(() => {
   }
   return [{ label: copy.value.catalogue, to: recordPath() }, ...items]
 })
+
+const headerTrail = useFundingBreadcrumbs()
+watchEffect(() => {
+  if (recordId.value !== undefined && !props.loading) headerTrail.value = { path: route.fullPath, items: breadcrumbs.value }
+})
+onBeforeUnmount(() => { headerTrail.value = undefined })
 
 type Draft = {
   agencyId: string
@@ -210,13 +230,16 @@ onBeforeRouteUpdate(async (to, from) => {
   closeEditor(false)
   return true
 })
-onBeforeRouteLeave(confirmDiscard)
+onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
+  && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : confirmDiscard())
 onBeforeUnmount(() => finishDiscard(false))
 watch(recordId, (selected, previous) => {
-  if (typeof previous === 'string') visitedLists.set(previous, { search: childSearch.value, pages: { ...childPages.value } })
+  if (typeof previous === 'string') visitedLists.set(previous, { search: appliedChildSearch.value, kind: childKind.value, pages: { ...childPages.value } })
   const list = typeof selected === 'string' ? visitedLists.get(selected) : undefined
   childPages.value = list?.pages ?? {}
   childSearch.value = list?.search ?? ''
+  appliedChildSearch.value = childSearch.value
+  childKind.value = list?.kind ?? ''
   saved.value = false
 })
 watch(() => props.loading, async loading => {
@@ -233,7 +256,6 @@ watch(() => props.loading, async loading => {
     <p v-else-if="loading" role="status">{{ production.loading }}</p>
     <template v-else>
       <p v-if="saved" role="status">{{ copy.savedProduction }}</p>
-      <DemoBreadcrumbs v-if="recordId !== undefined" :lang="locale" :items="breadcrumbs" />
       <template v-if="recordId !== undefined && !record">
         <DemoPageHeading :title="copy.funding" />
         <p role="status">{{ copy.missing }}</p>
@@ -259,37 +281,59 @@ watch(() => props.loading, async loading => {
         </section>
 
         <nav v-if="record?.kind === 'stream'" class="actions stream-contents" :aria-label="production.fundingStream">
-          <a href="#funding-agreement">{{ copy.sections.agreement }}</a>
-          <a href="#funding-opportunity">{{ copy.sections.opportunity }}</a>
+          <a v-if="childKind !== 'opportunity'" href="#funding-agreement">{{ copy.sections.agreement }}</a>
+          <a v-if="childKind !== 'agreement'" href="#funding-opportunity">{{ copy.sections.opportunity }}</a>
         </nav>
-        <gcds-input v-if="browseChildren" input-id="funding-child-search" name="funding-child-search"
-          :label="record?.kind === 'program' ? production.searchStreams : production.searchFunding"
-          :value="childSearch" :lang="locale" validate-on="other" @gcdsInput="filterChildren" />
-        <section v-for="section in sections" :key="section.kind" class="catalogue-section" :aria-labelledby="`funding-${section.kind}`">
-          <div class="section-heading">
-            <component :is="record ? 'h3' : 'h2'" :id="`funding-${section.kind}`" tabindex="-1">{{ section.title }}</component>
-            <gcds-button v-if="editable && (section.kind !== 'activity' || outcomes.length) && (record || section.kind === 'program')" type="button" size="small" button-role="secondary" :lang="locale" @gcdsClick="openEditor($event, section.kind)">
-              {{ copy.add }} · {{ copy.kinds[section.kind] }}
-            </gcds-button>
-          </div>
-          <p v-if="section.kind === 'activity' && !outcomes.length">{{ copy.noOutcomes }}</p>
-          <FundingCatalogue v-if="!record" :records="records" :locale="locale" :record-path="recordPath" />
-          <p v-else-if="!section.entries.length && (section.kind !== 'activity' || outcomes.length)">{{ childSearch ? production.noFundingMatches : copy.empty }}</p>
-          <ul v-else class="record-list">
-            <li v-for="item in childRange(section.kind, section.entries)" :key="item.id">
-              <NuxtLink class="context-link" :to="recordPath(item.id)">{{ item.title[locale] }}</NuxtLink>
-              <span v-if="item.amountCents !== null">{{ money.format(item.amountCents / 100) }}</span>
-            </li>
-          </ul>
-          <nav v-if="record && (childPage(section.kind) > 1 || section.entries.length > childPageSize)"
-            class="production-actions child-pager" :aria-label="section.title">
-            <gcds-button v-if="childPage(section.kind) > 1" :lang="locale" button-role="secondary"
-              @gcdsClick="turnChildren(section.kind, childPage(section.kind) - 1)">{{ production.previousPage }}</gcds-button>
-            <span>{{ production.pageNumber }} {{ childPage(section.kind) }}</span>
-            <gcds-button v-if="section.entries.length > childPage(section.kind) * childPageSize" :lang="locale" button-role="secondary"
-              @gcdsClick="turnChildren(section.kind, childPage(section.kind) + 1)">{{ production.nextPage }}</gcds-button>
-          </nav>
-        </section>
+        <component :is="record?.kind === 'stream' ? CatalogueBrowse : 'div'"
+          v-bind="record?.kind === 'stream' ? {
+            locale, searchId: 'funding-child-search', searchLabel: production.searchFunding,
+            countLabel: resultLabel, filterLabel: production.kind, groups: [],
+            resultCount: sections.filter(section => isCatalogueKind(section.kind)).reduce((count, section) => count + section.entries.length, 0),
+            modelValue: childSearch, 'onUpdate:modelValue': updateChildSearch, onClear: clearChildren,
+          } : {}">
+          <template v-if="record?.kind === 'stream'" #filters>
+            <gcds-select select-id="funding-child-kind" name="funding-child-kind" :label="production.kind" :lang="locale"
+              :value="childKind" validate-on="other" @gcdsChange="filterKind">
+              <option value="">{{ production.allFundingTypes }}</option>
+              <option value="agreement">{{ production.agreement }}</option>
+              <option value="opportunity">{{ production.opportunity }}</option>
+            </gcds-select>
+          </template>
+          <section v-for="section in sections" :key="section.kind" class="catalogue-section" :aria-labelledby="`funding-${section.kind}`">
+            <div class="section-heading">
+              <component :is="record ? 'h3' : 'h2'" :id="`funding-${section.kind}`" tabindex="-1">{{ section.title }}</component>
+              <gcds-button v-if="editable && (section.kind !== 'activity' || outcomes.length) && (record || section.kind === 'program')" type="button" size="small" button-role="secondary" :lang="locale" @gcdsClick="openEditor($event, section.kind)">
+                {{ copy.add }} · {{ copy.kinds[section.kind] }}
+              </gcds-button>
+            </div>
+            <p v-if="section.kind === 'activity' && !outcomes.length">{{ copy.noOutcomes }}</p>
+            <slot v-else-if="!record" name="programs" />
+            <gcds-details v-else-if="section.kind === 'stream'" :lang="locale" :details-title="production.browseStreams">
+              <CatalogueBrowse :model-value="childSearch" :locale="locale" search-id="funding-stream-search"
+                :search-label="production.searchStreams" :count-label="resultLabel" :filter-label="production.browseStreams"
+                :groups="[]" :result-count="section.entries.length" @update:model-value="updateChildSearch" @clear="updateChildSearch('')">
+                <FundingResults catalogue :items="childRange(section.kind, section.entries)" :item-key="item => item.id"
+                  :page="childPage(section.kind)" :more="section.entries.length > childPage(section.kind) * childPageSize"
+                  :label="section.title" :empty="appliedChildSearch ? production.noFundingMatches : copy.empty"
+                  @page="turnChildren(section.kind, $event)">
+                  <template #default="{ item }"><CatalogueResult :to="recordPath(item.id)" :title="item.title[locale]" /></template>
+                </FundingResults>
+              </CatalogueBrowse>
+            </gcds-details>
+            <FundingResults v-else :catalogue="isCatalogueKind(section.kind)" :items="childRange(section.kind, section.entries)" :item-key="item => item.id"
+              :page="childPage(section.kind)" :more="section.entries.length > childPage(section.kind) * childPageSize"
+              :label="section.title" :empty="appliedChildSearch ? production.noFundingMatches : copy.empty"
+              @page="turnChildren(section.kind, $event)">
+              <template #default="{ item }">
+                <CatalogueResult v-if="isCatalogueKind(section.kind)" :to="recordPath(item.id)" :title="item.title[locale]" />
+                <template v-else>
+                  <NuxtLink :to="recordPath(item.id)">{{ item.title[locale] }}</NuxtLink>
+                  <span v-if="item.amountCents !== null" class="record-amount">{{ money.format(item.amountCents / 100) }}</span>
+                </template>
+              </template>
+            </FundingResults>
+          </section>
+        </component>
       </template>
 
       <dialog ref="editor" aria-labelledby="funding-editor-title" @cancel.prevent="closeEditor()">
@@ -333,18 +377,14 @@ watch(() => props.loading, async loading => {
 </template>
 
 <style scoped>
-.funding { max-width: 55rem; overflow-wrap: anywhere; }
+.funding { overflow-wrap: anywhere; }
 .agency, .parent, .record-kind { margin-block: 0 .75rem; }
 .stream-contents { margin-block: var(--gcds-spacing-200); }
 .actions, .section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
 .section-heading { justify-content: space-between; margin-block-end: var(--gcds-spacing-200); }
 .section-heading :is(h2, h3) { margin: 0; }
 .catalogue-section { margin-top: 2rem; }
-.child-pager { margin-block-start: var(--gcds-spacing-200); }
-.record-list { padding: 0; margin-block: .5rem 0; list-style: none; }
-.record-list li { border-top: 1px solid var(--gcds-border-default, #d6d9dc); padding-block: .25rem; }
-.record-list span { display: block; font: var(--gcds-font-text-small); margin-bottom: .5rem; }
-.context-link { display: inline-flex; align-items: center; min-height: 44px; }
+.record-amount { display: block; font: var(--gcds-font-text-small); }
 dl { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-block: 1rem; }
 dt { font-weight: 700; }
 dd { margin: 0; }

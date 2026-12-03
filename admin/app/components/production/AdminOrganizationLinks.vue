@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { agencyBusinessPath, portalOrganization, productionId } from '~/domain/production'
@@ -18,7 +18,7 @@ const unlinkLink = shallowRef<LinkRevision>()
 const unlinkDialog = useTemplateRef<HTMLDialogElement>('unlinkDialog')
 const form = useTemplateRef<HTMLFormElement>('form')
 const status = ref<'linkSaved' | 'unlinked'>()
-let newLinkId = crypto.randomUUID()
+let newLinkId: string | undefined
 const sourceHasProponents = computed(() => props.record.context.proponentIds.length > 0)
 const organizationSearch = ref('')
 const appliedSearch = ref('')
@@ -90,7 +90,7 @@ async function edit(link: LinkRevision, event: Event) {
   failure.value = undefined
   editLink.value = link
   organizationId.value = link.organizationId
-  proponentId.value = link.proponentId
+  proponentId.value = sourceHasProponents.value ? link.proponentId : displayRecordId('proponent', link.proponentId)
   await nextTick()
   form.value?.querySelector<HTMLElement>('[name=proponent]')?.focus()
 }
@@ -99,7 +99,7 @@ function reset() {
   organizationId.value = ''
   proponentId.value = ''
   editLink.value = undefined
-  newLinkId = crypto.randomUUID()
+  newLinkId = undefined
 }
 
 async function cancelEdit() {
@@ -112,14 +112,15 @@ async function cancelEdit() {
 async function persist(link: LinkRevision | undefined, active: boolean) {
   status.value = undefined
   const org = productionId.safeParse(active ? organizationId.value.trim() : link?.organizationId)
-  const proponent = productionId.safeParse(active ? proponentId.value.trim() : link?.proponentId)
+  const proponent = productionId.safeParse(active ? sourceHasProponents.value ? proponentId.value : readRouteId('proponent', proponentId.value.trim()) : link?.proponentId)
   if (!org.success || !proponent.success
     || (active && sourceHasProponents.value && !props.record.context.proponentIds.includes(proponent.data))) {
     failure.value = 'invalid'
     return
   }
   const result = await run(async () => {
-    await adminRequest(`${agencyBusinessPath(props.agencyId)}/links/${link?.id ?? newLinkId}`, z.unknown(), {
+    const id = link?.id ?? (newLinkId ??= await allocateAdminRecordId(props.agencyId))
+    await adminRequest(`${agencyBusinessPath(props.agencyId)}/links/${id}`, z.unknown(), {
       method: 'PUT',
       body: {
         contextId: props.record.contextId, organizationId: org.data, proponentId: proponent.data,

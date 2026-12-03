@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
@@ -267,6 +267,20 @@ export const listDrafts = defineEventHandler(event => applicant(event, 'edit', a
   return rows
 }))
 
+export const allocateDraftId = defineEventHandler(event => applicantWrite(event, z.strictObject({ correction: correction.optional() }), 'edit',
+  async (db, scope, _userId, current, input) => {
+    if (input.correction) {
+      const submission = await confirmCorrection(db, scope, current, input.correction)
+      const existing = (await db.query<{ id: string }>(
+        'SELECT id FROM business.drafts WHERE submission_id=$1 AND correction_sequence=$2',
+        [submission.id, input.correction.sequence],
+      )).rows[0]
+      if (existing) return existing
+    }
+    const { rows } = await db.query<{ id: string }>("SELECT nextval('public.record_id_seq')::text AS id")
+    return rows[0]
+  }))
+
 export const readDraft = defineEventHandler(event => applicant(event, 'view', async (db, scope) => {
   const draft = await getScopedDraft(db, scope, param(event, 'draftId'))
   if (!draft) fail(404, 'Draft not found')
@@ -445,9 +459,9 @@ export const submitDraft = defineEventHandler(event => applicantWrite(event, sub
     )).rows[0]
   } else {
     submission = (await db.query<Submission>(
-      `INSERT INTO business.submissions (agency_id,organization_id,context_id,subject,id,connection_id,link_id,link_revision)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [...keys(scope), randomUUID(), current.link.connectionId, current.link.id, current.link.revision],
+      `INSERT INTO business.submissions (agency_id,organization_id,context_id,subject,connection_id,link_id,link_revision)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [...keys(scope), current.link.connectionId, current.link.id, current.link.revision],
     )).rows[0]
   }
   if (!submission) fail(500, 'Submission was not written')
@@ -499,3 +513,66 @@ export const withdrawSubmission = defineEventHandler(event => applicantWrite(eve
   if (!changed.rowCount) fail(409, 'Submission is terminal')
   return evidence(db, submission.id, submission.revision)
 }, true))
+
+export const listApplicantActivity = defineEventHandler(event => {
+  const organizationId = param(event, 'organizationId')
+  const applications = parse(z.literal('application').optional(), getQuery(event).subject)
+  return transaction(getAuthDb(), async db => {
+    const { rows: scopes } = await db.query<Pick<Scope, 'agencyId' | 'contextId' | 'subject'> & { drafts: boolean }>(`
+      SELECT agency_id AS "agencyId", context_id AS "contextId", subject, bool_or(draft) AS drafts
+      FROM (
+        SELECT agency_id, context_id, subject, true AS draft
+        FROM business.drafts WHERE organization_id=$1 AND NOT cancelled AND submitted_revision IS NULL
+        UNION ALL
+        SELECT agency_id, context_id, subject, false FROM business.submissions WHERE organization_id=$1
+      ) candidates
+      WHERE ($2::text IS NULL OR subject=$2)
+      GROUP BY agency_id, context_id, subject`, [organizationId, applications ?? null])
+    const authorized = []
+    for (const scope of scopes) {
+      const scoped = { ...scope, organizationId }
+      let edit = false
+      try {
+        await requireApplicantSubject(event, scoped, 'view', db)
+      } catch (error) {
+        if (denied(error)) continue
+        throw error
+      }
+      if (scope.drafts) {
+        try {
+          await requireApplicantSubject(event, scoped, 'edit', db)
+          edit = true
+        } catch (error) {
+          if (!denied(error)) throw error
+        }
+      }
+      authorized.push({ ...scope, edit })
+    }
+    if (!authorized.length) return []
+    const { rows } = await db.query(`
+      WITH allowed AS (
+        SELECT * FROM jsonb_to_recordset($2::jsonb) AS grants("agencyId" text, "contextId" text, subject text, edit boolean)
+      )
+      SELECT d.id, d.agency_id AS "agencyId", d.context_id AS "contextId", d.subject,
+        CASE WHEN d.subject='agreement' AND jsonb_array_length(d.answers)=1 THEN d.answers->0->>'formId' END AS "formId",
+        p.payload->'context'->'title' AS title,
+        (SELECT f->'definition'->'title'
+          FROM jsonb_array_elements(p.payload->'bundles') b, jsonb_array_elements(b->'forms') f
+          WHERE b->>'subject'=d.subject AND f->>'formId'=d.answers->0->>'formId' LIMIT 1) AS "formTitle",
+        NULL::text AS "submittedAt", 'draft' AS state
+      FROM business.drafts d
+      JOIN allowed g ON g."agencyId"=d.agency_id AND g."contextId"=d.context_id AND g.subject=d.subject AND g.edit
+      JOIN business.publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
+      WHERE d.organization_id=$1 AND NOT d.cancelled AND d.submitted_revision IS NULL
+      UNION ALL
+      SELECT s.id, s.agency_id, s.context_id, s.subject,
+        CASE WHEN s.subject='agreement' AND jsonb_array_length(e.payload->'items')=1 THEN e.payload->'items'->0->>'formId' END,
+        e.payload->'context'->'title', e.payload->'items'->0->'definition'->'title', e.payload->>'submittedAt', s.submission_state
+      FROM business.submissions s
+      JOIN allowed g ON g."agencyId"=s.agency_id AND g."contextId"=s.context_id AND g.subject=s.subject
+      JOIN business.exports e ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
+      WHERE s.organization_id=$1
+      ORDER BY "submittedAt" DESC NULLS FIRST, id`, [organizationId, JSON.stringify(authorized)])
+    return rows
+  })
+})

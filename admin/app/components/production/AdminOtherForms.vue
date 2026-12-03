@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { answersSchema, designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
 import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
@@ -79,12 +80,13 @@ async function createCategory() {
     return
   }
   const prior = categoryAttempt.value
-  const id = prior?.title.en === checked.data.en && prior.title.fr === checked.data.fr ? prior.id : crypto.randomUUID()
-  const attempt = { id, title: checked.data }
-  categoryAttempt.value = attempt
-  const category = await run(() => adminRequest(path + '/categories', otherFormCategory, {
-    method: 'POST', body: attempt,
-  }))
+  const category = await run(async () => {
+    const id = prior?.title.en === checked.data.en && prior.title.fr === checked.data.fr
+      ? prior.id : await allocateAdminRecordId(props.agencyId)
+    const attempt = { id, title: checked.data }
+    categoryAttempt.value = attempt
+    return adminRequest(path + '/categories', otherFormCategory, { method: 'POST', body: attempt })
+  })
   if (!category) return
   if (data.value) data.value = { ...data.value, categories: [...data.value.categories, category] }
   categoryId.value = category.id
@@ -118,7 +120,7 @@ async function publish() {
     categoryId: categoryId.value || undefined, audience: target,
   }
   const fingerprint = JSON.stringify(body)
-  const commandId = previousCommand?.fingerprint === fingerprint ? previousCommand.id : crypto.randomUUID()
+  const commandId = previousCommand?.fingerprint === fingerprint ? previousCommand.id : `command-${nanoid()}`
   previousCommand = { fingerprint, id: commandId }
   queued.value = undefined
   const result = await run(() => adminRequest(path + '/publish', z.object({ queued: z.number() }), {

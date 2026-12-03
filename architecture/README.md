@@ -36,3 +36,5 @@
 - [ADR 0001](adr-0001-gcs-sync-and-identity.md) records current-state reconciliation and verified identity ownership.
 - [ADR 0002](adr-0002-funding-intake-lifecycle.md) records the Intake lifecycle and reusable review workspace.
 - [Deferred work](../deferred.md) tracks the next GCS host capabilities and remaining form designer parity features.
+- [ADR 0003](adr-0003-portal-ui-and-shared-composition.md) records the approved Portal baseline, shared SFCs, and seeded dev journeys.
+- [ADR 0004](adr-0004-record-identifiers.md) records PostgreSQL allocation and browser-only Sqid presentation.

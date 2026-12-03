@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agreementCategoryPath, agreementFormPath, applicantEndpoint, applicantStatus, answersByForm, bundlePath, followUpsSchema, publicationSchema } from '../app/domain/applicant-business'
+import { activityPath, activitySchema, agreementCategoryPath, agreementFormPath, applicantEndpoint, applicantStatus, answersByForm, bundlePath, followUpsSchema, publicationSchema } from '../app/domain/applicant-business'
 import { organizationApi, organizationsSchema } from '../app/domain/applicant-organization'
 import { demoLoginAlias } from '../app/domain/identity'
 import { createFormDefinition } from '@gcs-ssc-portal-portail/forms'
@@ -12,6 +12,27 @@ test('keeps agency scope and encodes organization, agreement and opportunity rou
     .toBe('/v1/business/organizations/org%2Fother/opportunities/item%3Fpart/publication')
   expect(organizationApi('org/other')).toBe('/v1/organizations/org%2Fother')
   expect(organizationsSchema.safeParse([{ id: 'org', name: 'Organization', role: 'administrator' }]).success).toBe(false)
+})
+
+test('activity links resolve to a workspace only when its owning form is known', () => {
+  const common = {
+    agencyId: 'agency', contextId: 'context/path', id: 'item', state: 'draft', submittedAt: null,
+    title: { en: 'Agreement', fr: 'Entente' }, formTitle: null, formId: null,
+  }
+  const activity = activitySchema.parse([
+    { ...common, subject: 'application' },
+    { ...common, subject: 'claim' },
+    { ...common, subject: 'forecast' },
+    { ...common, subject: 'agreement', formId: 'form/path' },
+    { ...common, subject: 'agreement' },
+  ])
+  expect(activity.map(activityPath)).toEqual([
+    '/funding/context%2Fpath/apply',
+    '/agreements/context%2Fpath/claims',
+    '/agreements/context%2Fpath/forecasts',
+    '/agreements/context%2Fpath/forms/form%2Fpath',
+    undefined,
+  ])
 })
 
 test('links each valid published subject to its entry and rejects an unpinned bundle', () => {
@@ -36,6 +57,17 @@ test('links each valid published subject to its entry and rejects an unpinned bu
   expect(publicationSchema.parse({ ...base, bundles: [{ subject: 'agreement', forms: [] }] }).bundles[0]?.forms).toEqual([])
   expect(opportunity.bundles.map(bundle => bundlePath(opportunity, bundle))).toEqual(['/funding/record/apply'])
   expect(publicationSchema.safeParse({ ...base, bundles: [{ subject: 'claim', forms: [] }] }).success).toBe(false)
+})
+
+test('preserves bilingual funding opportunity information and rejects invalid amounts', () => {
+  const title = { en: 'Workshop funding', fr: 'Financement des ateliers' }
+  const context = { kind: 'opportunity', title, opensAt: '2026-01-01T00:00:00Z', closesAt: '2027-01-01T00:00:00Z' }
+  const publication = { publicationId: 'publication', agencyId: 'agency', link: { contextId: 'record', organizationId: 'org' }, context, bundles: [] }
+  const information = { summary: title, support: title, applicants: [{ id: 'applicant', title }],
+    regions: [{ id: 'region', title }], funder: { id: 'funder', title }, objectives: [title], maximumCents: 5000001 }
+  expect(publicationSchema.parse(publication).context.information).toBeUndefined()
+  expect(publicationSchema.parse({ ...publication, context: { ...context, information } }).context.information).toEqual(information)
+  expect(publicationSchema.safeParse({ ...publication, context: { ...context, information: { maximumCents: -1 } } }).success).toBe(false)
 })
 
 test('preserves exact answers and accepts only complete follow-up events', () => {

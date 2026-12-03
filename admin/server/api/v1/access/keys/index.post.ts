@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { createError, defineEventHandler, readValidatedBody, setHeader, setResponseStatus } from 'h3'
 import { integrationOperations } from '@gcs-ssc-portal-portail/authorization'
 import { z } from 'zod'
@@ -22,7 +22,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Duplicate operations' })
   }
 
-  const id = randomUUID()
   const token = `gcs_${randomBytes(32).toString('base64url')}`
   const key = await withAuthTransaction(async (db) => {
     const actor = await requireAdminAccess(event, { action: 'manage-access' }, db)
@@ -42,11 +41,12 @@ export default defineEventHandler(async (event) => {
     if (!connection.rowCount) {
       throw createError({ statusCode: 409, statusMessage: 'Connection already belongs to another agency' })
     }
-    const { rows } = await db.query<{ issuedAt: Date }>(
-      `INSERT INTO agency_integration_key (id, agency_id, connection_id, token_hash, operations)
-       VALUES ($1, $2, $3, $4, $5) RETURNING issued_at AS "issuedAt"`,
-      [id, agencyId, connectionId, integrationTokenHash(token), operations]
+    const { rows } = await db.query<{ id: string; issuedAt: Date }>(
+      `INSERT INTO agency_integration_key (agency_id, connection_id, token_hash, operations)
+       VALUES ($1, $2, $3, $4) RETURNING id, issued_at AS "issuedAt"`,
+      [agencyId, connectionId, integrationTokenHash(token), operations]
     )
+    const id = rows[0]!.id
     await auditAdminAccess(db, { actorId: actor.userId, action: 'key.issue', targetId: id, agencyId })
     return { id, agencyId, connectionId, operations, issuedAt: rows[0]?.issuedAt, token }
   })

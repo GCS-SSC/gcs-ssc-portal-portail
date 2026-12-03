@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../shared/page-locales'
 import { productionCopy } from '~/locales/production'
 
 const { locale, localePath, setLocale, t } = useLocale()
@@ -6,7 +7,8 @@ const router = useRouter()
 const route = router.currentRoute
 const auth = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
-const login = computed(() => route.value.path === '/')
+const currentPath = computed(() => canonicalPagePath(route.value.path))
+const login = computed(() => currentPath.value === '/')
 const home = computed(() => localePath(login.value ? '/' : '/workspace'))
 const languageHref = computed(() => localePath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
 const header = useTemplateRef<HTMLElement>('header')
@@ -39,6 +41,45 @@ const compactNavigation = ref(false)
 let navBreakpoint: MediaQueryList | undefined
 function updateNavBreakpoint() { compactNavigation.value = navBreakpoint?.matches ?? false }
 const visibleNavigation = computed(() => navigation.filter(group => !('root' in group) || auth.profile.value?.isRoot))
+const fundingBreadcrumbs = useFundingBreadcrumbs()
+const breadcrumbs = computed(() => {
+  const { fullPath, query } = route.value
+  const path = currentPath.value
+  if (!auth.profile.value || login.value || path === '/workspace') return []
+  const trail = [{ label: t('workspace'), to: destination('/workspace') }]
+  if (path === '/funding') {
+    if (query.record !== undefined) {
+      const record = fundingBreadcrumbs.value
+      if (record?.path === fullPath) trail.push(...record.items)
+      else trail.push({ label: t('funding'), to: destination('/funding') })
+    } else if (typeof query.group === 'string') {
+      const parents = new URLSearchParams()
+      for (const key of ['agency', 'programSearch', 'programPage']) {
+        const value = query[key]
+        if (typeof value === 'string') parents.set(key, value)
+      }
+      trail.push({ label: copy.value.fundingPrograms, to: localePath('/funding?' + parents) })
+      if (typeof query.stream === 'string') {
+        parents.set('group', query.group)
+        for (const key of ['streamSearch', 'streamPage']) {
+          const value = query[key]
+          if (typeof value === 'string') parents.set(key, value)
+        }
+        trail.push({ label: copy.value.fundingStreams, to: localePath('/funding?' + parents) })
+      }
+    }
+  }
+  for (const section of [{ path: '/forms', label: 'forms' }, { path: '/organizations', label: 'organizations' }] as const) {
+    if (!path.startsWith(section.path + '/')) continue
+    const context = new URLSearchParams()
+    for (const key of ['agency', 'context', 'source']) {
+      const value = query[key]
+      if (typeof value === 'string') context.set(key, value)
+    }
+    trail.push({ label: t(section.label), to: localePath(section.path + '?' + context) })
+  }
+  return trail
+})
 function destination(path: string) {
   const agency = route.value.query.agency
   return localePath(typeof agency === 'string' && !['/access', '/audit', '/access-log'].includes(path) && path !== '/workspace' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
@@ -120,9 +161,9 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
       <div v-if="compactNavigation && auth.profile.value && !login" slot="menu" class="compact-admin-nav">
         <gcds-details :key="route.path" details-title="Menu" :lang="locale">
           <nav :aria-label="t('navigation')">
-            <NuxtLink :to="destination('/workspace')" :aria-current="route.path === '/workspace' ? 'page' : undefined">{{ t('workspace') }}</NuxtLink>
+            <NuxtLink :to="destination('/workspace')" :aria-current="currentPath === '/workspace' ? 'page' : undefined">{{ t('workspace') }}</NuxtLink>
             <NuxtLink v-for="item in visibleNavigation.flatMap(group => [...group.items])" :key="item.path"
-              :to="destination(item.path)" :aria-current="route.path === item.path || route.path.startsWith(item.path + '/') ? 'page' : undefined">
+              :to="destination(item.path)" :aria-current="currentPath === item.path || currentPath.startsWith(item.path + '/') ? 'page' : undefined">
               {{ t(item.label) }}
             </NuxtLink>
             <gcds-button :lang="locale" button-role="secondary" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>
@@ -132,20 +173,21 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
       <DemoTopNav v-else slot="menu" :locale="locale" :label="t('administration')" :home="home"
         @home-click="navigateHeader($event, home)">
         <template v-if="auth.profile.value && !login">
-          <gcds-nav-link :href="destination('/workspace')" :current="route.path === '/workspace'"
+          <gcds-nav-link :href="destination('/workspace')" :current="currentPath === '/workspace'"
             @click="navigateHeader($event, destination('/workspace'))">{{ t('workspace') }}</gcds-nav-link>
           <gcds-nav-group v-for="group in visibleNavigation" :key="group.label"
             :lang="locale" :menu-label="t(group.label)" :open-trigger="t(group.label)">
             <gcds-nav-link v-for="item in group.items" :key="item.path" :href="destination(item.path)"
-              :current="route.path === item.path || route.path.startsWith(item.path + '/')"
+              :current="currentPath === item.path || currentPath.startsWith(item.path + '/')"
               @click="navigateHeader($event, destination(item.path))">{{ t(item.label) }}</gcds-nav-link>
           </gcds-nav-group>
           <DemoAccountButton :lang="locale" @activate="leave">{{ t('signOut') }}</DemoAccountButton>
         </template>
         <DemoAccountButton v-else-if="login" :lang="locale" href="#main-content">{{ t('signIn') }}</DemoAccountButton>
       </DemoTopNav>
+      <DemoBreadcrumbs v-show="breadcrumbs.length" slot="breadcrumb" :lang="locale" :items="breadcrumbs" />
     </gcds-header>
-    <DemoMain>
+    <DemoMain :with-breadcrumbs="breadcrumbs.length > 0">
       <div v-if="signOutFailed">
         <p role="alert">{{ copy.signOutFailed }}</p>
         <gcds-button :lang="locale" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>

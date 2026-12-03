@@ -1,11 +1,11 @@
 import Sqids from 'sqids'
 
 export const recordIdAlphabet = 'ACDEFHJKMNPQRTUVWXY34679'
-const sqids = new Sqids({ alphabet: recordIdAlphabet, minLength: 5 })
+const sqids = new Sqids({ alphabet: recordIdAlphabet, minLength: 4 })
 const prefixes = {
-  agency: 'G', agreement: 'A', claim: 'C', context: 'X', draft: 'D', expense: 'E',
-  fiscalYear: 'Y', forecast: 'F', form: 'M', key: 'K', opportunity: 'P',
-  organization: 'N', person: 'H', proponent: 'T', publication: 'U', record: 'R',
+  agency: 'G', agreement: 'A', audit: 'Z', category: 'B', claim: 'C', context: 'X', draft: 'D', expense: 'E',
+  fiscalYear: 'Y', forecast: 'F', form: 'M', intake: 'I', key: 'K', opportunity: 'P',
+  organization: 'N', person: 'H', program: 'V', proponent: 'T', publication: 'U', record: 'R',
   section: 'Q', source: 'J', stream: 'W', submission: 'S'
 } as const
 export type RecordKind = keyof typeof prefixes
@@ -70,7 +70,10 @@ const recordQueryKeys = new Set(['agency', 'agreement', 'claim', 'context', 'dra
   'organization', 'person', 'record', 'source', 'stream', 'submission'])
 
 export function recordQueryKind(key: string, path = ''): RecordKind | undefined {
+  if (path === '/funding' && key === 'group') return 'program'
   if (path === '/forms' && key === 'section') return 'section'
+  if (key === 'submission' && /^\/agreements\/[^/]+\/claims$/.test(path)) return 'claim'
+  if (key === 'submission' && /^\/agreements\/[^/]+\/forecasts$/.test(path)) return 'forecast'
   if (recordQueryKeys.has(key) && isRecordKind(key)) return key
 }
 
@@ -90,12 +93,12 @@ export function encodeRecordQuery<T>(query: Record<string, T>, path = ''): Recor
 }
 
 export function encodeRecordPath(path: string): string {
-  return path.replace(/^\/(agreements|forms|funding|organizations)\/([^/]+)(?:\/(forms)\/([^/]+))?(?=\/|$)/,
+  return path.replace(/^\/(agreements|forms|funding|organizations)\/([^/]+)(?:\/(forms|form-categories)\/([^/]+))?(?=\/|$)/,
     (match: string, collection: string, record: string, forms?: string, form?: string) => {
       if (collection === 'funding' && record === 'applications') return match
       try {
         const first = routeRecordId(collections[collection] ?? 'record', decodeURIComponent(record))
-        return `/${collection}/${first}${forms && form ? '/forms/' + routeRecordId('form', decodeURIComponent(form)) : ''}`
+        return `/${collection}/${first}${forms && form ? '/' + forms + '/' + routeRecordId(forms === 'forms' ? 'form' : 'category', decodeURIComponent(form)) : ''}`
       } catch {
         return match
       }

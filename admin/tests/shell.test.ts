@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { readRouteId, routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { bilingualPages, canonicalPagePath, localizedPagePath } from '../../shared/page-locales'
 import { localePathFor } from '../app/locales/common'
 
 describe('Administration shell boundaries', () => {
   test('language changes retain the same record, unrelated query and section', () => {
     const result = localePathFor('/forms/form-local?view=configure&lang=en#q_4', 'fr')
     const url = new URL(result, 'https://admin.example.invalid')
-    expect(url.pathname).toBe('/forms/' + routeRecordId('form', 'form-local'))
+    expect(url.pathname).toBe('/fr/formulaires/' + routeRecordId('form', 'form-local'))
     expect(url.searchParams.get('view')).toBe('configure')
-    expect(url.searchParams.get('lang')).toBe('fr')
+    expect(url.searchParams.has('lang')).toBe(false)
     expect(url.hash).toBe('#q_4')
   })
   test('switching languages retains funding filters and the same section heading anchor', () => {
@@ -19,11 +20,24 @@ describe('Administration shell boundaries', () => {
     expect(readRouteId('opportunity', opportunityUrl.searchParams.get('opportunity'))).toBe('1203')
     const streamUrl = new URL(localePathFor(localePathFor(stream + sectionAnchor, 'fr'), 'en'), 'https://admin.example.invalid')
     expect(readRouteId('stream', streamUrl.searchParams.get('stream'))).toBe('1202')
-    expect(streamUrl.searchParams.get('lang')).toBe('en')
+    expect(streamUrl.pathname).toBe('/en/forms')
+    expect(streamUrl.searchParams.has('lang')).toBe(false)
     expect(streamUrl.hash).toBe(sectionAnchor)
   })
 
   test('locale destinations stay within this independent app', () => {
     expect(() => localePathFor('https://portal.example.invalid/forms', 'en')).toThrow()
   })
+})
+
+test('registers both versions of a page and requires a translation for new sections', () => {
+  const pages = [{ name: 'claim', path: '/agreements/:id/claims' }]
+  bilingualPages(pages)
+  expect(pages).toEqual([
+    { name: 'claim', path: '/en/agreements/:id/claims' },
+    { name: 'claim___fr', path: '/fr/ententes/:id/reclamations' },
+  ])
+  expect(canonicalPagePath('/fr/ententes/A-FR4H/reclamations')).toBe('/agreements/A-FR4H/claims')
+  expect(localizedPagePath('/fr/ententes/A-FR4H/reclamations', 'en')).toBe('/en/agreements/A-FR4H/claims')
+  expect(() => bilingualPages([{ name: 'reports', path: '/reports' }])).toThrow('Add a French page segment')
 })

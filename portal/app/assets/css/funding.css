@@ -21,18 +21,6 @@
   text-decoration: none;
 }
 
-.funding-catalogue {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.3fr);
-  grid-template-areas: 'filters search' 'filters results';
-  grid-template-rows: auto 1fr;
-  gap: 1rem 2.5rem;
-}
-
-.funding-search { grid-area: search; display: block; min-width: 0; }
-.funding-filters { grid-area: filters; }
-.funding-results { grid-area: results; }
-.funding-results > gcds-select { display: block; max-width: 17rem; }
 .funding-facts { margin-block: 1.25rem; }
 .funding-facts div {
   display: grid;
@@ -58,7 +46,6 @@
 .funding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1.75rem; }
 
 @media (width < 48em) {
-  .funding-catalogue { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'search' 'filters' 'results'; grid-template-rows: auto; }
   .funding-intro { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 }
 

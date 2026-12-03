@@ -76,16 +76,20 @@ async function create(command: PublicationCommand) {
   const next = await run(() => adminRequest(path.value, publicationStatus, { method: 'POST', body: command }))
   if (next) recordResult(next)
 }
-function publish() {
+async function publish() {
   publishDialog.value?.close()
-  if (!link.value || !bundles.value.length || !validFinancialBundles.value || busy.value) return
-  const command = {
-    publicationId: crypto.randomUUID(), linkId: link.value.id, linkRevision: link.value.revision,
-    contextRevision: props.record.revision, bundles: bundles.value,
-  }
+  const selected = link.value
+  if (!selected || !bundles.value.length || !validFinancialBundles.value || busy.value) return
+  const payload = { linkId: selected.id, linkRevision: selected.revision,
+    contextRevision: props.record.revision, bundles: bundles.value }
   result.value = undefined
-  attempt.value = command
-  void create(command)
+  attempt.value = undefined
+  const next = await run(async () => {
+    const command = { ...payload, publicationId: await allocateAdminRecordId(props.agencyId) }
+    attempt.value = command
+    return adminRequest(path.value, publicationStatus, { method: 'POST', body: command })
+  })
+  if (next) recordResult(next)
 }
 async function recover(retry: boolean) {
   const command = attempt.value

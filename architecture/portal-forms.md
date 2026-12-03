@@ -1,5 +1,7 @@
 # Portal forms
 
+- The shared form renderer presents Claim expenses in the reference table with an editor below it. Forecast uses the reference quarterly breakdown with one selected line editor and the current configured period. Both reuse the column filter and currency SFCs. Correction links open the relevant editor before focusing its invalid control. Values, validation, and receipt snapshots still use the existing financial answer contracts.
+
 ## Funding mockup
 
 - Portal restores its schema-v6 renderer and validates its fictional published definitions with the local Zod schema. The application uses the Admin-compatible JSON format. Admin's current editor exposes a subset of the runtime field types.

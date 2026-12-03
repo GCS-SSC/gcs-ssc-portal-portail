@@ -29,10 +29,20 @@ const financial = z.strictObject({
 }).refine(value => new Set(value.lines.map(line =>
   JSON.stringify([line.categoryId, line.subsectionId, line.lineItemId]))).size === value.lines.length,
 'Budget-line mappings must be unique')
+const opportunityOption = z.strictObject({ id, title: bilingual })
+const opportunityInformation = z.strictObject({
+  summary: bilingual.optional(),
+  applicants: z.array(opportunityOption).max(50).optional(),
+  regions: z.array(opportunityOption).max(50).optional(),
+  funder: opportunityOption.optional(),
+  maximumCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  objectives: z.array(bilingual).max(50).optional(),
+  support: bilingual.optional(),
+}).optional()
 export const context = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: z.string().trim().min(1).max(128).optional(), proponentIds: z.array(id).min(1).max(250),
     financial: z.array(financial).max(12).default([]) }),
-  z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250), nativeApplications: nativeApplications.optional() }),
+  z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250), nativeApplications: nativeApplications.optional(), information: opportunityInformation }),
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')
   .refine(value => value.kind !== 'agreement' || new Set(value.financial.map(year => year.balance.periodStart)).size === value.financial.length,
     'Fiscal periods must be unique')

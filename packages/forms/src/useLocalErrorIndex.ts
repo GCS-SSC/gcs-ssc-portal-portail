@@ -221,6 +221,7 @@ export function useLocalErrorIndex(input: {
       if (!initial || !valid()) return
       if (initial.registration?.kind !== 'control') { commit(initial.node, initial.host); return }
       const item = initial.registration
+      if (item.binding.kind === 'financial') initial.host.dispatchEvent(new Event('survey-reveal-error-control', { bubbles: true }))
       const deadline = performance.now() + 1000
       const native = await new Promise<HTMLElement | null>(resolve => {
         let frame = 0, observer: MutationObserver | null = null, observed: ShadowRoot | null = null, finished = false

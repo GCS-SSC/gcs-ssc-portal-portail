@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { applicantEndpoint, applicantStatus, answersByForm, draftSchema, followUpsSchema, publicationSchema } from '~/domain/applicant-business'
+import { nanoid } from 'nanoid'
+import { allocatedDraftId, applicantEndpoint, applicantStatus, answersByForm, draftSchema, followUpsSchema, publicationSchema } from '~/domain/applicant-business'
 import type { ApplicantFollowUpAction, ApplicantReceipt, ApplicantTarget } from '~/domain/applicant-business'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
@@ -52,7 +53,7 @@ function send(action: ApplicantFollowUpAction) {
   const { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId } = fence
   const body = { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId, ...action }
   const key = JSON.stringify(body)
-  if (command.value?.key !== key) command.value = { key, id: crypto.randomUUID() }
+  if (command.value?.key !== key) command.value = { key, id: `command-${nanoid()}` }
   const commandId = command.value.id
   void perform(async () => {
     await $fetch(endpoint, { method: 'POST', body: { ...body, commandId } })
@@ -77,7 +78,8 @@ function openCorrection(sequence: number) {
     if (!bundle) throw new Error('Correction bundle is unavailable')
     const target = { ...props.target, agencyId: publication.agencyId }
     const submissionId = props.receipt.submissionId
-    const id = `correction-${submissionId}-${sequence}`
+    const correction = { submissionId, sequence, linkId: fence.linkId, linkRevision: fence.linkRevision, revision: fence.revision }
+    const { id } = allocatedDraftId.parse(await $fetch<unknown>(applicantEndpoint(target, 'drafts'), { method: 'POST', body: { correction } }))
     const draftEndpoint = applicantEndpoint(target, `drafts/${encodeURIComponent(id)}`)
     try {
       await $fetch<unknown>(draftEndpoint).then(draftSchema.parse)
@@ -87,7 +89,7 @@ function openCorrection(sequence: number) {
       await $fetch<unknown>(draftEndpoint, { method: 'PUT', body: {
         expectedRevision: 0, publicationId: publication.publicationId,
         forms: bundle.forms.map(({ formId }) => ({ formId, answers: answers[formId] ?? {} })),
-        correction: { submissionId, sequence, linkId: fence.linkId, linkRevision: fence.linkRevision, revision: fence.revision },
+        correction,
       } }).then(draftSchema.parse)
     }
     await navigateTo(portalPath(props.workspacePath, { organization: target.organizationId, agency: target.agencyId, draft: id }))

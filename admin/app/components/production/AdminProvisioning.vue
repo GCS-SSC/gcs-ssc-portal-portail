@@ -13,7 +13,7 @@ const { busy, failure, run } = useAdminAction()
 const access = shallowRef<StaffAccess>()
 const status = ref<'agencySaved' | 'accountSaved' | 'roleSaved' | 'keyRevoked'>()
 const section = ref<'agency' | 'account' | 'role' | 'key'>()
-const agencyDraft = reactive({ id: '', en: '', fr: '', source: 'manual' })
+const agencyDraft = reactive({ en: '', fr: '', source: 'manual' })
 const accountDraft = reactive({ name: '', email: '', password: '' })
 const roleDraft = reactive({ userId: '', agencyId: '', role: '' })
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
@@ -46,13 +46,13 @@ function start(next: typeof section.value) {
 }
 async function createAgency() {
   start('agency')
-  const parsed = agencyEntry.pick({ id: true, name: true, source: true }).safeParse({
-    id: agencyDraft.id.trim(), name: { en: agencyDraft.en, fr: agencyDraft.fr }, source: agencyDraft.source,
+  const parsed = agencyEntry.pick({ name: true, source: true }).safeParse({
+    name: { en: agencyDraft.en, fr: agencyDraft.fr }, source: agencyDraft.source,
   })
   if (!parsed.success) { failure.value = 'invalid'; return }
   await run(async () => {
     await adminRequest('/v1/access/agencies', z.unknown(), { method: 'POST', body: parsed.data })
-    Object.assign(agencyDraft, { id: '', en: '', fr: '' })
+    Object.assign(agencyDraft, { en: '', fr: '' })
     status.value = 'agencySaved'
     await refreshProfile()
   })
@@ -143,8 +143,6 @@ async function revokeKey() {
     <form class="production-form" novalidate @submit.prevent.stop="createAgency">
       <AdminRequestError v-if="section === 'agency'" :code="failure" />
       <p v-if="status === 'agencySaved'" role="status">{{ copy.agencySaved }}</p>
-      <gcds-input input-id="access-agency-id" name="agencyId" :label="copy.agencyId" :lang="locale" required validate-on="other"
-        :value="agencyDraft.id" @gcdsInput="agencyDraft.id = adminInput($event)" />
       <gcds-input input-id="access-agency-en" name="agencyEn" :label="copy.agencyNameEn" :lang="locale" required validate-on="other"
         :value="agencyDraft.en" @gcdsInput="agencyDraft.en = adminInput($event)" />
       <gcds-input input-id="access-agency-fr" name="agencyFr" :label="copy.agencyNameFr" :lang="locale" required validate-on="other"

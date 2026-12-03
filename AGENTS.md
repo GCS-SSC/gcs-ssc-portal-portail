@@ -30,6 +30,14 @@
 - Cover relevant empty, error, validation, and success states; reset record-dependent state when identity changes.
 - Use Composition API, `<script setup lang="ts">`, small typed functions/composables, `import type`, and named options/discriminated modes. Avoid unsafe casts, shadowing, and speculative abstractions.
 
+## Regression checks
+
+| Change | Required check or decision |
+| --- | --- |
+| Portal layout or interaction, shared catalogue, sign-in, breadcrumbs, organization selector | Read [ADR 0003](architecture/adr-0003-portal-ui-and-shared-composition.md). Preserve the approved reference. Run composition lint and compare affected assembled screens in a real browser. |
+| Dev launcher, persona picker, fixture or authorization changes | Run both seeded dev persona journeys and the relevant built-app journey from [Verification](architecture/verification.md). Confirm the selected personas can reach the intended seeded records and respect scope. |
+| Record creation, browser URL, receipt, or audit detail | Read [ADR 0004](architecture/adr-0004-record-identifiers.md). Verify PostgreSQL allocation, shared Sqid formatting, direct entry, reload, and rejection of raw or wrong-kind routes. |
+
 ## Journey test requirements
 
 - Derive tests from explicit requirements in the task instructions whenever possible. Cover observable outcomes at the unit, integration, and end-to-end layers where each applies, and record any gaps.

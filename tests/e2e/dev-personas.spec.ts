@@ -1,3 +1,4 @@
+import { pageUrl } from './helpers/page-url'
 import { randomInt } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
@@ -7,7 +8,7 @@ test.skip(!origin, 'Requires a Portal dev server launched with --seed')
 test('Portal signs in as seed personas with distinct permissions', async ({ page }) => {
   if (!origin) throw new Error('Set TEST_PORTAL_DEV_ORIGIN')
   const headers = { origin, accept: 'application/json' }
-  await page.goto(origin + '/')
+  await page.goto(pageUrl(origin + '/'))
   const persona = page.getByRole('combobox', { name: 'Demo persona' })
   const email = page.getByRole('textbox', { name: /Email address/ })
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
@@ -20,7 +21,7 @@ test('Portal signs in as seed personas with distinct permissions', async ({ page
   await page.reload()
   await expect(persona).toHaveValue('demo-applicant@example.test')
   await signIn.click()
-  await expect(page).toHaveURL(/\/home/)
+  await expect(page).toHaveURL(/\/(?:home|accueil)/)
   const organizations = origin + '/v1/organizations'
   expect(await (await page.request.get(organizations)).json()).toContainEqual({
     id: '1305', name: 'Community Access Society', role: 'owner',
@@ -41,7 +42,7 @@ test('Portal signs in as seed personas with distinct permissions', async ({ page
   await expect(page.getByRole('alert').filter({ hasText: 'Sign-in failed' })).toBeVisible()
   await persona.selectOption('demo-contributor@example.test')
   await signIn.click()
-  await expect(page).toHaveURL(/\/home/)
+  await expect(page).toHaveURL(/\/(?:home|accueil)/)
   expect(await (await page.request.get(organizations)).json()).toContainEqual({
     id: '1305', name: 'Community Access Society', role: 'member',
   })
@@ -53,7 +54,7 @@ test('Portal signs in as seed personas with distinct permissions', async ({ page
   await page.getByRole('button', { name: 'Sign out' }).click()
 
   await page.setViewportSize({ width: 320, height: 800 })
-  await page.goto(origin + '/agreements?lang=fr')
+  await page.goto(pageUrl(origin + '/agreements?lang=fr'))
   const profil = page.getByRole('combobox', { name: 'Profil de démonstration' })
   await expect(profil).toHaveValue('demo-applicant@example.test')
   await profil.focus()

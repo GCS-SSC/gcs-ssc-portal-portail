@@ -16,6 +16,8 @@ The Portal uses a default Nuxt layout for its GCDS header, language toggle, foot
 
 - Rules for Portal and Administration features. Sibling component APIs, helpers, and route contracts remain references rather than dependencies.
 
+The [approved UI decision](adr-0003-portal-ui-and-shared-composition.md) governs layout changes. The composition lint checks shared SFC use, picker placement, and catalogue controls. Production Admin uses the Portal’s GC Design header breadcrumb slot for signed-in destinations below Workspace. Funding and form details append their agency-scoped parent links. Admin funding programs, streams, agreements and opportunities use the same catalogue SFCs as Portal funding opportunities. The shared shell owns the responsive search, filters and results layout. Each app supplies its own filters, links, data and permissions. The catalogue search field sits in a form so the installed GCDS input can submit on Enter.
+
 Production Admin uses the Portal’s GC Design navigation group pattern. Workspace is a direct destination. Funding groups catalogue, organizations and forms. Administration groups root-only access management, Audit and Access Log. At widths below 48 rem a GC Design details menu exposes the same destinations in one list, with the menu closing on route selection. The log toolbar aligns the search field and actions on a shared bottom edge and wraps at narrow widths. Forms and dialogs use consistent spacing between controls. Workspace uses one divided list of agencies with wrapping task links and 44px minimum targets.
 
 ## Interaction plan

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../shared/page-locales'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import AdminSignIn from '~/components/production/AdminSignIn.vue'
 import AdminWorkspace from '~/components/production/AdminWorkspace.vue'
@@ -15,15 +16,15 @@ function workspaceSection(path: string) {
     default: return 'unavailable'
   }
 }
-const pageKey = (location: RouteLocationNormalizedLoaded) => location.path
+const pageKey = (location: RouteLocationNormalizedLoaded) => canonicalPagePath(location.path)
 </script>
 
 <template>
   <NuxtLayout name="production">
     <NuxtPage :page-key="pageKey">
       <template #default="{ route }">
-        <AdminSignIn v-if="route.path === '/'" />
-        <AdminWorkspace v-else :section="workspaceSection(route.path)" />
+        <AdminSignIn v-if="canonicalPagePath(route.path) === '/'" />
+        <AdminWorkspace v-else :section="workspaceSection(canonicalPagePath(route.path))" />
       </template>
     </NuxtPage>
   </NuxtLayout>

@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import ApplicantPage from '~/components/production/ApplicantPage.vue'
+import { canonicalPagePath } from '../../shared/page-locales'
 </script>
 
 <template>
   <NuxtLayout>
-    <NuxtPage>
-      <ApplicantPage />
-    </NuxtPage>
+    <NuxtPage :page-key="route => canonicalPagePath(route.path)" />
   </NuxtLayout>
 </template>

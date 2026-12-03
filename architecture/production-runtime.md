@@ -40,13 +40,17 @@ The GCS extension uses the Admin integration API. The SDK host prerequisites and
 
 ## Local test accounts
 Both Nuxt apps pre-bundle GC Design System, Zod and Sqids during development. Each app declares Sqids so Vite can resolve it from the app workspace.
+
+Grant each app’s runtime role `USAGE` on its own `public.record_id_seq`. The runtime role grant scripts include public sequences. The app migrations set database defaults for generated identities and advance the sequence beyond existing local numeric records. Imported identifiers and frozen evidence retain their original keys. The access-log database has its own [identifier migration](audit.md).
 When database URLs are unset, `dev --seed` provisions PostgreSQL in the persistent local Docker container `gcs-ssc-portal-portail-dev`. Later dev launches reuse it. Managed fixtures accept the selected port on loopback and on the machine’s IPv4 addresses when publicly bound. For HTTPS proxies that use `<port>.<domain>`, set `DEV_PROXY_DOMAIN` in the root `.env.local`. The public launcher trusts the exact HTTPS origin for the selected port. Set the app’s auth URL for other custom origins. The launcher provisions a second loopback PostgreSQL container for Access Log and binds both database instances to loopback and keeps its data across dev server restarts.
 
 The opt-in `dev --seed` flag loads fictional records into migrated loopback databases named `gcs_admin_dev` and `gcs_portal_dev`. In each database, the seed adds its persona accounts and corresponding agency grants or organization memberships and grants in one transaction. Repeat seeds refresh fixture passwords and preserve existing memberships and grants. Normal migrations create schema only. Sign-in prefill and persona pickers are available on dev listeners with the matching loopback database URL, including public dev listeners. [Seeded emails and commands](../README.md#seed-local-sign-in-accounts)
 
+For older local seeds with the Community access agreement and no manual catalogue snapshot, reseeding adds the fictional program and stream for that agreement. The seed preserves existing catalogue snapshots.
+
 ## Publication recovery
 
-Admin commits each publication with its pinned definitions and mapping. The delivery worker retries pending write jobs after a Portal database failure. The publication history shows delivered, pending, and superseded jobs.
+Admin commits each publication with its pinned definitions and mapping. Opportunity snapshots can carry the bilingual information surfaced by the Portal catalogue. The current GCS SDK projection publishes programme, stream, title and dates without the full opportunity information. The delivery worker retries pending write jobs after a Portal database failure. The publication history shows delivered, pending, and superseded jobs.
 
 A connected source refresh queues updates to existing publications while preserving the approved form revisions. A retired source or a changed organization link queues withdrawal of the active context. Republishing after an explicit link change requires the new mapping. Submitted evidence remains readable by its authorized organization.
 

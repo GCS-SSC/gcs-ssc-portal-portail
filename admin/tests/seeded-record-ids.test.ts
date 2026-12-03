@@ -5,7 +5,7 @@ import { organizationSources } from '../app/data/organizations'
 import { initialTenancy } from '../app/data/tenancy'
 import { createFormsState } from '../app/domain/forms'
 
-test('seeded Administration records have five-character Sqid bodies', () => {
+test('seeded Administration records have four-character Sqid bodies', () => {
   const groups = [
     ['agency', initialTenancy.agencies],
     ['person', initialTenancy.members],
@@ -18,11 +18,11 @@ test('seeded Administration records have five-character Sqid bodies', () => {
   for (const [kind, records] of groups) {
     const ids = records.map(record => displayRecordId(kind, record.id))
     expect(new Set(ids).size).toBe(records.length)
-    expect(ids.every(id => /^[A-Z]-[ACDEFHJKMNPQRTUVWXY34679]{5}$/.test(id))).toBe(true)
+    expect(ids.every(id => /^[A-Z]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(id))).toBe(true)
     expect(ids.map(id => readRouteId(kind, id))).toEqual(records.map(record => record.id))
   }
   for (const agency of initialTenancy.agencies) {
     const state = createFormsState(agency.id)
-    expect(state.forms.every(form => /^M-[ACDEFHJKMNPQRTUVWXY34679]{5}$/.test(displayRecordId('form', form.id)))).toBe(true)
+    expect(state.forms.every(form => /^M-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(displayRecordId('form', form.id)))).toBe(true)
   }
 })

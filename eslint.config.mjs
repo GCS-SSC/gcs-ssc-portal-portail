@@ -5,6 +5,7 @@ import recordIdPresentation from './eslint-rules/record-id-presentation.js'
 import noDirectAuthorize from './eslint-rules/no-direct-authorize.js'
 import noServerSecrets from './eslint-rules/no-server-secrets.js'
 import requireAuthorizationGuard from './eslint-rules/require-authorization-guard.js'
+import approvedUiComposition from './eslint-rules/approved-ui-composition.js'
 import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
 
 const source = '{admin,portal,shared,packages,extensions,scripts,tests}/**/*'
@@ -23,6 +24,7 @@ export default [
       local: {
         rules: {
           'workspace-boundaries': workspaceBoundaries,
+          'approved-ui-composition': approvedUiComposition,
           'record-id-presentation': recordIdPresentation,
           'no-direct-authorize': noDirectAuthorize,
           'no-server-secrets': noServerSecrets,
@@ -62,9 +64,19 @@ export default [
     files: [`${browser}.${extensions}`, `shared/**/*.${extensions}`],
     rules: {
       'local/record-id-presentation': 'error',
+      'local/approved-ui-composition': 'error',
       'no-restricted-imports': ['error', {
         paths: [{ name: 'sqids', message: 'Use the shared record-ids package for entity prefixes and the approved alphabet.' }]
       }]
+    }
+  },
+  {
+    files: [`{admin,portal}/{app,server}/**/*.${extensions}`, `packages/audit/**/*.${typescript}`],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: 'ImportSpecifier[imported.name="randomUUID"]', message: 'Allocate record IDs in PostgreSQL. Use Nano ID for opaque identifiers.' },
+        { selector: 'CallExpression[callee.property.name="randomUUID"]', message: 'Allocate record IDs in PostgreSQL. Use Nano ID for opaque identifiers.' }
+      ]
     }
   },
   {

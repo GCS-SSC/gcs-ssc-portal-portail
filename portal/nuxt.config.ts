@@ -1,8 +1,11 @@
+import { bilingualPages } from '../shared/page-locales'
 import seedLogin from '../scripts/dev-login'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-19',
   ssr: false,
+  hooks: { 'pages:extend': bilingualPages },
+  routeRules: { '/': { redirect: '/en' } },
   devtools: { enabled: false },
   vite: {
     server: { allowedHosts: true },

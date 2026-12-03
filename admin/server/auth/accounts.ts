@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { hashPassword } from 'better-auth/crypto'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
@@ -10,18 +9,18 @@ export const accountInput = z.strictObject({
 })
 
 export async function insertAccount(db: PoolClient, account: z.infer<typeof accountInput>, passwordHash: string) {
-  const id = randomUUID()
-  const { rowCount } = await db.query(
-    `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, false, now(), now()) ON CONFLICT (email) DO NOTHING`,
-    [id, account.name, account.email]
+  const { rows } = await db.query<{ id: string }>(
+    `INSERT INTO "user" (name, email, "emailVerified", "createdAt", "updatedAt")
+     VALUES ($1, $2, false, now(), now()) ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [account.name, account.email]
   )
-  if (!rowCount) return null
+  const id = rows[0]?.id
+  if (!id) return null
 
   await db.query(
-    `INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
-     VALUES ($1, $2, 'credential', $2, $3, now(), now())`,
-    [randomUUID(), id, passwordHash]
+    `INSERT INTO account ("accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+     VALUES ($1, 'credential', $1, $2, now(), now())`,
+    [id, passwordHash]
   )
   return { id, name: account.name, email: account.email }
 }

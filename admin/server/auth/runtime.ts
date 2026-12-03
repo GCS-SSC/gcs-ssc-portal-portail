@@ -32,7 +32,7 @@ function createRuntime() {
     baseURL: url.origin,
     basePath: '/v1/auth',
     secret: ADMIN_AUTH_SECRET,
-    advanced: { cookiePrefix: 'gcs-ssc-admin' },
+    advanced: { database: { generateId: false }, cookiePrefix: 'gcs-ssc-admin' },
     session: { cookieCache: { enabled: false } },
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength }
   })

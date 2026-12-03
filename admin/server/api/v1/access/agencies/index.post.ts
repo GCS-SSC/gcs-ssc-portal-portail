@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, readValidatedBody, setResponseStatus } from 'h3'
+import { defineEventHandler, readValidatedBody, setResponseStatus } from 'h3'
 import { requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
 import { agencyInputSchema } from '../../../../auth/agencies'
@@ -10,13 +10,13 @@ export default defineEventHandler(async (event) => {
   const agency = await readValidatedBody(event, agencyInputSchema.parse)
   const created = await withAuthTransaction(async (db) => {
     const actor = await requireAdminAccess(event, { action: 'manage-access' }, db)
-    const result = await db.query(
-      'INSERT INTO admin_agency (id, name_en, name_fr, source) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING',
-      [agency.id, agency.name.en, agency.name.fr, agency.source]
+    const { rows } = await db.query<{ id: string }>(
+      'INSERT INTO admin_agency (name_en, name_fr, source) VALUES ($1, $2, $3) RETURNING id',
+      [agency.name.en, agency.name.fr, agency.source]
     )
-    if (!result.rowCount) throw createError({ statusCode: 409, statusMessage: 'Agency already exists' })
-    await auditAdminAccess(db, { actorId: actor.userId, action: 'agency.create', targetId: agency.id, agencyId: agency.id })
-    return { ...agency, role: null }
+    const id = rows[0]!.id
+    await auditAdminAccess(db, { actorId: actor.userId, action: 'agency.create', targetId: id, agencyId: id })
+    return { ...agency, id, role: null }
   })
   setResponseStatus(event, 201)
   return created

@@ -18,7 +18,7 @@ test('seeded Portal records use short, unique Sqids for browse and resume links'
   for (const [kind, values] of groups) {
     const encoded = values.map(value => displayRecordId(kind, value))
     expect(new Set(encoded).size).toBe(encoded.length)
-    expect(encoded.every(value => /^[A-Z]-[ACDEFHJKMNPQRTUVWXY34679]{5}$/.test(value))).toBe(true)
+    expect(encoded.every(value => /^[A-Z]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(value))).toBe(true)
     expect(encoded.map(value => readRouteId(kind, value))).toEqual(values)
   }
 })

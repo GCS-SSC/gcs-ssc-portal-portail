@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../shared/page-locales'
 import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 
 const route = useRoute()
@@ -18,6 +19,9 @@ const copy = computed(() => locale.value === 'fr' ? {
   portal: 'Portail GCS–SSC',
   home: 'Accueil',
   funding: 'Financement',
+  fundingMenu: 'Sous-menu Financement',
+  fundingOpportunities: 'Occasions de financement',
+  fundingApplications: 'Vos demandes',
   agreements: 'Ententes',
   people: 'Personnes et profil',
   signIn: 'Se connecter',
@@ -26,6 +30,9 @@ const copy = computed(() => locale.value === 'fr' ? {
   portal: 'GCS–SSC portal',
   home: 'Home',
   funding: 'Funding',
+  fundingMenu: 'Funding submenu',
+  fundingOpportunities: 'Funding opportunities',
+  fundingApplications: 'Your applications',
   agreements: 'Agreements',
   people: 'People and profile',
   signIn: 'Sign in',
@@ -38,14 +45,18 @@ const navigation = computed(() => [
   { name: 'notifications', path: '/notifications', label: 'Notifications' },
   { name: 'people-and-profile', path: '/people-and-profile', label: copy.value.people }
 ])
-const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts', 'agreements-id-forms-formId', 'agreements-id-form-categories-categoryId'].includes(String(route.name)))
-const agreementRoute = computed(() => route.name === 'agreements-id' || agreementWorkspace.value)
-const fundingRoute = computed(() => route.path === '/funding' || route.path.startsWith('/funding/'))
+const pageName = computed(() => String(route.name).replace(/___fr$/, ''))
+const currentPath = computed(() => canonicalPagePath(route.path))
+const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-id-forecasts', 'agreements-id-forms-formId', 'agreements-id-form-categories-categoryId'].includes(pageName.value))
+const agreementRoute = computed(() => pageName.value === 'agreements-id' || agreementWorkspace.value)
+const fundingRoute = computed(() => currentPath.value === '/funding' || currentPath.value.startsWith('/funding/'))
+const applicationRoute = computed(() => pageName.value === 'funding-applications' || pageName.value === 'funding-id-apply')
 const breadcrumbs = computed(() => {
   if (isLogin.value) return []
-  if (!agreementRoute.value && route.name !== 'agreements' && route.name !== 'notifications' && route.name !== 'people-and-profile' && !fundingRoute.value) return []
+  if (!agreementRoute.value && pageName.value !== 'agreements' && pageName.value !== 'notifications' && pageName.value !== 'people-and-profile' && !fundingRoute.value) return []
   const items = [{ label: copy.value.home, to: portalPath('/home') }]
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
+  if (pageName.value === 'funding-id' || pageName.value === 'funding-id-apply') items.push({ label: copy.value.fundingOpportunities, to: portalPath('/funding') })
   return items
 })
 const hasBreadcrumbs = computed(() => breadcrumbs.value.length > 0)
@@ -82,10 +93,18 @@ function follow(event: Event, destination: ReturnType<typeof portalPath>) {
       <DemoTopNav slot="menu" :label="copy.portal" :locale="locale"
         :home="router.resolve(portalPath(signedInHome)).href" @home-click="follow($event, portalPath(signedInHome))">
         <template v-if="!isLogin">
-          <gcds-nav-link v-for="item in navigation" :key="item.path" :href="router.resolve(portalPath(item.path)).href"
-            :current="route.name === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
-            {{ item.label }}
-          </gcds-nav-link>
+          <template v-for="item in navigation" :key="item.path">
+            <gcds-nav-group v-if="item.name === 'funding'" :menu-label="copy.fundingMenu" :open-trigger="item.label" :lang="locale">
+              <gcds-nav-link :href="router.resolve(portalPath('/funding')).href" :current="fundingRoute && !applicationRoute"
+                @click="follow($event, portalPath('/funding'))">{{ copy.fundingOpportunities }}</gcds-nav-link>
+              <gcds-nav-link :href="router.resolve(portalPath('/funding/applications')).href" :current="applicationRoute"
+                @click="follow($event, portalPath('/funding/applications'))">{{ copy.fundingApplications }}</gcds-nav-link>
+            </gcds-nav-group>
+            <gcds-nav-link v-else :href="router.resolve(portalPath(item.path)).href"
+              :current="pageName === item.name || (item.name === 'agreements' && agreementRoute)" @click="follow($event, portalPath(item.path))">
+              {{ item.label }}
+            </gcds-nav-link>
+          </template>
           <DemoAccountButton @activate="signOut">{{ copy.signOut }}</DemoAccountButton>
         </template>
         <DemoAccountButton v-else href="#main-content">{{ copy.signIn }}</DemoAccountButton>

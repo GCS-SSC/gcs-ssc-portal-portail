@@ -1,5 +1,41 @@
 # Portal navigation
 
+## Production UI reference
+
+- Commit `4dcf84b5bd0419f3671000bcf1c530208ca9fadf` owns the approved Portal presentation. Use its route layouts and reusable SFCs with authorized Portal data. The static mock data and simulated mutations are examples for verification.
+- Keep the Nuxt layout as the shared shell. Keep catalogue result and filter components presentation-only. Agreement and opportunity screens supply records, labels, filters, and actions from the live organization context.
+- A signed-in applicant enters Home and opens Agreements or Funding opportunities. Search updates the results while typing, clear restores the list, and opening a result carries organization, agency and catalogue context. The Funding menu also links to Your applications, where applicants can search their saved drafts and submitted records.
+- The organization activity endpoint returns record summaries only after checking the matching subject access. It includes drafts for users with edit access and submitted history for users with view access. Home shows up to three from each group. Your applications searches and filters the application summaries independently of the opportunity catalogue.
+- People and profile uses the reference sidebar. Owners can edit one subject grant at a time below the People table, open the invitation form, or open the ownership transfer confirmation. Members see their own access. Explicit application and agreement grants remain separate from organization membership.
+- Verify keyboard entry, English and French, direct links, empty results, and the 320px layout against the built app. Verify invitation, scoped activity, grant readback and dismissal of the transfer dialog with real accounts.
+
+The design instructions came from [Implement Portal](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/c338de3f-3133-42b3-9d0d-98665e07114d) and [Build Funding Application Journey](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/6e6efcb1-ef41-420c-b0a2-43e49dea9b7c). The cutover in `f4a7c65` removed the UI SFCs when it retired static entry points. The visual tuning request in [Choose Audit Log Architecture](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/2bd129d9-4047-4082-8ce8-e62231507704) applied to Administration with Portal as its reference.
+
+Remaining differences from the reference include the combined agreement Communications and Revisions views.
+
+- A signed-in applicant opens Funding, selects any of the four reference filter groups, opens a result and navigates the six opportunity tabs. Search and filters persist when returning to the list and on reload. Options within a group match any selection, while active groups narrow results together. Clearing restores the full authorized list. Browsing changes no stored records.
+- Opportunity publications may include bilingual summary, applicant categories, locations, funding organization, objectives, supporting information and maximum funding in CAD cents. The Portal shows unavailable information when a publisher omits it. No fictional metadata is inferred for published records.
+- Users with multiple memberships switch organizations from Home. A direct link with an unavailable organization can return to Home to choose an accessible organization. Funding and agreement detail pages keep the organization from the authorized route context.
+
+### Layout audit
+
+The reference and runtime builds use the same source for `DemoAccountButton`, `DemoBreadcrumbs`, `DemoMain`, `DemoPageHeading`, `DemoTaskLink`, `DemoTaskPanel`, `DemoTopNav`, `CatalogueSearchSidebar`, and `PortalHomeRecord`. The shared `DemoSignIn` owns the heading and form width for both apps. Each app supplies its credential form through the slot. The catalogue result row adds wrapping for long issued identifiers.
+
+| Surface | Assembly and remaining differences |
+| --- | --- |
+| Sign-in and account creation | Shared sign-in shell and existing GCDS credential controls. Runtime credentials and account creation replace the simulated sign-in controls. |
+| Home | Reference task panel and record rows in the original order. Runtime organization selection appears above the page when multiple memberships are available. |
+| Agreement catalogue, opportunity catalogue, application history | One `CatalogueBrowse` SFC assembles the search, sidebar, sort and result regions. The owning views supply their filters, sorting controls, and links. Funding metadata and certain sort options depend on published data. |
+| Agreement details and Other forms | Reference heading, sidebar and profile grid. Other forms use the published disclosure and a direct category route. Communications and Revisions still need their combined views. |
+| Opportunity details | Reference back link, summary layout and tab panel. Eligibility, objectives and supporting-information tabs lack published content. |
+| Claim, Forecast, Other forms and funding application | Shared form renderer and currency control. Claim and Forecast reuse the column filter and table/editor composition. Runtime list, draft and receipt headers and the step sequence still differ from the reference on some routes. |
+| Notifications | Reference request row and action placement. The header does not yet display the reference pending-count badge. |
+| People, Profile, Invitations and Transfer ownership | Reference sidebar and profile placement, owner-only actions and inline permission editor. The editor saves one subject at a time. |
+
+Run `bun run test:e2e portal-layouts.spec.ts` against both builds and disposable PostgreSQL. It exercises the route inventory in 1280px English and 320px French Chromium, including populated and closed opportunities, saved drafts, a submitted claim, and an incoming request.
+
+For local verification, run `bun run dev --app portal --seed` once and select **Portal Layout Workshop** after signing in. The additive fixture provides the same records, with owner, contributor and viewer access on local dev listeners. Repeat seeds preserve edited drafts and existing publication and receipt snapshots.
+
 ## Seeded development sign-in
 
 - The requested local persona journey starts signed out at `/` or a protected Portal route on a dev listener backed by the local seed database. The existing sign-in shell keeps its heading and actions. A labelled bilingual GC Design Select stages a fictional owner, contributor, or read-only member. The standard Sign in action creates a Better Auth session and opens Home or resumes the requested route. Sign out returns to the picker.
@@ -70,7 +106,7 @@ The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-p
 | `/invitations/:id` | Local invitation acceptance. |
 
 - Business links carry `?organization=<id>` so direct entry can restore an authorized organization. The shell restores only a current persona's membership context.
-- `lang=en` or `lang=fr` selects the interface language. Locale links preserve the current path, organization query, unrelated query values, and hash.
+- The `/en` and `/fr` prefixes select the interface language. French page segments are translated. Locale links preserve the record, organization, filters, and fragment. Root entry opens `/en`.
 
 ## Approved navigation contract for the full Portal
 

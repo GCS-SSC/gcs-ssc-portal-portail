@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../../shared/page-locales'
+import { nanoid } from 'nanoid'
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
@@ -11,7 +13,7 @@ import { productionCopy } from '~/locales/production'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { FormEditor, FormPreview } from '@gcs-ssc-portal-portail/forms/components'
 
-const makeQuestionId = () => `q_${crypto.randomUUID()}`
+const makeQuestionId = () => `q_${nanoid()}`
 const props = defineProps<{ agencyId: string; formId: string; initial?: FormRevision; context?: ContextRevision; writable: boolean }>()
 const emit = defineEmits<{ saved: [form: FormRevision] }>()
 const { locale, t } = useLocale()
@@ -42,7 +44,8 @@ function guardDiscard() {
     discardDialog.value?.showModal()
   })
 }
-onBeforeRouteLeave(guardDiscard)
+onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
+  && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : guardDiscard())
 onBeforeRouteUpdate((to, from) => to.path === from.path
   && to.query.agency === from.query.agency && to.query.context === from.query.context && to.query.source === from.query.source
   ? true : guardDiscard())

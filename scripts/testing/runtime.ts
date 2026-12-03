@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { nanoid } from 'nanoid'
 import { Pool } from 'pg'
 
 const adminOrigin = process.env.TEST_ADMIN_ORIGIN
@@ -39,7 +39,7 @@ class RuntimeClient {
 const admin = new RuntimeClient(adminOrigin)
 const owner = new RuntimeClient(portalOrigin)
 const applicant = new RuntimeClient(portalOrigin)
-const fixture = randomUUID()
+const fixture = nanoid()
 const ownerEmail = 'owner-' + fixture + '@example.test'
 const applicantEmail = 'member-' + fixture + '@example.test'
 const applicantPassword = 'test-only-member-' + fixture
@@ -89,13 +89,14 @@ const ownedView = await owner.request(organizationPath)
 assert.equal(ownedView.members.length, 2)
 process.stdout.write('Runtime identity, root account provisioning, organization registration, scoped invitation and owner checks passed.\n')
 
-const agencyId = 'agency-' + fixture
+const { id: agencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  name: { en: 'Test Agency', fr: 'Agence de test' }, source: 'extension'
+} })
 const connectionId = 'connection-' + fixture
 const contextId = '301'
 const linkId = 'link-' + fixture
 const formId = 'form-' + fixture
 const publicationId = 'publication-' + fixture
-const draftId = 'draft-' + fixture
 const proponentId = '101'
 const operations = ['context:write', 'submissions:read', 'submissions:ack']
 
@@ -112,10 +113,9 @@ const budgetYear = { fiscalYearId: '401', balance: budget, lines: [{
 
 const integrationPath = '/v1/integration'
 const agencyPath = '/v1/business/agencies/' + agencyId
+const localRecord = await admin.request(agencyPath + '/record-ids', { method: 'POST', body: {} })
+assert.match(localRecord.id, /^[0-9]+$/)
 const subjectPath = '/v1/business/organizations/' + organization.id + '/agreements/' + contextId + '/subjects/agreement'
-await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  id: agencyId, name: { en: 'Test Agency', fr: 'Agence de test' }, source: 'extension'
-} })
 const key = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
   agencyId, connectionId, operations
 } })
@@ -156,6 +156,7 @@ await admin.request(agencyPath + '/publications', { method: 'POST', status: 409,
 } })
 
 await applicant.request(subjectPath + '/publication', { status: 403 })
+await applicant.request(subjectPath + '/drafts', { method: 'POST', body: {}, status: 403 })
 const applicantSession = await applicant.request('/v1/auth/get-session')
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: contextId, subject: 'agreement', role: 'manager'
@@ -163,6 +164,8 @@ await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
 const received = await applicant.request(subjectPath + '/publication')
 assert.equal(received.publicationId, publicationId)
 
+const { id: draftId } = await applicant.request(subjectPath + '/drafts', { method: 'POST', body: {} })
+assert.match(draftId, /^[0-9]+$/)
 const draftPath = subjectPath + '/drafts/' + draftId
 const draft = await applicant.request(draftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId, forms: [{ formId, answers: { update: 'A fictional delivery update.' } }]
@@ -175,6 +178,7 @@ const review = await applicant.request(draftPath + '/review', { method: 'POST', 
 assert.equal(typeof review.reviewToken, 'string')
 const submitCommand = { expectedRevision: draft.revision, reviewToken: review.reviewToken }
 const submitted = await applicant.request(draftPath + '/submit', { method: 'POST', body: submitCommand })
+assert.match(submitted.submissionId, /^[0-9]+$/)
 const submittedAgain = await applicant.request(draftPath + '/submit', { method: 'POST', body: submitCommand })
 assert.equal(submittedAgain.submissionId, submitted.submissionId)
 assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [])
@@ -298,7 +302,7 @@ await extension.request(integrationSubmissionPath + '/receipts', { method: 'POST
   outcome: { status: 'imported', kind: 'forecast', nativeId }
 } })
 const fence = (sequence: number) => ({
-  revision: 1, sequence, linkId, linkRevision: 1, nativeId, nativeSubmissionId, commandId: randomUUID()
+  revision: 1, sequence, linkId, linkRevision: 1, nativeId, nativeSubmissionId, commandId: 'test-' + nanoid()
 })
 const hostFollowUp = integrationSubmissionPath + '/follow-ups'
 const applicantFollowUp = forecastSubmissionPath + '/follow-ups'
@@ -340,7 +344,7 @@ const pickup = { ...fence(6), action: 'return-pickup', returnId }
 assert.equal((await applicant.request(notificationsPath))[0]?.action, 'return-offered')
 await applicant.request(applicantFollowUp, { method: 'POST', body: pickup })
 assert.deepEqual(await applicant.request(notificationsPath), [])
-const correctionPath = forecastDraftPath + '-correction'
+const forecastDrafts = forecastDraftPath.slice(0, forecastDraftPath.lastIndexOf('/'))
 const correctionDraft = {
   expectedRevision: 0, publicationId: financialReceipt.publicationId,
   forms: [{ formId: forecastForm, answers: { amounts: JSON.stringify({
@@ -348,13 +352,18 @@ const correctionDraft = {
   }) } }],
   correction: { submissionId: financialReceipt.submissionId, sequence: 7, linkId, linkRevision: 1, revision: 1 }
 }
-await applicant.request(correctionPath, { method: 'PUT', status: 409, body: correctionDraft })
+await applicant.request(forecastDrafts, { method: 'POST', status: 409, body: { correction: correctionDraft.correction } })
 await extension.request(hostFollowUp, { method: 'POST', body: {
   ...fence(7), action: 'return-confirmed', returnId, nativeRevision: 4
 } })
 assert.equal((await applicant.request(notificationsPath))[0]?.action, 'return-confirmed')
 correctionDraft.correction.sequence = 8
+const correctionAllocation = { method: 'POST', body: { correction: correctionDraft.correction } }
+const allocatedCorrection = await applicant.request(forecastDrafts, correctionAllocation)
+assert.match(allocatedCorrection.id, /^[0-9]+$/)
+const correctionPath = forecastDrafts + '/' + allocatedCorrection.id
 const correction = await applicant.request(correctionPath, { method: 'PUT', body: correctionDraft })
+assert.deepEqual(await applicant.request(forecastDrafts, correctionAllocation), allocatedCorrection)
 const correctionReview = await applicant.request(correctionPath + '/review', { method: 'POST', body: {
   expectedRevision: correction.revision
 } })
@@ -443,6 +452,15 @@ const opportunity = {
   kind: 'opportunity', title: { en: 'Test opportunity', fr: 'Occasion de test' },
   streamId: '201', opensAt: agreement.opensAt, closesAt: agreement.closesAt, proponentIds: [],
   nativeApplications: [sharedIntake, otherIntake],
+  information: {
+    summary: { en: 'Funding for workshops', fr: 'Financement des ateliers' },
+    applicants: [{ id: 'nonprofit', title: { en: 'Non-profits', fr: 'Organismes sans but lucratif' } }],
+    regions: [{ id: 'national', title: { en: 'Canada-wide', fr: 'À l’échelle du Canada' } }],
+    funder: { id: 'office', title: { en: 'Learning Office', fr: 'Bureau de l’apprentissage' } },
+    maximumCents: 5000001,
+    objectives: [{ en: 'Improve access', fr: 'Améliorer l’accès' }],
+    support: { en: 'Include a schedule', fr: 'Joignez un calendrier' },
+  },
 }
 await extension.request(integrationPath + '/context-batches', { method: 'POST', body: {
   batchId: contextBatch.batchId + '-opportunity', sourceRevision: 3, contexts: [
@@ -466,7 +484,11 @@ await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'opportunity', subject: 'application', role: 'manager'
 } })
 await owner.request(opportunityPath + '/publication', { status: 403 })
-assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedIntake])
+const opportunitySnapshot = await applicant.request(opportunityPath + '/publication')
+assert.deepEqual(opportunitySnapshot.nativeApplications, [expectedIntake])
+const opportunityCatalogue = await applicant.request('/v1/business/organizations/' + organization.id + '/opportunities')
+assert.deepEqual(opportunityCatalogue.find((entry: { link: { contextId: string } }) => entry.link.contextId === opportunityId)?.context.information,
+  opportunity.information)
 const outsideOrganization = await applicant.request('/v1/organizations', {
   method: 'POST', status: 201, body: { name: 'Unlinked test organization ' + fixture },
 })
@@ -513,9 +535,8 @@ assert.equal((await applicant.request(applicantApplication)).nativeId, null)
 await owner.request(applicantApplication, { status: 403 })
 await ackApplication(importedApplication, 403, readOnlyExtension)
 await ackApplication(importedApplication, 404, otherConnection)
-const otherAgencyId = agencyId + '-other'
-await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  id: otherAgencyId, name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
+const { id: otherAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
 } })
 await admin.request('/v1/access/keys', { method: 'POST', status: 409, body: {
   agencyId: otherAgencyId, connectionId, operations,
@@ -586,7 +607,7 @@ assert.deepEqual(await putBadge(clearBadge), clearedBadge)
 assert.deepEqual(await applicant.request(applicantApplication), { ...applicationReceipt, nativeId: intakeId })
 await putBadge({ ...badgeCommand, expectedBadgeRevision: 2 })
 const intakeFence = (sequence: number) => ({
-  revision: 1, sequence, linkId: opportunityLinkId, linkRevision: 1, nativeId: intakeId, nativeSubmissionId: intakeId, commandId: randomUUID(),
+  revision: 1, sequence, linkId: opportunityLinkId, linkRevision: 1, nativeId: intakeId, nativeSubmissionId: intakeId, commandId: 'test-' + nanoid(),
 })
 const intakeReturnId = 'intake-return-' + fixture
 const intakeFollowUp = integrationApplication + '/follow-ups'
@@ -796,7 +817,7 @@ const submitOtherForm = async (formId: string) => {
   const query = '?formId=' + formId
   const publication = await applicant.request(subjectPath + '/publication' + query)
   assert.deepEqual(publication.bundles[0].forms.map((form: { formId: string }) => form.formId), [formId])
-  const url = subjectPath + '/drafts/' + randomUUID()
+  const url = subjectPath + '/drafts/test-' + nanoid()
   const input = { expectedRevision: 0, publicationId: publication.publicationId, forms: [{ formId, answers: { update: 'Quarter complete.' } }] }
   await applicant.request(url, { method: 'PUT', body: input, status: 400 })
   const saved = await applicant.request(url + query, { method: 'PUT', body: input })
@@ -808,11 +829,11 @@ const submitOtherForm = async (formId: string) => {
 }
 const limited = await submitOtherForm(limitedForm)
 await submitOtherForm(unlimitedForm)
-const openLimitedDraft = subjectPath + '/drafts/' + randomUUID()
+const openLimitedDraft = subjectPath + '/drafts/test-' + nanoid()
 const openDraft = await applicant.request(openLimitedDraft + limited.query, { method: 'PUT', body: limited.input })
 assert.equal(openDraft.submissionState, 'draft')
 assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, true)
-const newDraft = subjectPath + '/drafts/' + randomUUID()
+const newDraft = subjectPath + '/drafts/test-' + nanoid()
 await applicant.request(newDraft + limited.query, { method: 'PUT', body: limited.input, status: 409 })
 const openReview = await applicant.request(openLimitedDraft + '/review' + limited.query, {
   method: 'POST', body: { expectedRevision: openDraft.revision },
@@ -858,9 +879,8 @@ const pushOpportunity = (sourceRevision: number, contexts: unknown[], status = 2
   extension.request(integrationPath + '/context-batches', { method: 'POST', status, body: {
     batchId: contextBatch.batchId + '-shared-' + sourceRevision, sourceRevision, contexts: [...otherAgreements, ...contexts],
   } })
-const manualIntakeAgencyId = 'manual-' + fixture
-await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  id: manualIntakeAgencyId, name: { en: 'Manual Test Agency', fr: 'Agence de test manuelle' }, source: 'manual',
+const { id: manualIntakeAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  name: { en: 'Manual Test Agency', fr: 'Agence de test manuelle' }, source: 'manual',
 } })
 await admin.request('/v1/business/agencies/' + manualIntakeAgencyId + '/contexts/' + opportunityId, {
   method: 'PUT', status: 400, body: { expectedRevision: 0, context: opportunity },
@@ -883,7 +903,7 @@ await updateApplicationLink(2, sharedIntake.proponentId)
 await publishSharedOnly(3, 5, '-shared-only')
 assert.deepEqual((await applicant.request(opportunityPath + '/publication')).nativeApplications, [expectedIntake])
 await applicant.request(opportunityPath + '/drafts', { status: 404 })
-await applicant.request(opportunityPath + '/drafts/' + randomUUID(), { method: 'PUT', status: 404, body: {
+await applicant.request(opportunityPath + '/drafts/test-' + nanoid(), { method: 'PUT', status: 404, body: {
   expectedRevision: 0, publicationId: applicationPublicationId + '-shared-only', forms: [{ formId, answers: {} }],
 } })
 await updateApplicationLink(3, otherIntake.proponentId)
@@ -980,7 +1000,7 @@ try {
   try {
     await client.query('BEGIN')
     const predicate = "relation = 'public.portal_organization' AND operation = 'DELETE' AND before_scope = $1"
-    const scratchId = randomUUID()
+    const scratchId = nanoid()
     await client.query("INSERT INTO public.portal_organization (id, name) VALUES ($1, 'Rollback fixture')", [scratchId])
     await client.query('DELETE FROM public.portal_organization WHERE id = $1', [scratchId])
     assert.equal((await client.query('SELECT id FROM audit.change_event WHERE ' + predicate, [scratchId])).rowCount, 1)

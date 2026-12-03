@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { auditRecordReferences } from '~/domain/audit-record-references'
 import { z } from 'zod'
 import { auditFilters, auditTransactionOutcomes, validAuditDates } from '../../../shared/audit-filters'
 import AdminRequestError from './AdminRequestError.vue'
@@ -120,7 +122,7 @@ async function load() {
   const query = new URLSearchParams({ source: applied.value.source })
   if (applied.value.operation) query.set(props.kind === 'change' ? 'operation' : 'outcome', applied.value.operation)
   for (const key of ['requestId', 'actor', 'from', 'to', 'relation', 'target', 'transaction'] as const) {
-    if (applied.value[key]) query.set(key, applied.value[key])
+    if (applied.value[key]) query.set(key, key === 'actor' ? readRouteId('person', applied.value[key]) : applied.value[key])
   }
   if (queryText.value) query.set('q', queryText.value)
   const cursor = cursors.value.at(-1)
@@ -144,10 +146,10 @@ function refreshResults() {
 function apply() {
   const { source, actor, requestId, from, to } = draft.value
   const parsed = auditFilters.safeParse({
-    source, actor: actor.trim() || undefined, requestId: requestId.trim() || undefined,
+    source, actor: actor.trim() ? readRouteId('person', actor.trim()) : undefined, requestId: requestId.trim() || undefined,
     from: from.trim() || undefined, to: to.trim() || undefined,
   })
-  if (!parsed.success || !validAuditDates(parsed.data)) {
+  if ((actor.trim() && !readRouteId('person', actor.trim())) || !parsed.success || !validAuditDates(parsed.data)) {
     invalidFilters.value = true
     return
   }
@@ -261,13 +263,13 @@ onBeforeUnmount(() => { requestNumber += 1 })
   <dialog ref="detailDialog" aria-labelledby="audit-detail-title" @close="closed">
     <template v-if="selected">
       <h2 id="audit-detail-title">{{ copy.details }} · {{ 'relation' in selected ? selected.relation : selected.operation }}</h2>
-      <p>{{ copy.actor }} · {{ selected.actor_id ?? ('database_actor' in selected ? selected.database_actor : '—') }}</p>
+      <p>{{ copy.actor }} · {{ displayRecordId('person', selected.actor_id) || ('database_actor' in selected ? selected.database_actor : '—') }}</p>
       <p v-if="selected.request_id">{{ copy.request }} · {{ selected.request_id }}</p>
       <template v-if="'relation' in selected">
       <h3>{{ copy.before }}</h3>
-      <pre>{{ selected.before_key ? JSON.stringify({ ...selected.before_key, ...selected.before_values }, null, 2) : '—' }}</pre>
+      <pre>{{ selected.before_key ? JSON.stringify(auditRecordReferences(selected.relation, { ...selected.before_key, ...selected.before_values }), null, 2) : '—' }}</pre>
       <h3>{{ copy.after }}</h3>
-      <pre>{{ selected.after_key ? JSON.stringify({ ...selected.after_key, ...selected.after_values }, null, 2) : '—' }}</pre>
+      <pre>{{ selected.after_key ? JSON.stringify(auditRecordReferences(selected.relation, { ...selected.after_key, ...selected.after_values }), null, 2) : '—' }}</pre>
       </template>
       <dl v-else>
         <dt>{{ copy.target }}</dt><dd>{{ copy[selected.target] }}</dd>

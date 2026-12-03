@@ -2,7 +2,8 @@ import { hashPassword } from 'better-auth/crypto'
 import { adminFixturePersonas, adminFixtureStaff, devFixturePassword, portalFixtureMembers, portalFixturePersonas } from '../dev-fixture'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
-import { demoMigration } from './browser-fixture'
+import { demoMigration, seedManualCatalogue } from './browser-fixture'
+import { seedPortalLayouts } from './portal-layout-fixture'
 
 const local = process.argv[2] === '--local'
 const password = local ? devFixturePassword : process.env.DEMO_PASSWORD
@@ -31,6 +32,7 @@ for (const app of ['admin', 'portal'] as const) {
         await demoMigration(app, password).up(db)
       }
       if (local) {
+        if (app === 'admin' && !result.rows.length) await seedManualCatalogue(db)
         const hash = await hashPassword(password)
         const marker = 'fixtures/' + app + '-personas-v1'
         const personas = await sql`INSERT INTO migrations.applied (name, checksum)
@@ -61,6 +63,7 @@ for (const app of ['admin', 'portal'] as const) {
             AND "user".id = ${id} AND "user".email = ${email}`.execute(db)
         }
       }
+      if (app === 'portal') await seedPortalLayouts(db)
     })
   } finally {
     await database.destroy()

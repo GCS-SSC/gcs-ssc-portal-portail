@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canonicalPagePath } from '../../../../shared/page-locales'
 import { z } from 'zod'
 
 const route = useRoute()
@@ -88,7 +89,7 @@ async function submit() {
       error.value = true
       return
     }
-    if (route.path === '/') await navigateTo(destination.value)
+    if (canonicalPagePath(route.path) === '/') await navigateTo(destination.value)
   } catch {
     error.value = true
   } finally {
@@ -98,8 +99,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="applicant-login">
-    <DemoPageHeading :title="title" :description="t('Access your organization’s agreements and submissions.', 'Accédez aux ententes et aux soumissions de votre organisation.')" />
+  <DemoSignIn :title="title" :description="t('Access your organization’s agreements, submissions and funding applications.', 'Accédez aux ententes, aux soumissions et aux demandes de financement de votre organisation.')">
     <form ref="form" class="applicant-login-form" :novalidate="!signup" @submit.prevent.stop="submit">
       <gcds-error-message v-if="error" message-id="applicant-access-error" role="alert">
         {{ signup ? t('Account creation could not be completed. Check your information and try again.', 'La création du compte a échoué. Vérifiez vos renseignements et réessayez.') : t('Sign-in failed. Check your credentials and try again.', 'La connexion a échoué. Vérifiez vos identifiants et réessayez.') }}
@@ -115,11 +115,10 @@ async function submit() {
       <div><gcds-button type="submit" :disabled="pending" :lang="locale">{{ title }}</gcds-button></div>
     </form>
     <NuxtLink :to="alternateMode">{{ signup ? t('Sign in', 'Se connecter') : t('Create an account', 'Créer un compte') }}</NuxtLink>
-  </div>
+  </DemoSignIn>
 </template>
 
 <style scoped>
-.applicant-login { max-width: min(100%, 47rem); }
 .applicant-login-form {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { createError, defineEventHandler, readValidatedBody, setHeader, setResponseStatus } from 'h3'
 import { z } from 'zod'
 import { requirePortalAccess } from '../../../../../auth/access'
@@ -12,7 +12,6 @@ export default defineEventHandler(async (event) => {
   const organizationId = organizationIdFrom(event)
   await requirePortalAccess(event, { action: 'manage-members', organizationId })
   const { email } = await readValidatedBody(event, bodySchema.parse)
-  const id = randomUUID()
   const token = randomBytes(32).toString('base64url')
   const invitation = await withOrganizationOwner(event, organizationId, async (db, actorId) => {
     const existing = await db.query(
@@ -25,11 +24,12 @@ export default defineEventHandler(async (event) => {
        AND accepted_at IS NULL AND revoked_at IS NULL`,
       [organizationId, email]
     )
-    const { rows } = await db.query<{ expiresAt: Date }>(
-      `INSERT INTO portal_invitation (id, organization_id, email, token_hash, expires_at)
-       VALUES ($1, $2, $3, $4, now() + interval '7 days') RETURNING expires_at AS "expiresAt"`,
-      [id, organizationId, email, invitationTokenHash(token)]
+    const { rows } = await db.query<{ id: string; expiresAt: Date }>(
+      `INSERT INTO portal_invitation (organization_id, email, token_hash, expires_at)
+       VALUES ($1, $2, $3, now() + interval '7 days') RETURNING id, expires_at AS "expiresAt"`,
+      [organizationId, email, invitationTokenHash(token)]
     )
+    const id = rows[0]!.id
     await auditPortalAccess(db, { actorId, organizationId, action: 'invitation.issue', targetId: id })
     return { id, token, expiresAt: rows[0]?.expiresAt }
   })

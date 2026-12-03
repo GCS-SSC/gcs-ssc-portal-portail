@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import FundingEditor from '~/components/funding/FundingEditor.vue'
+import AdminFundingFolders from './AdminFundingFolders.vue'
 import AdminManualContext from './AdminManualContext.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { fundingCatalogue, fundingCatalogueView } from '~/domain/agencyFunding'
@@ -48,22 +49,23 @@ async function reload() {
 
 async function save(input: SaveFunding) {
   if (!catalogue.value || loading.value || input.agencyId !== props.agency.id || !props.writable) return null
-  const id = input.id ?? crypto.randomUUID()
-  const record = { ...input.fields, id, kind: input.kind, parentId: input.parentId }
   const revision = catalogue.value.revision
   const data = await write.run(async () => {
     const { records } = await adminRequest(path.value, fundingCatalogue)
-    return adminRequest(path.value, fundingCatalogue, {
+    const id = input.id ?? await allocateAdminRecordId(props.agency.id)
+    const record = { ...input.fields, id, kind: input.kind, parentId: input.parentId }
+    const snapshot = await adminRequest(path.value, fundingCatalogue, {
       method: 'PUT',
       body: {
         expectedRevision: revision,
         records: input.id === null ? [...records, record] : records.map(item => item.id === id ? record : item),
       },
     })
+    return { id, snapshot }
   })
   if (!data) return null
-  catalogue.value = fundingCatalogueView(data, selectedRecord.value)
-  return id
+  catalogue.value = fundingCatalogueView(data.snapshot, selectedRecord.value)
+  return data.id
 }
 
 function contextFor(id: string) {
@@ -79,6 +81,7 @@ onBeforeUnmount(() => { loadNumber += 1 })
 <template>
   <FundingEditor v-if="catalogue" v-show="!loadFailure" :active-agency="agency" :records="catalogue.records" :editable="writable && !loading" :loading="loading"
     :save="save">
+    <template #programs><AdminFundingFolders :agency-id="agency.id" :revision="catalogue.revision" /></template>
     <template #record="{ record, parent }">
       <template v-if="(record.kind === 'agreement' || record.kind === 'opportunity') && parent?.kind === 'stream'">
         <div v-if="contextFor(record.id)" class="production-actions">

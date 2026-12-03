@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import { z } from 'zod'
-import { agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import { allocatedDraftId, agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
@@ -45,10 +45,10 @@ async function start() {
   if (!publication.value || !bundle.value || starting.value) return
   starting.value = true
   startError.value = undefined
-  startId.value ||= crypto.randomUUID()
   const target = { ...props.target, agencyId: publication.value.agencyId }
-  const endpoint = applicantEndpoint(target, `drafts/${startId.value}`)
   try {
+    startId.value ||= allocatedDraftId.parse(await $fetch<unknown>(applicantEndpoint(target, 'drafts'), { method: 'POST', body: {} })).id
+    const endpoint = applicantEndpoint(target, `drafts/${startId.value}`)
     try {
       await $fetch<unknown>(endpoint, { method: 'PUT', body: {
         expectedRevision: 0, publicationId: publication.value.publicationId,
@@ -100,7 +100,7 @@ async function start() {
       <gcds-heading tag="h2">{{ t('Agency-shared applications', 'Demandes partagées par l’organisme') }}</gcds-heading>
       <ul>
         <li v-for="entry in publication.nativeApplications" :key="entry.id">
-          <p>{{ t('Intake reference', 'Référence de la demande') }} {{ entry.id }}</p>
+          <p>{{ t('Intake reference', 'Référence de la demande') }} {{ displayRecordId('intake', entry.id) }}</p>
           <SubmissionIndicators :state-label="t('Shared by the agency', 'Partagée par l’organisme')"
             :status-label="entry.status?.label[locale]" :colour="entry.status?.colour"
             :terminal-label="entry.status?.terminal ? t('Terminal', 'Final') : undefined" />
