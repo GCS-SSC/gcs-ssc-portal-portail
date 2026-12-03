@@ -2,7 +2,7 @@
 
 - Administration (`admin/`) and Portal (`portal/`) are independently built Nuxt 4 and Vue 3 Bun apps. Each app has one PostgreSQL-backed server runtime.
 - Portal implementation follows the approved [Portal scope](portal-scope.md). The [Administration scope](admin-scope.md) owns the approved Admin journey, routes, and delivery status.
-- The [app boundaries](app-boundaries.md) describe database and runtime ownership. The fresh GCS connector uses the public SDK and scoped Admin integration API.
+- The [app boundaries](app-boundaries.md) describe API versioning, database and runtime ownership. The fresh GCS connector uses the public SDK and scoped Admin integration API.
 
 ## Reading guide
 

@@ -7,10 +7,10 @@ import { createFormDefinition } from '@gcs-ssc-portal-portail/forms'
 test('keeps agency scope and encodes organization, agreement and opportunity routes', () => {
   const target = { organizationId: 'org/other', contextId: 'item?part', agencyId: 'agency a' }
   expect(applicantEndpoint({ ...target, subject: 'forecast' }, 'drafts', { after: '1' }))
-    .toBe('/api/business/organizations/org%2Fother/agreements/item%3Fpart/subjects/forecast/drafts?after=1&agencyId=agency+a')
+    .toBe('/v1/business/organizations/org%2Fother/agreements/item%3Fpart/subjects/forecast/drafts?after=1&agencyId=agency+a')
   expect(applicantEndpoint({ ...target, agencyId: undefined, subject: 'application' }, 'publication'))
-    .toBe('/api/business/organizations/org%2Fother/opportunities/item%3Fpart/publication')
-  expect(organizationApi('org/other')).toBe('/api/organizations/org%2Fother')
+    .toBe('/v1/business/organizations/org%2Fother/opportunities/item%3Fpart/publication')
+  expect(organizationApi('org/other')).toBe('/v1/organizations/org%2Fother')
   expect(organizationsSchema.safeParse([{ id: 'org', name: 'Organization', role: 'administrator' }]).success).toBe(false)
 })
 
@@ -32,7 +32,7 @@ test('links each valid published subject to its entry and rejects an unpinned bu
   expect(agreementFormPath(agreement, pin.formId)).toBe('/agreements/record/forms/form%2Fone')
   expect(agreementCategoryPath(agreement, 'quarterly')).toBe('/agreements/record/form-categories/quarterly')
   expect(applicantEndpoint({ organizationId: 'org', contextId: 'record', subject: 'agreement', formId: pin.formId }, 'publication'))
-    .toBe('/api/business/organizations/org/agreements/record/subjects/agreement/publication?formId=form%2Fone')
+    .toBe('/v1/business/organizations/org/agreements/record/subjects/agreement/publication?formId=form%2Fone')
   expect(publicationSchema.parse({ ...base, bundles: [{ subject: 'agreement', forms: [] }] }).bundles[0]?.forms).toEqual([])
   expect(opportunity.bundles.map(bundle => bundlePath(opportunity, bundle))).toEqual(['/funding/record/apply'])
   expect(publicationSchema.safeParse({ ...base, bundles: [{ subject: 'claim', forms: [] }] }).success).toBe(false)

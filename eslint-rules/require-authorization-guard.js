@@ -24,6 +24,7 @@ export default {
     schema: [],
     messages: {
       missing: 'Await {{guard}} from the owning server/auth/access.ts in the exported handler body before returning a response. Pass the handler event.',
+      version: 'Place API handlers under server/api/v1/ so they are served at /v1/.',
       delegation: 'Delegate this exact catch-all to the owning Better Auth handler with the current H3 request.'
     }
   },
@@ -33,9 +34,13 @@ export default {
     if (!route) return {}
 
     const [, app, directory, routePath] = route
-    const integration = directory === 'api' ? routePath.startsWith('integration/') : routePath.startsWith('api/integration/')
+    if (directory === 'api' && !routePath.startsWith('v1/')) {
+      return { Program: node => context.report({ node, messageId: 'version' }) }
+    }
+
+    const integration = directory === 'api' && routePath.startsWith('v1/integration/')
     const guard = app === 'portal' ? 'requirePortalAccess' : integration ? 'requireIntegrationAccess' : 'requireAdminAccess'
-    const authCatchAll = directory === 'api' && routePath === 'auth/[...auth].ts'
+    const authCatchAll = directory === 'api' && routePath === 'v1/auth/[...auth].ts'
     const returns = []
     const { sourceCode } = context
     let defaultExport

@@ -11,7 +11,7 @@ const notices = z.array(z.object({
   message: z.string().nullable(), createdAt: z.iso.datetime(),
 }))
 const { data, status, load } = useApplicantResource(
-  '/api/business/organizations/' + encodeURIComponent(props.organizationId) + '/notifications', notices,
+  '/v1/business/organizations/' + encodeURIComponent(props.organizationId) + '/notifications', notices,
 )
 const title = computed(() => ({
   'information-requested': t('Information requested', 'Renseignements demandés'),

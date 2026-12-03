@@ -16,7 +16,7 @@ const safeAdminRoute = (body, imports = "import { requireAdminAccess } from '#se
 
 const authDelegate = `
 import { defineEventHandler, toWebRequest } from 'h3'
-import { getAuthRuntime } from '../../auth/runtime'
+import { getAuthRuntime } from '../../../auth/runtime'
 export default defineEventHandler(event => getAuthRuntime().auth.handler(toWebRequest(event)))`
 
 const valid = [
@@ -32,15 +32,15 @@ const valid = [
   ['Browser uses explicit public config and build flags', 'portal/app/composables/example.ts', 'const { public: settings, app } = useRuntimeConfig(); const mode = import.meta.env.MODE; const enabled = useRuntimeConfig().public.enabled'],
   ['Vue template reads public config', 'admin/app/components/Example.vue', '<template><gcds-text>{{ $config.public.title }}</gcds-text></template>'],
   ['Nuxt config exposes public settings and keeps server config private', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { authSecret: process.env.PORTAL_AUTH_SECRET, public: { production: true, minPasswordLength: 12 } } })'],
-  ['Admin waits for the owning guard', 'admin/server/api/agencies/[id].get.ts', safeAdminRoute("const { userId } = await requireAdminAccess(event, { action: 'read', agencyId }); return { userId }")],
-  ['Portal can alias its guard import', 'portal/server/api/organizations/index.get.ts', `
-    import { requirePortalAccess as access } from '../../auth/access.ts'
+  ['Admin waits for the owning guard', 'admin/server/api/v1/agencies/[id].get.ts', safeAdminRoute("const { userId } = await requireAdminAccess(event, { action: 'read', agencyId }); return { userId }")],
+  ['Portal can alias its guard import', 'portal/server/api/v1/organizations/index.get.ts', `
+    import { requirePortalAccess as access } from '../../../auth/access.ts'
     import { eventHandler as handler } from 'h3'
     export default handler(async event => { await access(event, { action: 'identity' }); return listOrganizations() })`],
-  ['Admin integration uses the integration guard', 'admin/server/api/integration/v1/context.put.ts', `
+  ['Admin integration uses the integration guard', 'admin/server/api/v1/integration/context.put.ts', `
     import { requireIntegrationAccess } from '~~/server/auth/access'
     export default defineEventHandler(async event => { await requireIntegrationAccess(event, 'context:write'); return updateContext() })`],
-  ...['admin', 'portal'].map(app => [`${app} delegates the exact Better Auth catch-all`, `${app}/server/api/auth/[...auth].ts`, authDelegate])
+  ...['admin', 'portal'].map(app => [`${app} delegates the exact Better Auth catch-all`, `${app}/server/api/v1/auth/[...auth].ts`, authDelegate])
 ]
 
 const workspace = ['local/workspace-boundaries', 'workspace']
@@ -90,21 +90,25 @@ const invalid = [
   ['Nuxt config gives a public key a sensitive name', 'portal/nuxt.config.ts', "export default defineNuxtConfig({ runtimeConfig: { public: { nested: { authSecret: 'fictional' } } } })", publicSecret],
   ['Nuxt config reads a server secret into a public setting', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { public: { title: process.env.PORTAL_AUTH_SECRET } } })', publicSecret],
   ['Nuxt config exposes a named server secret in public settings', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { public: { title: portalAuthSecret } } })', publicSecret],
-  ['Admin route omits the guard', 'admin/server/api/ex.get.ts', safeAdminRoute('return data()'), missingGuard],
-  ['Admin guard comes from an unapproved module', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import { requireAdminAccess } from './fake'"), missingGuard],
-  ['Admin guard call is unawaited', 'admin/server/api/ex.get.ts', safeAdminRoute('requireAdminAccess(event); return data()'), missingGuard],
-  ['Admin guard call uses the wrong event', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(otherEvent); return data()'), missingGuard],
-  ['Admin guard call is dead after a return', 'admin/server/api/ex.get.ts', safeAdminRoute('return data(); await requireAdminAccess(event)'), missingGuard],
-  ['Admin guard follows a conditional early response', 'admin/server/api/ex.get.ts', safeAdminRoute('if (input) return data(); await requireAdminAccess(event); return data()'), missingGuard],
-  ['Admin guard runs only in a branch', 'admin/server/api/ex.get.ts', safeAdminRoute('if (input) await requireAdminAccess(event); return data()'), missingGuard],
-  ['Admin guard runs only inside a nested function', 'admin/server/api/ex.get.ts', safeAdminRoute('const later = async () => { await requireAdminAccess(event) }; return data()'), missingGuard],
-  ['Admin guard is shadowed', 'admin/server/api/ex.get.ts', safeAdminRoute('const requireAdminAccess = async () => true; await requireAdminAccess(event); return data()'), missingGuard],
-  ['Admin guard is a type-only import', 'admin/server/api/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import type { requireAdminAccess } from '#server/auth/access'"), missingGuard],
-  ['Admin integration rejects an Admin user guard', 'admin/server/api/integration/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()'), missingGuard],
-  ['Portal custom auth route is still protected', 'portal/server/api/auth/extra.get.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard],
-  ['Alternate Better Auth catch-all name is still protected', 'portal/server/api/auth/[...other].ts', authDelegate, missingGuard],
-  ['Exact Better Auth catch-all cannot replace delegation', 'admin/server/api/auth/[...auth].ts', 'export default defineEventHandler(() => ({ private: true }))', delegation],
-  ['Better Auth delegation must forward the current request', 'portal/server/api/auth/[...auth].ts', authDelegate.replace('toWebRequest(event)', 'toWebRequest(other)'), delegation],
+  ...['admin', 'portal'].map(app => [
+    `${app} rejects an unversioned API route`, `${app}/server/api/auth/[...auth].ts`, authDelegate,
+    ['local/require-authorization-guard', 'version']
+  ]),
+  ['Admin route omits the guard', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('return data()'), missingGuard],
+  ['Admin guard comes from an unapproved module', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import { requireAdminAccess } from './fake'"), missingGuard],
+  ['Admin guard call is unawaited', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard call uses the wrong event', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(otherEvent); return data()'), missingGuard],
+  ['Admin guard call is dead after a return', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('return data(); await requireAdminAccess(event)'), missingGuard],
+  ['Admin guard follows a conditional early response', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('if (input) return data(); await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard runs only in a branch', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('if (input) await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard runs only inside a nested function', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const later = async () => { await requireAdminAccess(event) }; return data()'), missingGuard],
+  ['Admin guard is shadowed', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const requireAdminAccess = async () => true; await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard is a type-only import', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import type { requireAdminAccess } from '#server/auth/access'"), missingGuard],
+  ['Admin integration rejects an Admin user guard', 'admin/server/api/v1/integration/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()'), missingGuard],
+  ['Portal custom auth route is still protected', 'portal/server/api/v1/auth/extra.get.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard],
+  ['Alternate Better Auth catch-all name is still protected', 'portal/server/api/v1/auth/[...other].ts', authDelegate, missingGuard],
+  ['Exact Better Auth catch-all cannot replace delegation', 'admin/server/api/v1/auth/[...auth].ts', 'export default defineEventHandler(() => ({ private: true }))', delegation],
+  ['Better Auth delegation must forward the current request', 'portal/server/api/v1/auth/[...auth].ts', authDelegate.replace('toWebRequest(event)', 'toWebRequest(other)'), delegation],
   ['Nitro server route outside the API directory still needs a guard', 'portal/server/routes/ex.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard]
 ]
 

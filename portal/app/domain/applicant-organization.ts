@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const organizationsApi = '/api/organizations'
+export const organizationsApi = '/v1/organizations'
 export const organizationSchema = z.object({
   id: z.string().min(1),
   name: z.string(),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 async function signIn(origin: string, email: string, password: string) {
-  const response = await fetch(new URL('/api/auth/sign-in/email', origin), {
+  const response = await fetch(new URL('/v1/auth/sign-in/email', origin), {
     method: 'POST', headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({ email, password })
   })
@@ -19,12 +19,12 @@ async function signIn(origin: string, email: string, password: string) {
 const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_PASSWORD: password } = process.env
 assert.ok(adminOrigin && portalOrigin && password)
 const admin = await signIn(adminOrigin, 'demo-admin@example.test', password)
-const identity = await admin('/api/access/me')
+const identity = await admin('/v1/access/me')
 assert.ok(identity.isRoot && identity.agencies.some((agency: { id: string }) => agency.id === '1301'))
 const portal = await signIn(portalOrigin, 'demo-applicant@example.test', password)
-const organizations = await portal('/api/organizations')
+const organizations = await portal('/v1/organizations')
 assert.deepEqual(organizations, [{ id: '1305', name: 'Community Access Society', role: 'owner' }])
-const subject = '/api/business/organizations/1305/agreements/1304/subjects/agreement'
+const subject = '/v1/business/organizations/1305/agreements/1304/subjects/agreement'
 const publication = await portal(subject + '/publication')
 assert.equal(publication.publicationId, '1302')
 if (process.env.DEMO_VERIFY_ONLY === '1') {

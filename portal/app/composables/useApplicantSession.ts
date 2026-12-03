@@ -11,7 +11,7 @@ export function useApplicantSession() {
   async function refresh() {
     status.value = 'loading'
     try {
-      session.value = sessionSchema.parse(await $fetch<unknown>('/api/auth/get-session') ?? null)
+      session.value = sessionSchema.parse(await $fetch<unknown>('/v1/auth/get-session') ?? null)
       status.value = 'ready'
     } catch {
       session.value = null
@@ -20,7 +20,7 @@ export function useApplicantSession() {
   }
 
   async function signOut() {
-    await $fetch('/api/auth/sign-out', { method: 'POST', body: {} })
+    await $fetch('/v1/auth/sign-out', { method: 'POST', body: {} })
     session.value = null
     status.value = 'ready'
   }

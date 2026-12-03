@@ -64,7 +64,7 @@ type NativeFollowUp = NativeLinkFence & (
 
 export function adminClient(connection: Connection) {
   async function request(path: string, body?: unknown): Promise<unknown> {
-    const url = new URL(`/api/integration/v1/${path}`, connection.origin)
+    const url = new URL(`/v1/integration/${path}`, connection.origin)
     const headers = {
       Accept: 'application/json',
       Authorization: `Bearer ${connection.token}`

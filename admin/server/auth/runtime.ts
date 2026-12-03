@@ -30,6 +30,7 @@ function createRuntime() {
     trustedOrigins: origins,
     database: { db: identityDb, type: 'postgres' },
     baseURL: url.origin,
+    basePath: '/v1/auth',
     secret: ADMIN_AUTH_SECRET,
     advanced: { cookiePrefix: 'gcs-ssc-admin' },
     session: { cookieCache: { enabled: false } },

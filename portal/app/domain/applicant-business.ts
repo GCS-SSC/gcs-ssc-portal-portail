@@ -75,7 +75,7 @@ export function answersByForm(forms: readonly z.infer<typeof formAnswer>[]): Rec
 
 export function catalogueApi(organizationId: string, kind: 'agreement' | 'opportunity') {
   const collection = kind === 'agreement' ? 'agreements' : 'opportunities'
-  return `/api/business/organizations/${encodeURIComponent(organizationId)}/${collection}`
+  return `/v1/business/organizations/${encodeURIComponent(organizationId)}/${collection}`
 }
 
 export type ApplicantTarget = {

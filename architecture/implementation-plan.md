@@ -49,13 +49,13 @@ Agree on a machine-readable API contract before wiring the UI. The first contrac
 
 | Proposed Admin integration route | Contract to settle in Phase 0 |
 | --- | --- |
-| `POST /api/integration/v1/context-batches` | Supply source revision, replay key and bounded typed records. Return the accepted revision and per-record validation errors. Define explicit source retirement and keep the last valid publication active. |
-| `GET /api/integration/v1/submissions` | Read a page of immutable exports for the authenticated connection. Return a continuation and stable submission/item/revision keys. Support replay after importer restart without losing commits. |
-| `GET /api/integration/v1/submissions/:id` | Return the scoped evidence for an exact revision. Resolve attachment access from that same revision and connection. |
-| `GET /api/integration/v1/submissions/:id/attachments/:attachmentId` | Authorize access to an attachment in the exact returned snapshot. Supply a bounded download and integrity metadata under the agreed retention policy. |
-| `POST /api/integration/v1/submissions/:id/receipts` | Record the item revision, delivery or import outcome, and native reference when one exists. Return the stored receipt on exact retry. |
+| `POST /v1/integration/context-batches` | Supply source revision, replay key and bounded typed records. Return the accepted revision and per-record validation errors. Define explicit source retirement and keep the last valid publication active. |
+| `GET /v1/integration/submissions` | Read a page of immutable exports for the authenticated connection. Return a continuation and stable submission/item/revision keys. Support replay after importer restart without losing commits. |
+| `GET /v1/integration/submissions/:id` | Return the scoped evidence for an exact revision. Resolve attachment access from that same revision and connection. |
+| `GET /v1/integration/submissions/:id/attachments/:attachmentId` | Authorize access to an attachment in the exact returned snapshot. Supply a bounded download and integrity metadata under the agreed retention policy. |
+| `POST /v1/integration/submissions/:id/receipts` | Record the item revision, delivery or import outcome, and native reference when one exists. Return the stored receipt on exact retry. |
 
-The first implementation uses app-owned `server/api/`, `server/domain/` and `server/database/` modules. Keep scope resolution and transport at the boundary. Place publication orchestration in Admin and final applicant submission in Portal. Use a small versioned schema module where both apps genuinely consume the same publication shape. The extension consumes the published API contract and the public GCS SDK from its own package. Each runtime validates on entry.
+The first implementation uses app-owned `server/api/v1/`, `server/domain/` and `server/database/` modules. Keep scope resolution and transport at the boundary. Place publication orchestration in Admin and final applicant submission in Portal. Use a small versioned schema module where both apps genuinely consume the same publication shape. The extension consumes the published API contract and the public GCS SDK from its own package. Each runtime validates on entry.
 
 ### Claim and Forecast contracts
 

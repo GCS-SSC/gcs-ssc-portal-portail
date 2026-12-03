@@ -15,7 +15,7 @@ const credentialsForm = useTemplateRef<HTMLFormElement>('credentialsForm')
 if (import.meta.dev) {
   onMounted(async () => {
     if (!email.value) {
-      const credentials = await $fetch<{ email: string; password: string }>('/__dev/seed-login', { retry: 0 }).catch(() => undefined)
+      const credentials = await $fetch<{ email: string; password: string }>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
       if (credentials && !email.value && !password.value) {
         email.value = credentials.email
         password.value = credentials.password

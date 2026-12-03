@@ -126,7 +126,7 @@ async function load() {
   const cursor = cursors.value.at(-1)
   if (cursor) query.set('before', cursor)
   try {
-    const endpoint = props.kind === 'change' ? '/api/audit' : '/api/audit/access'
+    const endpoint = props.kind === 'change' ? '/v1/audit' : '/v1/audit/access'
     const response = await adminRequest(endpoint + '?' + query, page)
     if (request === requestNumber) result.value = response
   } catch (error) {

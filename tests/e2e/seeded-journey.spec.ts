@@ -44,7 +44,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
     await signIn(portal, portalOrigin, 'demo-applicant@example.test', 'en', password)
     await expect(portal).toHaveURL(/\/home/)
     const response = await portal.request.get(portalOrigin +
-      '/api/business/organizations/1305/agreements/1304/subjects/agreement/publication')
+      '/v1/business/organizations/1305/agreements/1304/subjects/agreement/publication')
     expect(response.ok()).toBe(true)
     const publication = await response.json()
     expect(publication.publicationId).not.toBe('1302')
@@ -88,7 +88,7 @@ test('Owner invitation gives the new applicant organization membership only', as
     await member.getByRole('button', { name: 'Accept invitation', exact: true }).click()
     await expect(member.getByText('Community Access Society', { exact: true }).first()).toBeVisible()
     const response = await member.request.get(portalOrigin +
-      '/api/business/organizations/1305/agreements/1304/subjects/agreement/publication')
+      '/v1/business/organizations/1305/agreements/1304/subjects/agreement/publication')
     expect(response.status()).toBe(403)
   } finally {
     await member.close()

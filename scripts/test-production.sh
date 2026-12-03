@@ -131,7 +131,7 @@ wait_for_runtime() {
   for attempt in {1..50}; do
     kill -0 "$pid" 2>/dev/null || break
     if grep -Fxq "Listening on $origin" "$log" &&
-       curl --silent --fail --max-time 1 --output /dev/null "$origin/api/auth/get-session" &&
+       curl --silent --fail --max-time 1 --output /dev/null "$origin/v1/auth/get-session" &&
        kill -0 "$pid" 2>/dev/null; then return 0; fi
     sleep 0.2
   done

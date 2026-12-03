@@ -20,5 +20,5 @@ test('validates key issuance and revision boundaries', () => {
   expect(issuedKey.safeParse({ ...keys, token: 'fixture', operations: ['arbitrary'] }).success).toBe(false)
   expect(productionRevision.safeParse(2147483647).success).toBe(true)
   expect(productionRevision.safeParse(2147483648).success).toBe(false)
-  expect(agencyBusinessPath('agency/alternate')).toBe('/api/business/agencies/agency%2Falternate')
+  expect(agencyBusinessPath('agency/alternate')).toBe('/v1/business/agencies/agency%2Falternate')
 })

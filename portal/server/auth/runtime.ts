@@ -28,6 +28,7 @@ function createRuntime() {
     trustedOrigins: origins,
     database: { db: identityDb, type: 'postgres' },
     baseURL: url.origin,
+    basePath: '/v1/auth',
     secret: PORTAL_AUTH_SECRET,
     advanced: { cookiePrefix: 'gcs-ssc-portal' },
     session: { cookieCache: { enabled: false } },

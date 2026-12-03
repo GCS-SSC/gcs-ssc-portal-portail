@@ -19,9 +19,10 @@ export default defineNuxtConfig({
     }
   },
   nitro: {
+    apiBaseURL: '/',
     esbuild: { options: { target: 'node24' } },
     experimental: { asyncContext: true },
-    devHandlers: [{ route: '/__dev/seed-login', handler: seedLogin }],
+    devHandlers: [{ route: '/v1/__dev/seed-login', handler: seedLogin }],
   },
   typescript: { strict: true }
 })

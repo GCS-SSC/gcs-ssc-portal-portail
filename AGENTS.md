@@ -10,7 +10,7 @@
 
 ## Workflow and documentation
 
-- Treat every change as a clean break. Update all callers, fixtures, tests, and documentation to the current contract. Remove replaced paths and formats instead of adding compatibility shims, fallbacks, or redirects. Preserve compatibility only when the user explicitly requests it.
+- Treat every change, including API and database changes, as a clean break until the user explicitly requests compatibility. Update all callers, fixtures, tests, and documentation to the current contract. Remove replaced paths and formats instead of adding compatibility shims, fallbacks, or redirects.
 
 - Read [architecture/README.md](architecture/README.md), task-relevant contracts, source, and package scripts before changes; recheck docs against the final result.
 - Update `architecture/` in the same change as boundaries, routes, navigation, shared code, state, fixtures, UI conventions, dependencies, or verification commands. Maintain its index; distinguish implemented behavior from proposals.
@@ -32,6 +32,7 @@
 
 ## Journey test requirements
 
+- Derive tests from explicit requirements in the task instructions whenever possible. Cover observable outcomes at the unit, integration, and end-to-end layers where each applies, and record any gaps.
 - When you identify a new or changed user story, journey, entry point, or exit, add its acceptance cases before implementation. Record the requirement source, actor, starting state, entry route, transitions, persisted result, and every reachable exit in the owning architecture contract.
 - Add unit tests for decisions and input boundaries, integration tests for API, authorization, database and cross-app effects, and browser E2E tests for user-visible paths. Test success, invalid or denied access, cancellation or alternate exits, and recovery or retry where reachable. Exercise direct entry, reload/resume, keyboard and focus, narrow layouts, and supported languages where the journey exposes them. Record why a layer or case cannot apply.
 - Run the relevant suites and the four-metric coverage gate. Preserve existing coverage scope and floors. Verify that tests observe outcomes and catch a representative failure. Follow [journey verification](architecture/verification.md#automated-journey-gates).

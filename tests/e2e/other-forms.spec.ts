@@ -25,7 +25,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
       ['quarter-one-browser', { en: 'Q1 Report', fr: 'Rapport du T1' }],
       ['quarter-two-browser', { en: 'Q2 Report', fr: 'Rapport du T2' }],
     ] as const) {
-      expect((await page.request.put(adminOrigin + '/api/business/agencies/1301/forms/' + id, {
+      expect((await page.request.put(adminOrigin + '/v1/business/agencies/1301/forms/' + id, {
         headers: { origin: adminOrigin }, data: { expectedRevision: 0, definition: {
           schemaVersion: 6, title, attachments: { enabled: false },
           questions: [{ id: 'update', type: 'text', label: { en: 'Update', fr: 'Bilan' }, required: true, maxLength: 180 }],
@@ -60,7 +60,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(page.getByText('Queued agreement links · 1', { exact: true })).toBeVisible()
     await login(portal, portalOrigin, 'demo-applicant@example.test', password, 'fr')
 
-    const catalogue = portalOrigin + '/api/business/organizations/1305/agreements'
+    const catalogue = portalOrigin + '/v1/business/organizations/1305/agreements'
     await expect.poll(async () => (await (await portal.request.get(catalogue)).text()).includes('quarter-two-browser'), { timeout: 20_000 }).toBe(true)
     await portal.goto(portalOrigin + '/agreements/' + routeRecordId('agreement', '1304') + '?lang=fr')
     const navigation = portal.getByRole('navigation', { name: 'Navigation de l’entente' })

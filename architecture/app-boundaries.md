@@ -11,6 +11,18 @@
 - Admin owns business configuration and connects to the Admin database and scoped Portal publication and export roles. Portal owns organization and applicant records and uses only the Portal business database. Both apps can write to the independent Access Log database. Admin root users read both apps’ audit evidence through Admin, using a dedicated read-only Portal credential. See [Production audit](audit.md). Each server uses its own Better Auth session.
 - The fresh GCS extension uses the scoped Admin API and the public SDK. See the [implementation plan](implementation-plan.md), [runtime setup](production-runtime.md), and [deferred host capabilities](../deferred.md).
 
+## HTTP API v1
+
+Admin and Portal keep their API handlers under `server/api/v1/` and mount them at `/v1/<endpoint>` on each app's own origin. Better Auth uses `/v1/auth` in both apps. The GCS connector calls Admin at `/v1/integration`. Clients can send `Accept: application/json` to request JSON errors. The authorization lint enforces handler placement and the exact Better Auth delegation.
+
+| Actor and starting state | Entry and transition | Result and exits |
+| --- | --- | --- |
+| Admin staff or Portal applicant on the owning app, with or without a session | The browser uses `/v1/auth` for session and account actions, then calls the owning `/v1/` business API. | Existing authentication, authorization, validation, and persistence contracts apply. Reload and retry use the same versioned endpoints. |
+| GCS connector with an Admin connection and scoped key | Call `/v1/integration` to exchange context, submissions, or receipts. | Accepted operations persist under the existing contract. Invalid, denied, and replayed requests retain their existing outcomes. |
+| Caller still using a retired API URL | Request an old unversioned route or the old integration URL. | No API handler, API redirect, or database write. A retired GET can reach the ordinary SPA fallback. |
+
+The cutover uses fresh databases according to the [production runtime contract](production-runtime.md). The URL change does not alter the PostgreSQL schema.
+
 ## Development and verification
 
 Both apps run the same Nuxt server routes in development and in builds. The shared launcher selects a workspace. Each app owns its environment and PostgreSQL records. Fictional fixtures belong to automated tests. [Runtime setup](production-runtime.md)

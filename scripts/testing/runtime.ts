@@ -17,7 +17,7 @@ class RuntimeClient {
   constructor(private origin: string, private token?: string) {}
 
   async request(path: string, { method = 'GET', body, status = 200 }: { method?: string, body?: unknown, status?: number } = {}) {
-    const headers = new Headers({ origin: this.origin })
+    const headers = new Headers({ origin: this.origin, accept: 'application/json' })
     if (this.token) headers.set('authorization', 'Bearer ' + this.token)
     if (body !== undefined) headers.set('content-type', 'application/json')
     const cookie = [...this.cookies.entries()].map(([key, value]) => key + '=' + value).join('; ')
@@ -29,6 +29,7 @@ class RuntimeClient {
       const delimiter = pair.indexOf('=')
       this.cookies.set(pair.slice(0, delimiter), pair.slice(delimiter + 1))
     }
+    assert.match(result.headers.get('content-type') ?? '', /^application\/json\b/i, method + ' ' + path)
     const response = await result.json()
     assert.equal(result.status, status, method + ' ' + path + (typeof response?.message === 'string' ? ': ' + response.message : ''))
     return response
@@ -43,30 +44,44 @@ const ownerEmail = 'owner-' + fixture + '@example.test'
 const applicantEmail = 'member-' + fixture + '@example.test'
 const applicantPassword = 'test-only-member-' + fixture
 
-await admin.request('/api/access', { status: 401 })
-await admin.request('/api/audit', { status: 401 })
-await admin.request('/api/audit/access', { status: 401 })
+for (const [origin, path] of [
+  [adminOrigin, '/api/auth/get-session'],
+  [portalOrigin, '/api/auth/get-session'],
+  [adminOrigin, '/api/access'],
+  [portalOrigin, '/api/organizations'],
+  [adminOrigin, '/api/integration/v1/submissions'],
+  [adminOrigin, '/api/v1/integration/submissions']
+]) {
+  const result = await fetch(new URL(path, origin), { redirect: 'manual' })
+  const isSpaFallback = result.status === 200 && result.headers.get('content-type')?.startsWith('text/html')
+  assert.ok(result.status === 404 || isSpaFallback, 'Retired API must not dispatch or redirect: ' + path)
+  await result.body?.cancel()
+}
+
+await admin.request('/v1/access', { status: 401 })
+await admin.request('/v1/audit', { status: 401 })
+await admin.request('/v1/audit/access', { status: 401 })
 const staff = new RuntimeClient(adminOrigin)
-await admin.request('/api/auth/sign-in/email', { method: 'POST', body: { email: rootEmail, password: rootPassword } })
-await admin.request('/api/access')
-await admin.request('/api/access/accounts', { method: 'POST', status: 201, body: { name: 'Fictional Staff', email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
+await admin.request('/v1/auth/sign-in/email', { method: 'POST', body: { email: rootEmail, password: rootPassword } })
+await admin.request('/v1/access')
+await admin.request('/v1/access/accounts', { method: 'POST', status: 201, body: { name: 'Fictional Staff', email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
 
-await staff.request('/api/auth/sign-in/email', { method: 'POST', body: { email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
-await staff.request('/api/audit?source=portal', { status: 403 })
-await staff.request('/api/audit/access?source=portal', { status: 403 })
+await staff.request('/v1/auth/sign-in/email', { method: 'POST', body: { email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
+await staff.request('/v1/audit?source=portal', { status: 403 })
+await staff.request('/v1/audit/access?source=portal', { status: 403 })
 
-await owner.request('/api/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Owner', email: ownerEmail, password: applicantPassword } })
-const organization = await owner.request('/api/organizations', { method: 'POST', status: 201, body: { name: 'Test Organization ' + fixture } })
+await owner.request('/v1/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Owner', email: ownerEmail, password: applicantPassword } })
+const organization = await owner.request('/v1/organizations', { method: 'POST', status: 201, body: { name: 'Test Organization ' + fixture } })
 assert.equal(organization.role, 'owner')
 assert.equal(typeof organization.id, 'string')
-const organizationPath = '/api/organizations/' + organization.id
+const organizationPath = '/v1/organizations/' + organization.id
 
-await applicant.request('/api/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Member', email: applicantEmail, password: applicantPassword } })
+await applicant.request('/v1/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Member', email: applicantEmail, password: applicantPassword } })
 await applicant.request(organizationPath, { status: 403 })
 const invitation = await owner.request(organizationPath + '/invitations', { method: 'POST', status: 201, body: { email: applicantEmail } })
-await owner.request('/api/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
-await applicant.request('/api/organizations/invitations/accept', { method: 'POST', body: { token: invitation.token } })
-await applicant.request('/api/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
+await owner.request('/v1/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
+await applicant.request('/v1/organizations/invitations/accept', { method: 'POST', body: { token: invitation.token } })
+await applicant.request('/v1/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
 const memberView = await applicant.request(organizationPath)
 assert.equal(memberView.role, 'member')
 await applicant.request(organizationPath + '/invitations', { method: 'POST', body: { email: ownerEmail }, status: 403 })
@@ -95,13 +110,13 @@ const budgetYear = { fiscalYearId: '401', balance: budget, lines: [{
   categoryId: 'delivery', subsectionId: 'staff', budgetLineItemId: '501'
 }] }
 
-const integrationPath = '/api/integration/v1'
-const agencyPath = '/api/business/agencies/' + agencyId
-const subjectPath = '/api/business/organizations/' + organization.id + '/agreements/' + contextId + '/subjects/agreement'
-await admin.request('/api/access/agencies', { method: 'POST', status: 201, body: {
+const integrationPath = '/v1/integration'
+const agencyPath = '/v1/business/agencies/' + agencyId
+const subjectPath = '/v1/business/organizations/' + organization.id + '/agreements/' + contextId + '/subjects/agreement'
+await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
   id: agencyId, name: { en: 'Test Agency', fr: 'Agence de test' }, source: 'extension'
 } })
-const key = await admin.request('/api/access/keys', { method: 'POST', status: 201, body: {
+const key = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
   agencyId, connectionId, operations
 } })
 assert.equal(typeof key.token, 'string')
@@ -141,7 +156,7 @@ await admin.request(agencyPath + '/publications', { method: 'POST', status: 409,
 } })
 
 await applicant.request(subjectPath + '/publication', { status: 403 })
-const applicantSession = await applicant.request('/api/auth/get-session')
+const applicantSession = await applicant.request('/v1/auth/get-session')
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: contextId, subject: 'agreement', role: 'manager'
 } })
@@ -175,13 +190,13 @@ const exportsPath = integrationPath + '/submissions'
 const detailPath = exportsPath + '/' + entry.submissionId + '?sequence=' + entry.sequence
 assert.deepEqual(await extension.request(exportsPath), feed)
 assert.deepEqual(await extension.request(detailPath), entry)
-const otherConnectionKey = await admin.request('/api/access/keys', { method: 'POST', status: 201, body: {
+const otherConnectionKey = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
   agencyId, connectionId: connectionId + '-other', operations
 } })
 const otherConnection = new RuntimeClient(adminOrigin, otherConnectionKey.token)
 assert.deepEqual(await otherConnection.request(exportsPath), { entries: [], nextCursor: '0' })
 await otherConnection.request(detailPath, { status: 404 })
-const readKey = await admin.request('/api/access/keys', { method: 'POST', status: 201, body: {
+const readKey = await admin.request('/v1/access/keys', { method: 'POST', status: 201, body: {
   agencyId, connectionId, operations: ['submissions:read']
 } })
 const readOnlyExtension = new RuntimeClient(adminOrigin, readKey.token)
@@ -292,7 +307,7 @@ const requestId = 'request-' + fixture
 await extension.request(hostFollowUp, { method: 'POST', body: {
   ...fence(1), action: 'information-requested', requestId, message: 'What is the anticipated delivery date?'
 } })
-const notificationsPath = '/api/business/organizations/' + organization.id + '/notifications'
+const notificationsPath = '/v1/business/organizations/' + organization.id + '/notifications'
 const pendingQuestion = await applicant.request(notificationsPath)
 assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, true)
 assert.equal(pendingQuestion[0]?.action, 'information-requested')
@@ -437,7 +452,7 @@ await admin.request(agencyPath + '/publications', { method: 'POST', body: {
   publicationId: applicationPublicationId, linkId: opportunityLinkId, linkRevision: 1, contextRevision: 3,
   bundles: [{ subject: 'application', forms: [{ formId, revision: 1 }] }]
 } })
-const opportunityPath = '/api/business/organizations/' + organization.id + '/opportunities/' + opportunityId
+const opportunityPath = '/v1/business/organizations/' + organization.id + '/opportunities/' + opportunityId
 await applicant.request(opportunityPath + '/publication', { status: 403 })
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'opportunity', subject: 'application', role: 'manager'
@@ -493,7 +508,7 @@ assert.ok(recovered, 'The worker should deliver the committed job after the publ
 await admin.request(agencyPath + '/links/' + opportunityLinkId, { method: 'PUT', body: {
   expectedRevision: 1, contextId: opportunityId, organizationId: organization.id, proponentId, connectionId, active: false
 } })
-const opportunitiesPath = '/api/business/organizations/' + organization.id + '/opportunities'
+const opportunitiesPath = '/v1/business/organizations/' + organization.id + '/opportunities'
 let retired = false
 for (let poll = 0; poll < 30; poll += 1) {
   const catalogue = await applicant.request(opportunitiesPath)
@@ -563,7 +578,7 @@ for (const [target, targetForm, queued] of [
   } }), { queued })
 }
 
-const agreementCatalogue = '/api/business/organizations/' + organization.id + '/agreements'
+const agreementCatalogue = '/v1/business/organizations/' + organization.id + '/agreements'
 const listOtherFormIds = async () => {
   const rows: { link: { contextId: string }; bundles: { subject: string; forms: { formId: string; otherForm?: unknown }[] }[] }[]
     = await applicant.request(agreementCatalogue)
@@ -643,7 +658,7 @@ assert.equal((await applicant.request(subjectPath + '/publication' + limited.que
 await submitOtherForm(unlimitedForm)
 process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 
-await admin.request('/api/access/keys/' + key.id, { method: 'DELETE' })
+await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })
 process.stdout.write('Scoped publication, source refresh, recovery after failure, applicant submission, immutable history, exact Claim and quarterly amounts, balance re-review, return pickup, information replies, linked opportunity delivery and retirement, export, receipt replay and revocation passed.\n')
 
@@ -678,9 +693,9 @@ try {
   assert.equal(portalPublication.request_id, adminPublication.request_id)
   assert.equal(portalPublication.database_actor, 'admin_portal_runtime')
   assert.deepEqual(Object.keys(portalPublication.after_values), ['sequence'])
-  const portalAudit = await admin.request('/api/audit?source=portal&operation=INSERT&requestId=' + adminPublication.request_id)
+  const portalAudit = await admin.request('/v1/audit?source=portal&operation=INSERT&requestId=' + adminPublication.request_id)
   assert.ok(portalAudit.items.some((item: { after_key?: { id?: string } }) => item.after_key?.id === publicationId))
-  const accessPath = '/api/audit/access?source=admin&requestId=' + adminPublication.request_id
+  const accessPath = '/v1/audit/access?source=admin&requestId=' + adminPublication.request_id
   let queryObserved = false
   for (let attempt = 0; attempt < 20 && !queryObserved; attempt++) {
     const history = await admin.request(accessPath)
@@ -691,10 +706,10 @@ try {
   }
   assert.ok(queryObserved, 'Expected a correlated access event for the publisher write')
   assert.ok(failedPublicationRequestId)
-  const failedHistory = await admin.request('/api/audit/access?source=admin&outcome=failed&requestId=' + failedPublicationRequestId)
+  const failedHistory = await admin.request('/v1/audit/access?source=admin&outcome=failed&requestId=' + failedPublicationRequestId)
   assert.ok(failedHistory.items.some((item: { target: string; operation: string; transaction_outcome: string }) =>
     item.target === 'portal' && item.operation === 'INSERT' && item.transaction_outcome === 'rolled_back'))
-  const portalAccess = await admin.request('/api/audit/access?source=portal&requestId=' + membership.request_id)
+  const portalAccess = await admin.request('/v1/audit/access?source=portal&requestId=' + membership.request_id)
   assert.ok(portalAccess.items.some((item: { actor_id: string; operation: string }) =>
     item.actor_id === membership.actor_id && item.operation === 'INSERT'))
 

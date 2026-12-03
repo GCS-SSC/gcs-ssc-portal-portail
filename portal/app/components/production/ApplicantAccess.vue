@@ -29,7 +29,7 @@ watch(signup, () => {
 if (import.meta.dev) {
   onMounted(async () => {
     if (!signup.value) {
-      const credentials = await $fetch<{ email: string; password: string }>('/__dev/seed-login', { retry: 0 }).catch(() => undefined)
+      const credentials = await $fetch<{ email: string; password: string }>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
       if (credentials && !signup.value && !email.value && !password.value) {
         email.value = credentials.email
         password.value = credentials.password
@@ -51,9 +51,9 @@ async function submit() {
   try {
     const body = { email: email.value.trim(), password: password.value }
     if (signup.value) {
-      await $fetch('/api/auth/sign-up/email', { method: 'POST', body: { ...body, name: name.value.trim() } })
+      await $fetch('/v1/auth/sign-up/email', { method: 'POST', body: { ...body, name: name.value.trim() } })
     } else {
-      await $fetch('/api/auth/sign-in/email', { method: 'POST', body })
+      await $fetch('/v1/auth/sign-in/email', { method: 'POST', body })
     }
     password.value = ''
     await refresh()

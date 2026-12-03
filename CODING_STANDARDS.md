@@ -11,9 +11,9 @@ Use the [agent guide](AGENTS.md) for repository workflow and the [architecture i
 ## Authorization and API boundaries
 
 - Call the owning guard from the exported `defineEventHandler` callback. Await it at the top level of the callback and pass its event before any protected operation or successful response. Resolve the trusted resource scope before the guard if the guard needs it. Keep preliminary lookups limited to identifying the scope and handle denial through an error.
-- Use `requireAdminAccess` for Admin business routes, `requirePortalAccess` for Portal business routes, and `requireIntegrationAccess` for Admin's `/api/integration/` routes. Import the named guard from the app's `server/auth/access.ts`. Pass the exact agency, organization, subject, or integration operation required by the policy. UI visibility and supplied record IDs are inputs to the workflow. The server resolves scope and enforces access.
+- Use `requireAdminAccess` for Admin business routes, `requirePortalAccess` for Portal business routes, and `requireIntegrationAccess` for Admin's `/v1/integration/` routes. Import the named guard from the app's `server/auth/access.ts`. Pass the exact agency, organization, subject, or integration operation required by the policy. UI visibility and supplied record IDs are inputs to the workflow. The server resolves scope and enforces access.
 - Keep policy decisions and raw `authorize` calls in `packages/authorization` and the app access adapters. Server consumers can import contract types and supported enum values through the authorization package entry point. Keep identity, resource loading, H3 responses, and database transaction orchestration in the owning app.
-- Delegate only the two exact `server/api/auth/[...auth].ts` routes to Better Auth. A new public or delegated endpoint needs a reviewed, exact path and its own passing and failing fixtures. Extension routes use the public SDK's host dispatch and permission contract.
+- Place API handlers under `server/api/v1/` to serve them at `/v1/`. Delegate only the two exact `server/api/v1/auth/[...auth].ts` routes to Better Auth. A new public or delegated endpoint needs a reviewed, exact path and its own passing and failing fixtures. Extension routes use the public SDK's host dispatch and permission contract.
 - Parse external data at the boundary into typed values. Reuse existing Zod schemas, keep draft and submission contracts explicit, and return stable field paths for localized errors. Validate lifecycle prerequisites and recheck authority inside sensitive write transactions. Test scope, denial, revocation, and retries with actual requests. [Production implementation plan](architecture/implementation-plan.md)
 
 ## TypeScript and Vue
@@ -25,7 +25,7 @@ Use the [agent guide](AGENTS.md) for repository workflow and the [architecture i
 
 ## Data and money
 
-- Use Kysely with the PostgreSQL dialect for new database queries. Keep schema types with the app that owns the tables. Scope raw SQL to PostgreSQL-specific operations or migrations that need it. Bind values, preserve transaction and advisory lock semantics, and keep the migration ledger compatible with deployed databases.
+- Use Kysely with the PostgreSQL dialect for new database queries. Keep schema types with the app that owns the tables. Scope raw SQL to PostgreSQL-specific operations or migrations that need it. Bind values, preserve transaction and advisory lock semantics, and keep migration ledger checksum validation for the current schema.
 - Keep browser test fixtures separate from normal migrations. Use fictional identities and hash fixture passwords with Better Auth. Exercise the fixtures with the configured runtime roles. [Verification](architecture/verification.md#seeded-server-verification)
 
 - Put schema changes and migrations in the owning app or extension. Verify constraints, role grants, and rollback where they affect the change. Scope persisted writes to the authorized resource and preserve idempotency for retries. Keep submitted form definitions, answers, and attachment metadata as immutable snapshots.

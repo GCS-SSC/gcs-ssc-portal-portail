@@ -26,7 +26,7 @@ const extensionAgencies = computed(() => agencies.value.filter(agency => agency.
 const people = computed(() => access.value?.accounts.filter(account => !account.isRoot) ?? [])
 
 async function readAccess() {
-  access.value = await adminRequest('/api/access', adminAccess)
+  access.value = await adminRequest('/v1/access', adminAccess)
 }
 function retry() { void run(readAccess) }
 function clearSecret() {
@@ -51,7 +51,7 @@ async function createAgency() {
   })
   if (!parsed.success) { failure.value = 'invalid'; return }
   await run(async () => {
-    await adminRequest('/api/access/agencies', z.unknown(), { method: 'POST', body: parsed.data })
+    await adminRequest('/v1/access/agencies', z.unknown(), { method: 'POST', body: parsed.data })
     Object.assign(agencyDraft, { id: '', en: '', fr: '' })
     status.value = 'agencySaved'
     await refreshProfile()
@@ -63,7 +63,7 @@ async function createAccount() {
     .safeParse({ ...accountDraft, email: accountDraft.email.trim() })
   if (!parsed.success) { failure.value = 'invalid'; return }
   await run(async () => {
-    const created = await adminRequest('/api/access/accounts', staffAccount, { method: 'POST', body: parsed.data })
+    const created = await adminRequest('/v1/access/accounts', staffAccount, { method: 'POST', body: parsed.data })
     Object.assign(accountDraft, { name: '', email: '', password: '' })
     roleDraft.userId = created.id
     status.value = 'accountSaved'
@@ -79,7 +79,7 @@ async function saveRole() {
   const parsed = agencyRole.nullable().safeParse(roleDraft.role === 'remove' ? null : roleDraft.role)
   if (!parsed.success || !roleDraft.userId || !roleDraft.agencyId) { failure.value = 'invalid'; return }
   await run(async () => {
-    await adminRequest('/api/access/grants', z.unknown(), {
+    await adminRequest('/v1/access/grants', z.unknown(), {
       method: 'PUT', body: { userId: roleDraft.userId, agencyId: roleDraft.agencyId, role: parsed.data },
     })
     status.value = 'roleSaved'
@@ -97,7 +97,7 @@ async function issueKey() {
   const id = productionId.safeParse(keyDraft.connectionId.trim())
   if (!id.success || !keyDraft.agencyId || !keyDraft.operations.length) { failure.value = 'invalid'; return }
   await run(async () => {
-    const key = await adminRequest('/api/access/keys', issuedKey, {
+    const key = await adminRequest('/v1/access/keys', issuedKey, {
       method: 'POST', body: { agencyId: keyDraft.agencyId, connectionId: id.data, operations: keyDraft.operations },
     })
     secret.value = key.token
@@ -113,7 +113,7 @@ async function revokeKey() {
   if (!key) return
   start('key')
   await run(async () => {
-    await adminRequest(`/api/access/keys/${key.id}`, z.object({ revoked: z.literal(true) }), { method: 'DELETE', body: {} })
+    await adminRequest(`/v1/access/keys/${key.id}`, z.object({ revoked: z.literal(true) }), { method: 'DELETE', body: {} })
     status.value = 'keyRevoked'
     await readAccess()
   })

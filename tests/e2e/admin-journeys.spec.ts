@@ -46,7 +46,7 @@ test.describe('PostgreSQL Admin', () => {
     try {
       const staff = await context.newPage()
       await signIn(staff, TEST_ADMIN_ORIGIN, email, DEMO_PASSWORD)
-      const agencyPath = TEST_ADMIN_ORIGIN + '/api/business/agencies/'
+      const agencyPath = TEST_ADMIN_ORIGIN + '/v1/business/agencies/'
       expect((await staff.request.get(agencyPath + agencyId)).status()).toBe(200)
       expect((await staff.request.get(agencyPath + '1301')).status()).toBe(403)
       await staff.goto(TEST_ADMIN_ORIGIN + '/access?lang=en')

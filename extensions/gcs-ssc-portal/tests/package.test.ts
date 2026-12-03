@@ -311,7 +311,7 @@ test('publishes only the funding opportunity bound by SDK route context and conn
       hostname: '127.0.0.1', port: 0,
       async fetch(request) {
         expect(request.headers.get('authorization')).toBe(`Bearer ${connection.token}`)
-        expect(new URL(request.url).pathname).toBe('/api/integration/v1/context-batches')
+        expect(new URL(request.url).pathname).toBe('/v1/integration/context-batches')
         pushes.push(await request.json())
         return Response.json({ batchId: 'batch-1', sourceRevision: 1 })
       }

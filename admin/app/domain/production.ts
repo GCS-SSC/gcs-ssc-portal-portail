@@ -34,7 +34,7 @@ export type LinkRevision = z.infer<typeof linkRevision>
 export type ContextRevision = z.infer<typeof contextRevision>
 
 export function agencyBusinessPath(agencyId: string) {
-  return `/api/business/agencies/${encodeURIComponent(agencyId)}`
+  return `/v1/business/agencies/${encodeURIComponent(agencyId)}`
 }
 
 export const portalOrganization = z.object({ id: productionId, name: z.string() })
