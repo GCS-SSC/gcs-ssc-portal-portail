@@ -9,6 +9,7 @@ const copy = computed(() => productionCopy[locale.value])
 const login = computed(() => route.value.path === '/')
 const home = computed(() => localePath(login.value ? '/' : '/workspace'))
 const languageHref = computed(() => localePath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
+const header = useTemplateRef<HTMLElement>('header')
 const signOutFailed = ref(false)
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -16,15 +17,28 @@ const loadFailed = ref(false)
 useHead({ htmlAttrs: { lang: locale } })
 
 const navigation = [
-  { path: '/workspace', label: 'workspace' },
-  { path: '/access-log', label: 'accessLog' },
-  { path: '/audit', label: 'audit' },
-  { path: '/access', label: 'access' },
-  { path: '/funding', label: 'funding' },
-  { path: '/organizations', label: 'organizations' },
-  { path: '/forms', label: 'forms' },
+  {
+    label: 'funding',
+    items: [
+      { path: '/funding', label: 'funding' },
+      { path: '/organizations', label: 'organizations' },
+      { path: '/forms', label: 'forms' },
+    ],
+  },
+  {
+    label: 'navigation',
+    root: true,
+    items: [
+      { path: '/access', label: 'access' },
+      { path: '/audit', label: 'audit' },
+      { path: '/access-log', label: 'accessLog' },
+    ],
+  },
 ] as const
-const visibleNavigation = computed(() => navigation.filter(item => !['/access', '/audit', '/access-log'].includes(item.path) || auth.profile.value?.isRoot))
+const compactNavigation = ref(false)
+let navBreakpoint: MediaQueryList | undefined
+function updateNavBreakpoint() { compactNavigation.value = navBreakpoint?.matches ?? false }
+const visibleNavigation = computed(() => navigation.filter(group => !('root' in group) || auth.profile.value?.isRoot))
 function destination(path: string) {
   const agency = route.value.query.agency
   return localePath(typeof agency === 'string' && !['/access', '/audit', '/access-log'].includes(path) && path !== '/workspace' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
@@ -35,11 +49,23 @@ function primaryClick(event: Event) {
   return event instanceof MouseEvent && !event.defaultPrevented && event.button === 0
     && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
 }
-function navigateHeader(event: Event, destination: string) {
+function closeNavigation() {
+  const nav = header.value?.querySelector('gcds-top-nav')
+  const groups = [
+    ...(nav?.querySelectorAll('gcds-nav-group[open]') ?? []),
+    ...(nav?.shadowRoot?.querySelectorAll('gcds-nav-group[open]') ?? []),
+  ]
+  for (const group of groups) {
+    if ('open' in group) group.open = false
+  }
+}
+
+async function navigateHeader(event: Event, destination: string) {
   if (!primaryClick(event)) return
   event.preventDefault()
-  if (destination === route.value.fullPath) focusMain()
-  else void router.push(destination)
+  if (destination !== route.value.fullPath) await router.push(destination)
+  closeNavigation()
+  focusMain()
 }
 function changeLanguage(event: Event) {
   if (!primaryClick(event)) return
@@ -78,19 +104,42 @@ watch(() => route.value.path, async () => {
   focusMain()
   window.scrollTo(0, 0)
 })
-onMounted(() => { if (!login.value) void refresh() })
+onMounted(() => {
+  navBreakpoint = window.matchMedia('(width < 48rem)')
+  updateNavBreakpoint()
+  navBreakpoint.addEventListener('change', updateNavBreakpoint)
+  if (!login.value) void refresh()
+})
+onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBreakpoint))
 </script>
 
 <template>
   <div class="admin-shell production-admin" :lang="locale">
-    <gcds-header :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
+    <gcds-header ref="header" :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
       <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click="changeLanguage" />
-      <DemoTopNav slot="menu" :locale="locale" :label="t('administration')" :home="home"
+      <div v-if="compactNavigation && auth.profile.value && !login" slot="menu" class="compact-admin-nav">
+        <gcds-details :key="route.path" details-title="Menu" :lang="locale">
+          <nav :aria-label="t('navigation')">
+            <NuxtLink :to="destination('/workspace')" :aria-current="route.path === '/workspace' ? 'page' : undefined">{{ t('workspace') }}</NuxtLink>
+            <NuxtLink v-for="item in visibleNavigation.flatMap(group => [...group.items])" :key="item.path"
+              :to="destination(item.path)" :aria-current="route.path === item.path || route.path.startsWith(item.path + '/') ? 'page' : undefined">
+              {{ t(item.label) }}
+            </NuxtLink>
+            <gcds-button :lang="locale" button-role="secondary" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>
+          </nav>
+        </gcds-details>
+      </div>
+      <DemoTopNav v-else slot="menu" :locale="locale" :label="t('administration')" :home="home"
         @home-click="navigateHeader($event, home)">
         <template v-if="auth.profile.value && !login">
-          <gcds-nav-link v-for="item in visibleNavigation" :key="item.path" :href="destination(item.path)"
-            :current="route.path === item.path || route.path.startsWith(item.path + '/')"
-            @click="navigateHeader($event, destination(item.path))">{{ t(item.label) }}</gcds-nav-link>
+          <gcds-nav-link :href="destination('/workspace')" :current="route.path === '/workspace'"
+            @click="navigateHeader($event, destination('/workspace'))">{{ t('workspace') }}</gcds-nav-link>
+          <gcds-nav-group v-for="group in visibleNavigation" :key="group.label"
+            :lang="locale" :menu-label="t(group.label)" :open-trigger="t(group.label)">
+            <gcds-nav-link v-for="item in group.items" :key="item.path" :href="destination(item.path)"
+              :current="route.path === item.path || route.path.startsWith(item.path + '/')"
+              @click="navigateHeader($event, destination(item.path))">{{ t(item.label) }}</gcds-nav-link>
+          </gcds-nav-group>
           <DemoAccountButton :lang="locale" @activate="leave">{{ t('signOut') }}</DemoAccountButton>
         </template>
         <DemoAccountButton v-else-if="login" :lang="locale" href="#main-content">{{ t('signIn') }}</DemoAccountButton>
@@ -111,3 +160,14 @@ onMounted(() => { if (!login.value) void refresh() })
     <gcds-footer :lang="locale" display="compact" />
   </div>
 </template>
+
+
+<style scoped>
+.compact-admin-nav {
+  background: var(--gcds-bg-light);
+  padding: var(--gcds-spacing-125) 5%;
+}
+.compact-admin-nav nav { display: grid; gap: var(--gcds-spacing-75); }
+.compact-admin-nav a { display: flex; align-items: center; min-block-size: 44px; width: fit-content; }
+.compact-admin-nav a[aria-current="page"] { font-weight: 700; }
+</style>

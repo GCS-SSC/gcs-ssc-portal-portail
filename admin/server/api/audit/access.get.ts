@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from 'h3'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { z } from 'zod'
+import { auditFilters, validAuditDates, auditTransactionOutcomes } from '../../../shared/audit-filters'
 import { requireAdminAccess } from '../../auth/access'
 
 interface AccessDatabase {
@@ -24,10 +25,10 @@ const cursor = z.object({
   time: z.iso.datetime(),
   id: z.uuid(),
 })
-const filters = z.object({
-  source: z.enum(['admin', 'portal']).default('admin'),
+const filters = auditFilters.extend({
   outcome: z.enum(['success', 'failed']).optional(),
-  requestId: z.uuid().optional(),
+  target: z.enum(['admin', 'portal']).optional(),
+  transaction: z.enum(auditTransactionOutcomes).optional(),
   before: z.string().max(80).optional(),
 })
 
@@ -45,11 +46,18 @@ export default defineEventHandler(async event => {
   await requireAdminAccess(event, { action: 'read-audit' })
   setHeader(event, 'Cache-Control', 'no-store')
   const parsed = filters.safeParse(getQuery(event))
-  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Invalid access filters' })
-  const { source, outcome, requestId, before } = parsed.data
+  if (!parsed.success || !validAuditDates(parsed.data)) throw createError({ statusCode: 400, statusMessage: 'Invalid access filters' })
+  const { source, outcome, requestId, before, actor, from, to, q, target, transaction } = parsed.data
   let query = database().selectFrom('audit.access_event').selectAll().where('source', '=', source)
   if (outcome) query = query.where('outcome', '=', outcome)
   if (requestId) query = query.where('request_id', '=', requestId)
+  if (from) query = query.where('occurred_at', '>=', sql<Date>`${from}::date::timestamp AT TIME ZONE 'UTC'`)
+  if (to) query = query.where('occurred_at', '<', sql<Date>`(${to}::date + 1)::timestamp AT TIME ZONE 'UTC'`)
+  if (target) query = query.where('target', '=', target)
+  if (transaction) query = query.where('transaction_outcome', '=', transaction)
+  if (actor) query = query.where('actor_id', '=', actor)
+  if (q) query = query.where(sql<boolean>`strpos(lower(concat_ws(' ', actor_id, request_id::text, source,
+    target, operation, outcome, transaction_outcome)), lower(${q})) > 0`)
   if (before) {
     const [time, id] = before.split(',')
     const parsedCursor = cursor.safeParse({ time, id })

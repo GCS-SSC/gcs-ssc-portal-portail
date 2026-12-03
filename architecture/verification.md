@@ -42,6 +42,7 @@ The initial traceability pass scanned the 221 threads listed for this workspace 
 - Verify prefixed Sqid links reopen the same record and reject the retired ID formats. Check route parameters, record query values, language switches and receipt reload. The two former journey-map routes and links are absent.
 
 ## Seeded server verification
+`bun run test:e2e catalogue-scale.spec.ts` checks a disposable agency with 1,000 contexts across 100 stream IDs and 520 additional organizations. It verifies subsequent pages, bilingual search, direct context reload and lookup beyond the former candidate cutoff.
 
 The browser harness provisions and migrates disposable PostgreSQL databases, seeds a root Admin and Portal organization with a published agreement, and tests the actual server builds. Normal migrations apply schemas only.
 

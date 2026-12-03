@@ -9,7 +9,7 @@ Admin and Portal build standalone Nuxt server artifacts. Keep their origins, ses
 | Admin | `bun run dev --app admin` | `bun run --cwd admin build` | `admin/.output/server/index.mjs` |
 | Portal | `bun run dev --app portal` | `bun run --cwd portal build` | `portal/.output/server/index.mjs` |
 
-Run the server entrypoints with Node.js 24. Set separate `NITRO_PORT` values for local use. Use HTTPS and the exact browser origins for production. For development, `--port` selects the listen port and `--public` binds to all network interfaces. Supply each app’s runtime variables through its local `.env` file or the process environment.
+Run the server entrypoints with Node.js 24. Nitro targets Node.js 24 so the server bundles preserve native BigInt arithmetic. Set separate `NITRO_PORT` values for local use. Use HTTPS and the exact browser origins for production. For development, `--port` selects the listen port and `--public` binds to all network interfaces. Supply each app’s runtime variables through its local `.env` file or the process environment.
 
 | Variable | Owner and purpose |
 | --- | --- |
@@ -37,6 +37,12 @@ The Portal deployment receives its runtime, auth and access writer variables. Ke
 Provision access history on a separate PostgreSQL instance. Apply [the access schema](../packages/audit/access.sql) as its owner. Grant each writer `USAGE ON SCHEMA audit` and `INSERT ON audit.access_event`. Grant the Admin access reader only schema usage and table SELECT. In the business databases grant change-event SELECT to Admin's runtime in Admin and to the dedicated Admin audit login in Portal. Give the Portal runtime and `portal_publisher` no audit access. Provision retention according to the [audit contract](audit.md).
 
 The GCS extension uses the Admin integration API. The SDK host prerequisites and follow-up scope are in [deferred work](../deferred.md). Keep private attachment storage and file transfer outside any acceptance claim until their production policy and implementation are approved.
+
+## Local test accounts
+Both Nuxt apps pre-bundle GC Design System, Zod and Sqids during development. Each app declares Sqids so Vite can resolve it from the app workspace.
+When database URLs are unset, `dev --seed` provisions PostgreSQL in the persistent local Docker container `gcs-ssc-portal-portail-dev`. Later dev launches reuse it. Managed fixtures accept the selected port on loopback and on the machine’s IPv4 addresses when publicly bound. For HTTPS proxies that use `<port>.<domain>`, set `DEV_PROXY_DOMAIN` in the root `.env.local`. The public launcher trusts the exact HTTPS origin for the selected port. Set the app’s auth URL for other custom origins. The launcher provisions a second loopback PostgreSQL container for Access Log and binds both database instances to loopback and keeps its data across dev server restarts.
+
+The opt-in `dev --seed` flag loads fictional records into migrated loopback databases named `gcs_admin_dev` and `gcs_portal_dev`. Both seeded accounts use the shared development password. Normal migrations create schema only. Sign-in prefill is available on dev listeners with the matching loopback database URL, including public dev listeners. [Seeded emails and commands](../README.md#seed-local-sign-in-accounts)
 
 ## Publication recovery
 

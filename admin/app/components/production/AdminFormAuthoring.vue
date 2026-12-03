@@ -102,8 +102,8 @@ async function closePreview() {
 </script>
 
 <template>
-  <h2>{{ definition.title[locale] }}</h2>
-  <p>{{ displayRecordId('form', formId) }}<span v-if="revision"> · {{ copy.revision }} {{ revision }}</span></p>
+  <DemoPageHeading :title="definition.title[locale]" />
+  <p class="form-reference">{{ displayRecordId('form', formId) }}<span v-if="revision"> · {{ copy.revision }} {{ revision }}</span></p>
   <div ref="feedback" tabindex="-1">
     <AdminRequestError :code="failure" />
     <p v-if="saved" role="status">{{ copy.formSaved }}</p>
@@ -132,3 +132,8 @@ async function closePreview() {
     </div>
   </dialog>
 </template>
+
+
+<style scoped>
+.form-reference { font: var(--gcds-font-text-small); color: var(--gcds-text-secondary); margin-block: 0 var(--gcds-spacing-300); }
+</style>

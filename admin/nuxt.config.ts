@@ -1,8 +1,13 @@
+import seedLogin from '../scripts/dev-login'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-19',
   ssr: false,
   devtools: { enabled: false },
-  vite: { server: { allowedHosts: true } },
+  vite: {
+    server: { allowedHosts: true },
+    optimizeDeps: { include: ['@gcds-core/components/dist/components/index.js', 'sqids', 'zod'] },
+  },
   components: [{ path: '~/components' }, { path: '~~/../shared/components', pathPrefix: false }],
   css: ['~/assets/css/gcds.css', '~/assets/css/main.css'],
   vue: { compilerOptions: { isCustomElement: tag => tag.startsWith('gcds-') } },
@@ -13,6 +18,10 @@ export default defineNuxtConfig({
       meta: [{ name: 'description', content: 'GCS–SSC Administration.' }]
     }
   },
-  nitro: { experimental: { asyncContext: true } },
+  nitro: {
+    esbuild: { options: { target: 'node24' } },
+    experimental: { asyncContext: true },
+    devHandlers: [{ route: '/__dev/seed-login', handler: seedLogin }],
+  },
   typescript: { strict: true }
 })

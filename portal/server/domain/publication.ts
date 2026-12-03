@@ -4,7 +4,10 @@ import { id, revision } from './http'
 
 export const subject = z.enum(['agreement', 'claim', 'forecast', 'application'])
 export const bilingual = z.strictObject({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) })
-const title = { title: bilingual, streamId: id, opensAt: z.iso.datetime(), closesAt: z.iso.datetime() }
+const title = {
+  title: bilingual, streamId: id, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+  program: z.strictObject({ id, title: bilingual }).optional(), streamTitle: bilingual.optional(),
+}
 const nativeId = z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n)
 const financial = z.strictObject({
   fiscalYearId: nativeId,

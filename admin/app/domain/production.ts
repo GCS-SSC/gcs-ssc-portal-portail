@@ -9,6 +9,8 @@ export const agencyRole = z.enum(['viewer', 'editor', 'administrator'])
 const contextFields = {
   title: bilingualName, streamId: productionId, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
   proponentIds: z.array(productionId),
+  program: z.object({ id: productionId, title: bilingualName }).optional(),
+  streamTitle: bilingualName.optional(),
 }
 export const businessContext = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agreement'), ...contextFields, financial: z.array(z.object({
@@ -75,6 +77,8 @@ export type PublicationEntry = z.infer<typeof publicationEntry>
 
 export const agencyRecords = z.object({
   contexts: z.array(contextRevision),
+  hasMoreContexts: z.boolean(),
+  selectedContext: contextRevision.nullable(),
   forms: z.array(formRevision),
   links: z.array(linkRevision),
   organizations: z.array(portalOrganization),

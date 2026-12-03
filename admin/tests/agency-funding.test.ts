@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
-import { fundingCatalogueWrite, fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
+import { fundingCatalogue, fundingCatalogueView, fundingCatalogueWrite, fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
 
 test('both fictional catalogues keep agreements under streams independently of opportunities', () => {
   for (const [agencyId, records] of [
@@ -54,4 +54,20 @@ test('production catalogue requires bilingual program descriptions and preserves
   expect(fundingCatalogueWrite.safeParse({ expectedRevision: 0, records }).success).toBe(false)
   expect(fundingStorageSchema.safeParse({ version: 1, agencies: { '801': records } }).success).toBe(true)
   expect(fundingCatalogueWrite.safeParse({ expectedRevision: 0, records: manualFundingRecords }).success).toBe(true)
+})
+
+test('manual catalogue browse exposes programs, immediate children and required ancestors', () => {
+  const snapshot = fundingCatalogue.parse({ revision: 1, records: manualFundingRecords })
+  const program = snapshot.records.find(item => item.kind === 'program')!
+  const stream = snapshot.records.find(item => item.kind === 'stream')!
+  const agreement = snapshot.records.find(item => item.kind === 'agreement')!
+  const activity = snapshot.records.find(item => item.kind === 'activity')!
+  const outcome = snapshot.records.find(item => item.id === activity.outcomeId)!
+  expect(fundingCatalogueView(snapshot, undefined).records).toEqual([program])
+  expect(fundingCatalogueView(snapshot, 'unavailable').records).toEqual([])
+  expect(fundingCatalogueView(snapshot, program.id).records).toEqual([program, stream])
+  const streamView = fundingCatalogueView(snapshot, stream.id).records
+  expect(streamView).toContainEqual(agreement)
+  expect(streamView).not.toContainEqual(activity)
+  expect(fundingCatalogueView(snapshot, activity.id).records).toEqual(expect.arrayContaining([program, stream, agreement, activity, outcome]))
 })

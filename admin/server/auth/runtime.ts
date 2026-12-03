@@ -25,7 +25,9 @@ function createRuntime() {
 
   const db = businessPool({ connectionString: ADMIN_DATABASE_URL, connectionTimeoutMillis: 5000 })
   const identityDb = new Kysely<IdentityDatabase>({ dialect: new PostgresDialect({ pool: db }) })
+  const origins = [url.origin, ...(import.meta.dev ? (process.env.DEV_AUTH_ORIGINS?.split(',').filter(Boolean) ?? []) : [])]
   const auth = betterAuth({
+    trustedOrigins: origins,
     database: { db: identityDb, type: 'postgres' },
     baseURL: url.origin,
     secret: ADMIN_AUTH_SECRET,
@@ -34,7 +36,7 @@ function createRuntime() {
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength }
   })
 
-  return { auth, db, identityDb, origin: url.origin }
+  return { auth, db, identityDb, origins }
 }
 
 let runtime: ReturnType<typeof createRuntime> | undefined

@@ -76,6 +76,7 @@ test.describe('PostgreSQL Admin', () => {
       ['Agreement', agreement, `Entente fictive ${suffix}`],
     ]) {
       await button(page, `Add record · ${kind}`).click()
+      await expect(dialog.getByRole('textbox', { name: 'English title' })).toBeFocused()
       await dialog.getByRole('textbox', { name: 'English title' }).fill(name)
       await dialog.getByRole('textbox', { name: 'French title' }).fill(french)
       if (kind === 'Program') {
@@ -92,14 +93,16 @@ test.describe('PostgreSQL Admin', () => {
     await input(page, 'context-proponentIds').fill('test-proponent')
     await button(page, 'Save funding context').click()
     await expect(page.getByText('Funding context saved.')).toBeVisible()
-    await page.goto(TEST_ADMIN_ORIGIN + '/funding?lang=en&agency=' + routeRecordId('agency', '1301'))
-    const context = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: agreement, exact: true }) })
-    await context.getByRole('link', { name: 'Manage organization links for this record' }).click()
+    await page.getByRole('link', { name: 'Manage organization links' }).click()
     await select(page, 'link-organization').selectOption('1305')
     await select(page, 'link-proponent').selectOption('test-proponent')
     await button(page, 'Save organization link').click()
     await expect(page.getByText('Organization link saved.')).toBeVisible()
     await page.reload()
+    const edit = button(page, 'Edit · Community Access Society')
+    await edit.click()
+    await button(page, 'Cancel').click()
+    await expect(edit).toBeFocused()
     const unlink = button(page, 'Unlink · Community Access Society')
     await expect(unlink).toBeVisible()
     await unlink.click()

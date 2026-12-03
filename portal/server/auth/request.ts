@@ -38,7 +38,7 @@ export async function requireIdentity(event: H3Event, transaction?: PoolClient) 
 }
 
 export function requireSameOrigin(event: H3Event) {
-  if (getHeader(event, 'origin') !== getAuthRuntime().origin) {
+  if (!getAuthRuntime().origins.includes(getHeader(event, 'origin') ?? '')) {
     throw createError({ statusCode: 403, statusMessage: 'Invalid request origin' })
   }
 }

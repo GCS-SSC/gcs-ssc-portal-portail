@@ -1,6 +1,8 @@
 import { rm } from 'node:fs/promises'
+import { networkInterfaces } from 'node:os'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { localDevDatabase } from './dev-database'
 
 const { values } = parseArgs({
   options: {
@@ -9,12 +11,13 @@ const { values } = parseArgs({
     host: { type: 'string', short: 'H' },
     clean: { type: 'boolean' },
     public: { type: 'boolean' },
+    seed: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 })
 
 if (values.help) {
-  console.log('bun run dev --app admin|portal [--port PORT] [--host HOST] [--clean] [--public]')
+  console.log('bun run dev --app admin|portal [--port PORT] [--host HOST] [--clean] [--public] [--seed]')
   process.exit(0)
 }
 
@@ -26,6 +29,27 @@ const port = values.port ?? (app === 'admin' ? '3001' : '3000')
 if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('--port must be between 1 and 65535')
 
 const cwd = resolve(root, app)
+const host = values.host ?? (values.public ? '0.0.0.0' : 'localhost')
+const prefix = app.toUpperCase()
+const configured = process.env.ADMIN_MIGRATION_DATABASE_URL || process.env.PORTAL_MIGRATION_DATABASE_URL
+  || process.env[prefix + '_DATABASE_URL']
+let env = process.env
+if (!configured && values.seed) {
+  env = await localDevDatabase(root, true) ?? env
+} else if (!configured && Bun.which('docker')) {
+  env = await localDevDatabase(root, false).catch(() => undefined) ?? env
+}
+if (values.seed) {
+  const seed = Bun.spawn(['bun', 'scripts/testing/seed-browser.ts', '--local'], { cwd: root, env, stdio: ['inherit', 'inherit', 'inherit'] })
+  const code = await seed.exited
+  if (code) process.exit(code)
+}
+
+const databaseUrl = env[prefix + '_DATABASE_URL']
+const database = databaseUrl ? URL.parse(databaseUrl) : null
+const loopback = ['localhost', '127.0.0.1', '[::1]']
+const canPrefill = database
+  && loopback.includes(database.hostname) && database.pathname === '/gcs_' + app + '_dev'
 if (values.clean) {
   await Promise.all([
     rm(resolve(cwd, '.nuxt'), { recursive: true, force: true }),
@@ -33,8 +57,23 @@ if (values.clean) {
   ])
 }
 
-const child = Bun.spawn(['bun', 'x', 'nuxt', 'dev', '--host', values.host ?? (values.public ? '0.0.0.0' : 'localhost'), '--port', port], {
+const wildcard = host === '0.0.0.0' || host === '::'
+const originFor = (name: string) => 'http://' + (name.includes(':') && !name.startsWith('[') ? '[' + name + ']' : name) + ':' + port
+const origin = originFor(wildcard ? 'localhost' : host)
+const addresses = wildcard ? Object.values(networkInterfaces()).flatMap(entries =>
+  (entries ?? []).filter(entry => entry.family === 'IPv4' && !entry.internal).map(entry => entry.address),
+) : []
+const proxyDomain = process.env.DEV_PROXY_DOMAIN
+if (proxyDomain && !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(proxyDomain)) {
+  throw new Error('DEV_PROXY_DOMAIN must be a DNS name without a scheme or port')
+}
+const proxyOrigin = wildcard && proxyDomain ? ['https://' + port + '.' + proxyDomain] : []
+const trustedOrigins = env !== process.env && !env[prefix + '_AUTH_URL'] && (wildcard || loopback.includes(host))
+  ? [...[...loopback, ...addresses].map(originFor), ...proxyOrigin].join(',')
+  : ''
+const child = Bun.spawn(['bun', 'x', 'nuxt', 'dev', '--host', host, '--port', port], {
   cwd,
+  env: { ...env, DEV_AUTH_ORIGINS: trustedOrigins, [prefix + '_AUTH_URL']: env[prefix + '_AUTH_URL'] ?? (env !== process.env ? origin : undefined), LOCAL_DEV_APP: canPrefill ? app : '' },
   stdio: ['inherit', 'inherit', 'inherit'],
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => child.kill(signal))

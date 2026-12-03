@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
 import FundingEditor from '~/components/funding/FundingEditor.vue'
 import AdminManualContext from './AdminManualContext.vue'
 import AdminRequestError from './AdminRequestError.vue'
-import { fundingCatalogue } from '~/domain/agencyFunding'
+import { fundingCatalogue, fundingCatalogueView } from '~/domain/agencyFunding'
 import type { FundingCatalogueSnapshot, SaveFunding } from '~/domain/agencyFunding'
 import { agencyBusinessPath } from '~/domain/production'
 import type { AgencyEntry, ContextRevision } from '~/domain/production'
@@ -11,34 +12,57 @@ import { productionCopy } from '~/locales/production'
 
 const props = defineProps<{ agency: AgencyEntry; writable: boolean; contexts?: ContextRevision[] }>()
 const emit = defineEmits<{ saved: [context: ContextRevision] }>()
+const route = useRoute()
 const { locale, localePath } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const path = computed(() => `${agencyBusinessPath(props.agency.id)}/catalogue`)
 const agency = computed(() => ({ id: props.agency.id, name: props.agency.name[locale.value], source: props.agency.source }))
 const catalogue = shallowRef<FundingCatalogueSnapshot>()
-const load = useAdminAction()
+const selectedRecord = computed(() => {
+  const id = readRouteId('record', route.query.record)
+  return typeof id === 'string' ? id : undefined
+})
+const loading = ref(false)
+const loadFailure = ref<ReturnType<typeof adminFailure>>()
+let loadNumber = 0
 const write = useAdminAction()
 
 async function reload() {
-  const data = await load.run(() => adminRequest(path.value, fundingCatalogue))
-  if (data) catalogue.value = data
+  const request = ++loadNumber
+  loading.value = true
+  loadFailure.value = undefined
+  const query = new URLSearchParams({ view: 'browse' })
+  if (selectedRecord.value) query.set('record', selectedRecord.value)
+  try {
+    const data = await adminRequest(path.value + '?' + query, fundingCatalogue)
+    if (request !== loadNumber) return
+    catalogue.value = data
+    if (write.failure.value === 'conflict') write.failure.value = undefined
+  } catch (error) {
+    if (request === loadNumber) loadFailure.value = adminFailure(error)
+  } finally {
+    if (request === loadNumber) loading.value = false
+  }
 }
 
 async function save(input: SaveFunding) {
-  if (!catalogue.value || input.agencyId !== props.agency.id || !props.writable) return null
+  if (!catalogue.value || loading.value || input.agencyId !== props.agency.id || !props.writable) return null
   const id = input.id ?? crypto.randomUUID()
   const record = { ...input.fields, id, kind: input.kind, parentId: input.parentId }
-  const { revision, records } = catalogue.value
-  const data = await write.run(() => adminRequest(path.value, fundingCatalogue, {
-    method: 'PUT',
-    body: {
-      expectedRevision: revision,
-      records: input.id === null ? [...records, record] : records.map(item => item.id === id ? record : item),
-    },
-  }))
+  const revision = catalogue.value.revision
+  const data = await write.run(async () => {
+    const { records } = await adminRequest(path.value, fundingCatalogue)
+    return adminRequest(path.value, fundingCatalogue, {
+      method: 'PUT',
+      body: {
+        expectedRevision: revision,
+        records: input.id === null ? [...records, record] : records.map(item => item.id === id ? record : item),
+      },
+    })
+  })
   if (!data) return null
-  catalogue.value = data
+  catalogue.value = fundingCatalogueView(data, selectedRecord.value)
   return id
 }
 
@@ -48,11 +72,12 @@ function contextFor(id: string) {
 function contextPath(section: 'forms' | 'organizations', contextId: string) {
   return localePath(`/${section}?${new URLSearchParams({ agency: props.agency.id, context: contextId })}`)
 }
-onMounted(reload)
+onMounted(() => watch(selectedRecord, reload, { immediate: true }))
+onBeforeUnmount(() => { loadNumber += 1 })
 </script>
 
 <template>
-  <FundingEditor v-if="catalogue" :active-agency="agency" :records="catalogue.records" :editable="writable && !load.busy.value"
+  <FundingEditor v-if="catalogue" v-show="!loadFailure" :active-agency="agency" :records="catalogue.records" :editable="writable && !loading" :loading="loading"
     :save="save">
     <template #record="{ record, parent }">
       <template v-if="(record.kind === 'agreement' || record.kind === 'opportunity') && parent?.kind === 'stream'">
@@ -69,8 +94,8 @@ onMounted(reload)
       <AdminRequestError v-else :code="write.failure.value ?? 'unavailable'" />
     </template>
   </FundingEditor>
-  <p v-else-if="load.busy.value" role="status">{{ copy.loading }}</p>
-  <AdminRequestError :code="load.failure.value" />
-  <gcds-button v-if="catalogue || load.failure.value" button-role="secondary" :lang="locale"
-    :disabled="load.busy.value || write.busy.value" @gcdsClick="reload">{{ funding.reloadCatalogue }}</gcds-button>
+  <p v-else-if="loading" role="status">{{ copy.loading }}</p>
+  <AdminRequestError :code="loadFailure" />
+  <gcds-button v-if="loadFailure || write.failure.value === 'conflict'" button-role="secondary" :lang="locale"
+    :disabled="loading || write.busy.value" @gcdsClick="reload">{{ funding.reloadCatalogue }}</gcds-button>
 </template>

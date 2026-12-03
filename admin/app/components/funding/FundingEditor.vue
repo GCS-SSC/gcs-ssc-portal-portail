@@ -11,6 +11,7 @@ const props = defineProps<{
   activeAgency?: { id: string; name: string; source: 'manual' | 'extension' }
   records: readonly Readonly<FundingRecord>[]
   editable: boolean
+  loading: boolean
   save: (input: SaveFunding) => string | null | Promise<string | null>
 }>()
 const route = useRoute()
@@ -24,14 +25,36 @@ const record = computed(() => typeof recordId.value === 'string' ? byId.value.ge
 const parent = computed(() => record.value?.parentId ? byId.value.get(record.value.parentId) : undefined)
 const outcomes = computed(() => props.records.filter(item => item.kind === 'outcome'
   && item.parentId === (record.value?.kind === 'agreement' ? record.value.parentId : parent.value?.kind === 'agreement' ? parent.value.parentId : undefined)))
+const childSearch = ref('')
+const browseChildren = computed(() => record.value?.kind === 'program' || record.value?.kind === 'stream')
 const sections = computed(() => {
-  const kinds = record.value ? childKinds[record.value.kind] : ['program'] as const
+  const kinds = record.value?.kind === 'stream' ? ['agreement', 'opportunity', 'streamCategory', 'outcome'] as const
+    : record.value ? childKinds[record.value.kind] : ['program'] as const
   return kinds.map(kind => ({
     kind,
     title: isCatalogueKind(kind) ? copy.value.sections[kind] : copy.value.kinds[kind],
-    entries: props.records.filter(item => item.kind === kind && item.parentId === (record.value?.id ?? null)),
+    entries: props.records.filter(item => item.kind === kind && item.parentId === (record.value?.id ?? null)
+      && (!browseChildren.value || [item.title.en, item.title.fr, item.id, displayRecordId('record', item.id)]
+        .some(value => value.toLowerCase().includes(childSearch.value.trim().toLowerCase())))),
   }))
 })
+const childPageSize = 25
+type ChildPages = Partial<Record<FundingKind, number>>
+const childPages = ref<ChildPages>({})
+const visitedLists = new Map<string, { search: string; pages: ChildPages }>()
+function childPage(kind: FundingKind) { return childPages.value[kind] ?? 1 }
+function childRange(kind: FundingKind, entries: readonly FundingRecord[]) {
+  return entries.slice((childPage(kind) - 1) * childPageSize, childPage(kind) * childPageSize)
+}
+async function turnChildren(kind: FundingKind, next: number) {
+  childPages.value[kind] = next
+  await nextTick()
+  document.getElementById('funding-' + kind)?.focus()
+}
+function filterChildren(event: Event) {
+  childSearch.value = adminInput(event)
+  childPages.value = {}
+}
 const money = computed(() => new Intl.NumberFormat(locale.value === 'fr' ? 'fr-CA' : 'en-CA', {
   style: 'currency', currency: 'CAD',
 }))
@@ -43,12 +66,21 @@ function recordPath(id?: string) {
   const query = new URLSearchParams()
   if (props.activeAgency) query.set('agency', props.activeAgency.id)
   if (id !== undefined) query.set('record', id)
+  for (const key of ['programSearch', 'programPage']) {
+    const value = route.query[key]
+    if (typeof value === 'string') query.set(key, value)
+  }
   return localePath(query.size ? `/funding?${query}` : '/funding')
 }
-const breadcrumbs = computed(() => [
-  { label: copy.value.catalogue, to: recordPath() },
-  ...(parent.value ? [{ label: parent.value.title[locale.value], to: recordPath(parent.value.id) }] : []),
-])
+const breadcrumbs = computed(() => {
+  const items = []
+  let ancestor = parent.value
+  while (ancestor) {
+    items.unshift({ label: ancestor.title[locale.value], to: recordPath(ancestor.id) })
+    ancestor = ancestor.parentId ? byId.value.get(ancestor.parentId) : undefined
+  }
+  return [{ label: copy.value.catalogue, to: recordPath() }, ...items]
+})
 
 type Draft = {
   agencyId: string
@@ -66,6 +98,7 @@ const failed = ref(false)
 const saved = ref(false)
 const pending = ref(false)
 const editor = useTemplateRef<HTMLDialogElement>('editor')
+const titleInput = useTemplateRef<HTMLElement>('titleInput')
 const discard = useTemplateRef<HTMLDialogElement>('discard')
 const article = useTemplateRef<HTMLElement>('article')
 const dirty = ref(false)
@@ -99,6 +132,7 @@ async function openEditor(event: Event, kind: FundingKind, item?: Readonly<Fundi
   }
   await nextTick()
   editor.value?.showModal()
+  titleInput.value?.shadowRoot?.querySelector("input")?.focus()
 }
 
 function closeEditor(restoreFocus = true) {
@@ -178,8 +212,15 @@ onBeforeRouteUpdate(async (to, from) => {
 })
 onBeforeRouteLeave(confirmDiscard)
 onBeforeUnmount(() => finishDiscard(false))
-watch(recordId, async () => {
+watch(recordId, (selected, previous) => {
+  if (typeof previous === 'string') visitedLists.set(previous, { search: childSearch.value, pages: { ...childPages.value } })
+  const list = typeof selected === 'string' ? visitedLists.get(selected) : undefined
+  childPages.value = list?.pages ?? {}
+  childSearch.value = list?.search ?? ''
   saved.value = false
+})
+watch(() => props.loading, async loading => {
+  if (loading) return
   await nextTick()
   const focusTarget = recordHeading.value ?? article.value
   focusTarget?.focus()
@@ -189,14 +230,18 @@ watch(recordId, async () => {
 <template>
   <article ref="article" class="funding" tabindex="-1">
     <p v-if="!activeAgency">{{ copy.root }}</p>
+    <p v-else-if="loading" role="status">{{ production.loading }}</p>
     <template v-else>
       <p v-if="saved" role="status">{{ copy.savedProduction }}</p>
       <DemoBreadcrumbs v-if="recordId !== undefined" :lang="locale" :items="breadcrumbs" />
-      <p v-if="recordId !== undefined && !record" role="status">{{ copy.missing }}</p>
+      <template v-if="recordId !== undefined && !record">
+        <DemoPageHeading :title="copy.funding" />
+        <p role="status">{{ copy.missing }}</p>
+      </template>
       <template v-else>
         <section v-if="record" aria-labelledby="funding-record-title">
 
-          <h2 id="funding-record-title" ref="recordHeading" tabindex="-1">{{ record.title[locale] }}</h2>
+          <div id="funding-record-title" ref="recordHeading" tabindex="-1"><DemoPageHeading :title="record.title[locale]" /></div>
           <p v-if="record.description">{{ record.description[locale] }}</p>
           <p class="record-kind">{{ copy.kinds[record.kind] }}</p>
           <dl>
@@ -213,22 +258,37 @@ watch(recordId, async () => {
           <slot name="record" :record="record" :parent="parent" />
         </section>
 
+        <nav v-if="record?.kind === 'stream'" class="actions stream-contents" :aria-label="production.fundingStream">
+          <a href="#funding-agreement">{{ copy.sections.agreement }}</a>
+          <a href="#funding-opportunity">{{ copy.sections.opportunity }}</a>
+        </nav>
+        <gcds-input v-if="browseChildren" input-id="funding-child-search" name="funding-child-search"
+          :label="record?.kind === 'program' ? production.searchStreams : production.searchFunding"
+          :value="childSearch" :lang="locale" validate-on="other" @gcdsInput="filterChildren" />
         <section v-for="section in sections" :key="section.kind" class="catalogue-section" :aria-labelledby="`funding-${section.kind}`">
           <div class="section-heading">
-            <component :is="record ? 'h3' : 'h2'" :id="`funding-${section.kind}`">{{ section.title }}</component>
+            <component :is="record ? 'h3' : 'h2'" :id="`funding-${section.kind}`" tabindex="-1">{{ section.title }}</component>
             <gcds-button v-if="editable && (section.kind !== 'activity' || outcomes.length) && (record || section.kind === 'program')" type="button" size="small" button-role="secondary" :lang="locale" @gcdsClick="openEditor($event, section.kind)">
               {{ copy.add }} · {{ copy.kinds[section.kind] }}
             </gcds-button>
           </div>
           <p v-if="section.kind === 'activity' && !outcomes.length">{{ copy.noOutcomes }}</p>
           <FundingCatalogue v-if="!record" :records="records" :locale="locale" :record-path="recordPath" />
-          <p v-else-if="!section.entries.length">{{ copy.empty }}</p>
+          <p v-else-if="!section.entries.length && (section.kind !== 'activity' || outcomes.length)">{{ childSearch ? production.noFundingMatches : copy.empty }}</p>
           <ul v-else class="record-list">
-            <li v-for="item in section.entries" :key="item.id">
+            <li v-for="item in childRange(section.kind, section.entries)" :key="item.id">
               <NuxtLink class="context-link" :to="recordPath(item.id)">{{ item.title[locale] }}</NuxtLink>
               <span v-if="item.amountCents !== null">{{ money.format(item.amountCents / 100) }}</span>
             </li>
           </ul>
+          <nav v-if="record && (childPage(section.kind) > 1 || section.entries.length > childPageSize)"
+            class="production-actions child-pager" :aria-label="section.title">
+            <gcds-button v-if="childPage(section.kind) > 1" :lang="locale" button-role="secondary"
+              @gcdsClick="turnChildren(section.kind, childPage(section.kind) - 1)">{{ production.previousPage }}</gcds-button>
+            <span>{{ production.pageNumber }} {{ childPage(section.kind) }}</span>
+            <gcds-button v-if="section.entries.length > childPage(section.kind) * childPageSize" :lang="locale" button-role="secondary"
+              @gcdsClick="turnChildren(section.kind, childPage(section.kind) + 1)">{{ production.nextPage }}</gcds-button>
+          </nav>
         </section>
       </template>
 
@@ -236,7 +296,7 @@ watch(recordId, async () => {
         <form v-if="draft" novalidate :aria-busy="pending || undefined" @submit.prevent="submit">
           <h2 id="funding-editor-title">{{ draft.id ? copy.edit : copy.add }} · {{ copy.kinds[draft.kind] }}</h2>
           <p v-if="draft.parentId">{{ copy.parent }} · {{ byId.get(draft.parentId)?.title[locale] }}</p>
-          <gcds-input autofocus id="funding-title-en" input-id="funding-title-en" name="funding-title-en" :label="copy.english" :value="draft.title.en" :lang="locale" :error-message="invalidTitle('en') ? copy.required : ''" maxlength="120" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'en')" />
+          <gcds-input ref="titleInput" autofocus id="funding-title-en" input-id="funding-title-en" name="funding-title-en" :label="copy.english" :value="draft.title.en" :lang="locale" :error-message="invalidTitle('en') ? copy.required : ''" maxlength="120" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'en')" />
           <gcds-input id="funding-title-fr" input-id="funding-title-fr" name="funding-title-fr" :label="copy.french" :value="draft.title.fr" :lang="locale" :error-message="invalidTitle('fr') ? copy.required : ''" maxlength="120" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'fr')" />
           <template v-if="draft.kind === 'program'">
             <gcds-textarea v-for="language in (['en', 'fr'] as const)" :key="language"
@@ -275,9 +335,12 @@ watch(recordId, async () => {
 <style scoped>
 .funding { max-width: 55rem; overflow-wrap: anywhere; }
 .agency, .parent, .record-kind { margin-block: 0 .75rem; }
+.stream-contents { margin-block: var(--gcds-spacing-200); }
 .actions, .section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.section-heading { justify-content: space-between; margin-block-end: var(--gcds-spacing-200); }
 .section-heading :is(h2, h3) { margin: 0; }
 .catalogue-section { margin-top: 2rem; }
+.child-pager { margin-block-start: var(--gcds-spacing-200); }
 .record-list { padding: 0; margin-block: .5rem 0; list-style: none; }
 .record-list li { border-top: 1px solid var(--gcds-border-default, #d6d9dc); padding-block: .25rem; }
 .record-list span { display: block; font: var(--gcds-font-text-small); margin-bottom: .5rem; }

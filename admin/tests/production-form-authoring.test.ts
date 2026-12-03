@@ -26,7 +26,7 @@ test('production financial fields use the selected agreement snapshot and keep d
 test('production publication readback retains the saved pin independently of the latest editable form', () => {
   const snapshot = createFormDefinition()
   const input = {
-    contexts: [], links: [], organizations: [],
+    contexts: [], hasMoreContexts: false, selectedContext: null, links: [], organizations: [],
     forms: [{ formId: 'application-form', revision: 3, definition: createFormDefinition() }],
     publications: [{
       publicationId: 'application-publication', sequence: 1, deliveredAt: null,

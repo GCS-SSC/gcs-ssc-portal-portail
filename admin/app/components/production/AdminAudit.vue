@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { auditFilters, auditTransactionOutcomes, validAuditDates } from '../../../shared/audit-filters'
 import AdminRequestError from './AdminRequestError.vue'
 
 const entry = z.object({
@@ -21,35 +22,76 @@ const title = computed(() => props.kind === 'change' ? t('audit') : t('accessLog
 
 const { locale, t } = useLocale()
 const copy = computed(() => locale.value === 'fr' ? {
+  search: 'Rechercher dans le journal', submitSearch: 'Rechercher', clearSearch: 'Effacer la recherche',
+  from: 'Du (UTC)', to: 'Au (UTC)', dateHint: 'AAAA-MM-JJ', invalidFilters: 'Vérifiez les dates, les identifiants et la longueur des champs.',
   source: 'Application', admin: 'Administration', portal: 'Portail', operation: 'Opération', all: 'Toutes',
   time: 'Date et heure', relation: 'Table', actor: 'Acteur', request: 'Identifiant de la requête',
   details: 'Détails', close: 'Fermer', before: 'Avant', after: 'Après', next: 'Suivant', previous: 'Précédent',
   empty: 'Aucune modification ne correspond aux filtres.', loading: 'Chargement du journal…',
-  retry: 'Réessayer', filter: 'Appliquer les filtres', clear: 'Effacer les filtres',
+  retry: 'Réessayer', filters: 'Filtres', cancel: 'Annuler', filter: 'Appliquer les filtres', clear: 'Effacer les filtres',
   target: 'Application cible', outcome: 'Résultat', success: 'Réussite', failed: 'Échec',
   transaction: 'Transaction', committed: 'Validée', rolled_back: 'Annulée', unknown: 'Inconnue',
   duration: 'Durée', count: 'Nombre de lignes', emptyAccess: 'Aucune requête ne correspond aux filtres.',
   INSERT: 'Création', UPDATE: 'Modification', DELETE: 'Suppression',
 } : {
+  search: 'Search this log', submitSearch: 'Search', clearSearch: 'Clear search',
+  from: 'From (UTC)', to: 'To (UTC)', dateHint: 'YYYY-MM-DD', invalidFilters: 'Check dates, identifiers and field lengths.',
   source: 'Application', admin: 'Administration', portal: 'Portal', operation: 'Operation', all: 'All',
   time: 'Date and time', relation: 'Table', actor: 'Actor', request: 'Request ID',
   details: 'Details', close: 'Close', before: 'Before', after: 'After', next: 'Next', previous: 'Previous',
   empty: 'No changes match the filters.', loading: 'Loading audit history…',
-  retry: 'Try again', filter: 'Apply filters', clear: 'Clear filters',
+  retry: 'Try again', filters: 'Filters', cancel: 'Cancel', filter: 'Apply filters', clear: 'Clear filters',
   target: 'Target application', outcome: 'Outcome', success: 'Success', failed: 'Failed',
   transaction: 'Transaction', committed: 'Committed', rolled_back: 'Rolled back', unknown: 'Unknown',
   duration: 'Duration', count: 'Row count', emptyAccess: 'No queries match the filters.',
   INSERT: 'Create', UPDATE: 'Update', DELETE: 'Delete',
 })
-const source = ref('admin')
-const operation = ref('')
-const requestId = ref('')
-const applied = ref({ source: 'admin', operation: '', requestId: '' })
+const defaults = { source: 'admin', operation: '', requestId: '', actor: '', from: '', to: '', relation: '', target: '', transaction: '' }
+const draft = ref({ ...defaults })
+const applied = ref({ ...defaults })
+const search = ref('')
+const queryText = ref('')
+const invalidFilters = ref(false)
 const cursors = ref<string[]>([])
 const result = shallowRef<z.infer<typeof page>>()
 const failure = ref<ReturnType<typeof adminFailure>>()
 const loading = ref(false)
 const selected = shallowRef<Entry>()
+const filterDialog = useTemplateRef<HTMLDialogElement>('filterDialog')
+const filterButton = useTemplateRef<HTMLElement>('filterButton')
+const filterCount = computed(() => Object.values(applied.value).filter((value, index) => value !== Object.values(defaults)[index]).length)
+const textFields = computed(() => [
+  { key: 'actor', label: copy.value.actor, max: 128 },
+  { key: 'requestId', label: copy.value.request, max: 36 },
+  ...(props.kind === 'change' ? [{ key: 'relation' as const, label: copy.value.relation, max: 128 }] : []),
+  { key: 'from', label: copy.value.from, max: 10, hint: copy.value.dateHint },
+  { key: 'to', label: copy.value.to, max: 10, hint: copy.value.dateHint },
+] satisfies { key: keyof typeof defaults; label: string; max: number; hint?: string }[])
+
+const filterSummary = computed(() => {
+  const { source, operation, actor, requestId, from, to, relation, target, transaction } = applied.value
+  const labels = copy.value
+  const operationLabel = props.kind === 'change' ? labels.operation : labels.outcome
+  const operationText = Object.entries(labels).find(([key]) => key === operation)?.[1] ?? operation
+  const transactionText = Object.entries(labels).find(([key]) => key === transaction)?.[1] ?? transaction
+  return [
+    source === 'portal' && [labels.source, labels.portal],
+    operation && [operationLabel, operationText],
+    actor && [labels.actor, actor],
+    requestId && [labels.request, requestId],
+    from && [labels.from, from],
+    to && [labels.to, to],
+    relation && [labels.relation, relation],
+    target && [labels.target, target === 'portal' ? labels.portal : labels.admin],
+    transaction && [labels.transaction, transactionText],
+  ].filter(item => Array.isArray(item))
+})
+
+function openFilters() {
+  draft.value = { ...applied.value }
+  invalidFilters.value = false
+  filterDialog.value?.showModal()
+}
 const detailDialog = useTemplateRef<HTMLDialogElement>('detailDialog')
 let trigger: HTMLElement | undefined
 let requestNumber = 0
@@ -59,7 +101,7 @@ const columns = computed(() => [
   { field: 'relation', header: props.kind === 'change' ? copy.value.relation : copy.value.target },
   { field: 'operation', header: copy.value.operation },
   ...(props.kind === 'access' ? [{ field: 'outcome', header: copy.value.outcome }] : []),
-  { field: 'details', header: copy.value.details },
+  { field: 'details', header: copy.value.details, slotted: true },
 ])
 const rows = computed(() => {
   const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
@@ -77,7 +119,10 @@ async function load() {
   failure.value = undefined
   const query = new URLSearchParams({ source: applied.value.source })
   if (applied.value.operation) query.set(props.kind === 'change' ? 'operation' : 'outcome', applied.value.operation)
-  if (applied.value.requestId) query.set('requestId', applied.value.requestId)
+  for (const key of ['requestId', 'actor', 'from', 'to', 'relation', 'target', 'transaction'] as const) {
+    if (applied.value[key]) query.set(key, applied.value[key])
+  }
+  if (queryText.value) query.set('q', queryText.value)
   const cursor = cursors.value.at(-1)
   if (cursor) query.set('before', cursor)
   try {
@@ -91,17 +136,40 @@ async function load() {
   }
 }
 
-function apply() {
-  applied.value = { source: source.value, operation: operation.value, requestId: requestId.value.trim() }
+function refreshResults() {
   cursors.value = []
   void load()
 }
 
+function apply() {
+  const { source, actor, requestId, from, to } = draft.value
+  const parsed = auditFilters.safeParse({
+    source, actor: actor.trim() || undefined, requestId: requestId.trim() || undefined,
+    from: from.trim() || undefined, to: to.trim() || undefined,
+  })
+  if (!parsed.success || !validAuditDates(parsed.data)) {
+    invalidFilters.value = true
+    return
+  }
+  applied.value = { ...draft.value, actor: actor.trim(), requestId: requestId.trim(),
+    from: from.trim(), to: to.trim(), relation: draft.value.relation.trim() }
+  filterDialog.value?.close()
+  refreshResults()
+}
+
 function clear() {
-  source.value = 'admin'
-  operation.value = ''
-  requestId.value = ''
+  draft.value = { ...defaults }
   apply()
+}
+
+function runSearch() {
+  queryText.value = search.value.trim()
+  refreshResults()
+}
+
+function clearSearch() {
+  search.value = ''
+  runSearch()
 }
 
 async function open(item: Entry, event: Event) {
@@ -123,24 +191,58 @@ onBeforeUnmount(() => { requestNumber += 1 })
 
 <template>
   <DemoPageHeading :title="title" />
-  <div class="audit-filters">
-    <gcds-select select-id="audit-source" name="audit-source" :label="copy.source" :lang="locale"
-      :value="source" validate-on="other" @gcdsChange="source = adminInput($event)">
-      <option value="admin">{{ copy.admin }}</option>
-      <option value="portal">{{ copy.portal }}</option>
-    </gcds-select>
-    <gcds-select select-id="audit-operation" name="audit-operation" :label="kind === 'change' ? copy.operation : copy.outcome" :lang="locale"
-      :value="operation" validate-on="other" @gcdsChange="operation = adminInput($event)">
-      <option value="">{{ copy.all }}</option>
-      <option v-for="kind in (kind === 'change' ? ['INSERT', 'UPDATE', 'DELETE'] as const : ['success', 'failed'] as const)" :key="kind" :value="kind">{{ copy[kind] }}</option>
-    </gcds-select>
-    <gcds-input input-id="audit-request" name="audit-request" :label="copy.request" :lang="locale"
-      :value="requestId" validate-on="other" @gcdsInput="requestId = adminInput($event)" />
-  </div>
-  <div class="audit-actions">
-    <gcds-button :lang="locale" @gcdsClick="apply">{{ copy.filter }}</gcds-button>
-    <gcds-button :lang="locale" button-role="secondary" @gcdsClick="clear">{{ copy.clear }}</gcds-button>
-  </div>
+  <form class="audit-toolbar" @submit.prevent="runSearch">
+    <gcds-input input-id="audit-search" name="audit-search" :label="copy.search" :lang="locale"
+      :value="search" maxlength="120" validate-on="other" @gcdsInput="search = adminInput($event)" />
+    <div class="audit-toolbar-actions">
+      <gcds-button :lang="locale" type="submit">{{ copy.submitSearch }}</gcds-button>
+      <gcds-button ref="filterButton" :lang="locale" type="button" button-role="secondary" @gcdsClick="openFilters">
+        {{ copy.filters }}{{ filterCount ? ` (${filterCount})` : '' }}
+      </gcds-button>
+      <gcds-button v-if="queryText" :lang="locale" type="button" button-role="secondary" @gcdsClick="clearSearch">{{ copy.clearSearch }}</gcds-button>
+    </div>
+  </form>
+  <ul v-if="filterSummary.length" class="audit-filter-summary" :aria-label="copy.filters">
+    <li v-for="[label, value] in filterSummary" :key="label">{{ label }} · {{ value }}</li>
+  </ul>
+  <dialog ref="filterDialog" aria-labelledby="audit-filter-title" @close="filterButton?.focus()">
+    <h2 id="audit-filter-title">{{ copy.filters }}</h2>
+    <div class="audit-filters">
+      <gcds-select select-id="audit-source" name="audit-source" :label="copy.source" :lang="locale"
+        :value="draft.source" validate-on="other" @gcdsChange="draft.source = adminInput($event)">
+        <option value="admin">{{ copy.admin }}</option>
+        <option value="portal">{{ copy.portal }}</option>
+      </gcds-select>
+      <gcds-select select-id="audit-operation" name="audit-operation" :label="kind === 'change' ? copy.operation : copy.outcome" :lang="locale"
+        :value="draft.operation" validate-on="other" @gcdsChange="draft.operation = adminInput($event)">
+        <option value="">{{ copy.all }}</option>
+        <option v-for="kind in (kind === 'change' ? ['INSERT', 'UPDATE', 'DELETE'] as const : ['success', 'failed'] as const)" :key="kind" :value="kind">{{ copy[kind] }}</option>
+      </gcds-select>
+      <gcds-input v-for="field in textFields" :key="field.key"
+        :input-id="field.key === 'requestId' ? 'audit-request' : 'audit-' + field.key" :name="'audit-' + field.key"
+        :label="field.label" :lang="locale" :hint="field.hint" :maxlength="field.max"
+        :value="draft[field.key]" validate-on="other" @gcdsInput="draft[field.key] = adminInput($event)" />
+      <template v-if="kind === 'access'">
+        <gcds-select select-id="audit-target" name="audit-target" :label="copy.target" :lang="locale"
+          :value="draft.target" validate-on="other" @gcdsChange="draft.target = adminInput($event)">
+          <option value="">{{ copy.all }}</option>
+          <option value="admin">{{ copy.admin }}</option>
+          <option value="portal">{{ copy.portal }}</option>
+        </gcds-select>
+        <gcds-select select-id="audit-transaction" name="audit-transaction" :label="copy.transaction" :lang="locale"
+          :value="draft.transaction" validate-on="other" @gcdsChange="draft.transaction = adminInput($event)">
+          <option value="">{{ copy.all }}</option>
+          <option v-for="outcome in auditTransactionOutcomes" :key="outcome" :value="outcome">{{ copy[outcome] }}</option>
+        </gcds-select>
+      </template>
+    </div>
+    <gcds-error-message v-if="invalidFilters" message-id="audit-invalid-filters" role="alert">{{ copy.invalidFilters }}</gcds-error-message>
+    <div class="dialog-actions">
+      <gcds-button :lang="locale" @gcdsClick="apply">{{ copy.filter }}</gcds-button>
+      <gcds-button :lang="locale" button-role="secondary" @gcdsClick="clear">{{ copy.clear }}</gcds-button>
+      <gcds-button :lang="locale" button-role="secondary" @gcdsClick="filterDialog?.close()">{{ copy.cancel }}</gcds-button>
+    </div>
+  </dialog>
   <p v-if="loading" role="status">{{ copy.loading }}</p>
   <template v-else-if="failure">
     <AdminRequestError :code="failure" />
@@ -149,7 +251,7 @@ onBeforeUnmount(() => { requestNumber += 1 })
   <p v-else-if="!rows.length" role="status">{{ kind === 'change' ? copy.empty : copy.emptyAccess }}</p>
   <gcds-table v-else :lang="locale" :columns.prop="columns" :data.prop="rows">
     <div v-for="(item, index) in result?.items" :key="item.id" :slot="`cell-${index}-details`">
-      <gcds-button :lang="locale" size="small" button-role="secondary" @gcdsClick="open(item, $event)">{{ copy.details }}</gcds-button>
+      <gcds-button :lang="locale" size="small" button-role="secondary" @gcdsClick="open(item, $event)">{{ copy.details }}<span class="audit-sr-only"> · {{ rows[index]?.relation }} · {{ rows[index]?.time }}</span></gcds-button>
     </div>
   </gcds-table>
   <nav v-if="!loading && (cursors.length || result?.next)" class="audit-actions" :aria-label="title">
@@ -168,6 +270,7 @@ onBeforeUnmount(() => { requestNumber += 1 })
       <pre>{{ selected.after_key ? JSON.stringify({ ...selected.after_key, ...selected.after_values }, null, 2) : '—' }}</pre>
       </template>
       <dl v-else>
+        <dt>{{ copy.target }}</dt><dd>{{ copy[selected.target] }}</dd>
         <dt>{{ copy.outcome }}</dt><dd>{{ copy[selected.outcome] }}</dd>
         <dt>{{ copy.transaction }}</dt><dd>{{ copy[selected.transaction_outcome] }}</dd>
         <dt>{{ copy.duration }}</dt><dd>{{ selected.duration_ms }} ms</dd>
@@ -179,8 +282,40 @@ onBeforeUnmount(() => { requestNumber += 1 })
 </template>
 
 <style scoped>
-.audit-filters,.audit-actions { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-300); margin-block-end: var(--gcds-spacing-300); }
+.audit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gcds-spacing-200) var(--gcds-spacing-300);
+  margin-block-end: var(--gcds-spacing-400);
+}
+.audit-toolbar gcds-input {
+  --gcds-input-margin: 0;
+  flex: 0 1 24rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.audit-toolbar-actions,.audit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gcds-spacing-150);
+}
+.audit-filter-summary { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-100); list-style: none; padding: 0; margin: 0 0 var(--gcds-spacing-300); }
+.audit-filter-summary li { background: var(--gcds-bg-light); padding: var(--gcds-spacing-75) var(--gcds-spacing-150); font: var(--gcds-font-text-small); overflow-wrap: anywhere; }
+.audit-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.audit-toolbar-actions gcds-button { margin: 0; }
 .audit-actions { margin-block-start: var(--gcds-spacing-300); }
+.audit-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gcds-spacing-150) var(--gcds-spacing-300);
+}
+.audit-filters gcds-input { --gcds-input-margin: 0; }
+.audit-filters gcds-select { --gcds-select-margin: 0; }
 dialog { max-width: min(40rem, calc(100% - 2rem)); max-height: 85vh; }
 dialog pre, dialog p, dialog h2 { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (width < 36rem) {
+  .audit-toolbar gcds-input { flex-basis: 100%; }
+  .audit-filters { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

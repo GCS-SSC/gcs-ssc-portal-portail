@@ -3,9 +3,10 @@ import { sql } from 'kysely'
 import type { Migration } from 'kysely'
 import { designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
 
+import { fixtureAccounts } from '../dev-fixture'
+
 export function demoMigration(app: 'admin' | 'portal', password: string): Migration {
-  const identity = app === 'admin' ? '1310' : '1311'
-  const email = app === 'admin' ? 'demo-admin@example.test' : 'demo-applicant@example.test'
+  const { id: identity, email } = fixtureAccounts[app]
   const name = app === 'admin' ? 'Demo Administrator' : 'Demo Applicant'
   const title = { en: 'Project progress report', fr: 'Rapport d’avancement du projet' }
   const definition = designerSurveySchema.parse({
@@ -37,6 +38,16 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         await sql`INSERT INTO admin_root (user_id) VALUES (${identity})`.execute(db)
         await sql`INSERT INTO admin_agency (id, name_en, name_fr, source)
           VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual')`.execute(db)
+        const catalogue = [
+          { id: '1309', kind: 'program', parentId: null, amountCents: null,
+            title: { en: 'Community investment', fr: 'Investissement communautaire' },
+            description: { en: 'Funding for local services and infrastructure.', fr: 'Financement des services et infrastructures locaux.' } },
+          { id: context.streamId, kind: 'stream', parentId: '1309', amountCents: null,
+            title: { en: 'Community access', fr: 'Accès communautaire' } },
+          { id: link.contextId, kind: 'agreement', parentId: context.streamId, amountCents: null, title: context.title },
+        ]
+        await sql`INSERT INTO business.manual_funding (agency_id, revision, records)
+          VALUES (${agencyId}, 1, ${JSON.stringify(catalogue)})`.execute(db)
         await sql`INSERT INTO business.contexts (agency_id, source_id, revision, context_id, context)
           VALUES (${agencyId}, 'manual', 1, ${link.contextId}, ${JSON.stringify(context)})`.execute(db)
         await sql`INSERT INTO business.links (agency_id, link_id, revision, context_id, organization_id, proponent_id, active)

@@ -50,3 +50,20 @@ dialog h2 { margin-top: 0; }
 .production-meta dd { margin: 0; }
 .production-admin gcds-select { min-width: 0; max-width: min(100%, 47rem); }
 .production-admin gcds-select::part(select) { max-width: 100%; }
+
+.production-form:not(.login-page .production-form) {
+  margin-block: var(--gcds-spacing-300) var(--gcds-spacing-500);
+  --gcds-input-margin: 0;
+  --gcds-select-margin: 0;
+  --gcds-textarea-margin: 0;
+}
+.production-actions,.dialog-actions {
+  align-items: center;
+  gap: var(--gcds-spacing-150) var(--gcds-spacing-200);
+}
+.production-admin main { min-inline-size: 0; }
+.production-admin :is(gcds-table, gcds-container) { max-inline-size: 100%; }
+@media (width < 36rem) {
+  .production-meta { grid-template-columns: minmax(0, 1fr); gap: var(--gcds-spacing-75); }
+  .production-meta dd + dt { margin-block-start: var(--gcds-spacing-150); }
+}

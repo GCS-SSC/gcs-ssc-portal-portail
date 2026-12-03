@@ -2,7 +2,7 @@
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
-import { agencyBusinessPath, productionId } from '~/domain/production'
+import { agencyBusinessPath, portalOrganization, productionId } from '~/domain/production'
 import type { ContextRevision, LinkRevision, PortalOrganization } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
@@ -20,18 +20,78 @@ const form = useTemplateRef<HTMLFormElement>('form')
 const status = ref<'linkSaved' | 'unlinked'>()
 let newLinkId = crypto.randomUUID()
 const sourceHasProponents = computed(() => props.record.context.proponentIds.length > 0)
-const candidates = computed(() => props.organizations.filter(organization => !props.links.some(link => link.organizationId === organization.id)
-  || editLink.value?.organizationId === organization.id))
-function organizationName(id: string) {
-  return props.organizations.find(organization => organization.id === id)?.name ?? displayRecordId('organization', id)
+const organizationSearch = ref('')
+const appliedSearch = ref('')
+const organizationPage = ref(1)
+const candidatePage = z.object({ items: z.array(portalOrganization), hasMore: z.boolean() })
+const lookupResults = shallowRef<z.infer<typeof candidatePage>>()
+const lookup = useAdminAction()
+const candidates = computed(() => editLink.value
+  ? props.organizations.filter(organization => organization.id === editLink.value?.organizationId)
+  : lookupResults.value?.items ?? [])
+
+async function loadCandidates() {
+  const query = new URLSearchParams({
+    q: appliedSearch.value, page: String(organizationPage.value), context: props.record.contextId,
+  })
+  const data = await lookup.run(() => adminRequest(
+    agencyBusinessPath(props.agencyId) + '/organization-candidates?' + query, candidatePage,
+  ))
+  if (data) {
+    lookupResults.value = data
+    if (!editLink.value && !data.items.some(item => item.id === organizationId.value)) organizationId.value = ''
+  }
 }
 
-function edit(link: LinkRevision) {
+function searchOrganizations() {
+  appliedSearch.value = organizationSearch.value.trim()
+  organizationPage.value = 1
+  void loadCandidates()
+}
+
+function moveOrganizationPage(next: number) {
+  organizationPage.value = next
+  void loadCandidates()
+}
+
+onMounted(() => { if (props.writable) void loadCandidates() })
+watch(() => props.links, () => { if (props.writable) void loadCandidates() })
+const organizationNames = computed(() => new Map(props.organizations.map(organization => [organization.id, organization.name])))
+function organizationName(id: string) {
+  return organizationNames.value.get(id) ?? displayRecordId('organization', id)
+}
+
+const linkedSearch = ref('')
+const linkedPage = ref(1)
+const linkedPageSize = 25
+const matchingLinks = computed(() => {
+  const query = linkedSearch.value.trim().toLowerCase()
+  return props.links.filter(link => organizationName(link.organizationId).toLowerCase().includes(query))
+    .sort((left, right) => organizationName(left.organizationId).localeCompare(organizationName(right.organizationId), locale.value)
+      || left.id.localeCompare(right.id))
+})
+const visibleLinks = computed(() => matchingLinks.value.slice(
+  (linkedPage.value - 1) * linkedPageSize, linkedPage.value * linkedPageSize,
+))
+watch(() => matchingLinks.value.length, length => {
+  linkedPage.value = Math.min(linkedPage.value, Math.max(1, Math.ceil(length / linkedPageSize)))
+})
+
+function filterLinkedOrganizations(event: Event) {
+  linkedSearch.value = adminInput(event)
+  linkedPage.value = 1
+}
+
+let editTrigger: HTMLElement | undefined
+
+async function edit(link: LinkRevision, event: Event) {
+  editTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
   status.value = undefined
   failure.value = undefined
   editLink.value = link
   organizationId.value = link.organizationId
   proponentId.value = link.proponentId
+  await nextTick()
   form.value?.querySelector<HTMLElement>('[name=proponent]')?.focus()
 }
 
@@ -40,6 +100,13 @@ function reset() {
   proponentId.value = ''
   editLink.value = undefined
   newLinkId = crypto.randomUUID()
+}
+
+async function cancelEdit() {
+  reset()
+  await nextTick()
+  editTrigger?.focus()
+  editTrigger = undefined
 }
 
 async function persist(link: LinkRevision | undefined, active: boolean) {
@@ -79,13 +146,18 @@ function confirmUnlink() {
 </script>
 
 <template>
+  <p v-if="writable"><a href="#organization-link-editor">{{ copy.newLink }}</a></p>
+  <gcds-input v-if="links.length > linkedPageSize" input-id="linked-organization-search" name="linked-organization-search"
+    :label="copy.searchLinkedOrganizations" :lang="locale" :value="linkedSearch" maxlength="120"
+    validate-on="other" @gcdsInput="filterLinkedOrganizations" />
   <p v-if="!links.length">{{ copy.noLinks }}</p>
-  <ul v-else class="production-records">
-    <li v-for="link in links" :key="link.id">
-      <strong>{{ organizationName(link.organizationId) }}</strong> · {{ copy[link.active ? 'active' : 'inactive'] }}
-      <p>{{ copy.proponent }} · {{ displayRecordId('proponent', link.proponentId) }}<br>{{ copy.revision }} {{ link.revision }}</p>
+  <p v-else-if="!visibleLinks.length" role="status">{{ copy.noOrganizationMatches }}</p>
+  <ul v-else class="linked-organizations">
+    <li v-for="link in visibleLinks" :key="link.id">
+      <h3>{{ organizationName(link.organizationId) }}</h3>
+      <p class="link-meta">{{ copy[link.active ? 'active' : 'inactive'] }} · {{ copy.proponent }} · {{ displayRecordId('proponent', link.proponentId) }} · {{ copy.revision }} {{ link.revision }}</p>
       <div v-if="writable" class="production-actions">
-        <gcds-button button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="edit(link)">
+        <gcds-button button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="edit(link, $event)">
           {{ copy.edit }} · {{ organizationName(link.organizationId) }}
         </gcds-button>
         <gcds-button v-if="link.active" button-role="danger" :lang="locale" :disabled="busy" @gcdsClick="askUnlink(link)">
@@ -94,11 +166,25 @@ function confirmUnlink() {
       </div>
     </li>
   </ul>
+  <nav v-if="linkedPage > 1 || matchingLinks.length > linkedPageSize" class="production-actions" :aria-label="copy.linkedOrganizations">
+    <gcds-button v-if="linkedPage > 1" :lang="locale" button-role="secondary" @gcdsClick="linkedPage -= 1">{{ copy.previousPage }}</gcds-button>
+    <span>{{ copy.pageNumber }} {{ linkedPage }}</span>
+    <gcds-button v-if="linkedPage * linkedPageSize < matchingLinks.length" :lang="locale" button-role="secondary"
+      @gcdsClick="linkedPage += 1">{{ copy.nextPage }}</gcds-button>
+  </nav>
+  <AdminRequestError :code="failure" />
+  <p v-if="status" role="status">{{ copy[status] }}</p>
   <template v-if="writable">
-    <h2>{{ editLink ? `${copy.edit} · ${organizationName(editLink.organizationId)}` : copy.newLink }}</h2>
-    <form ref="form" class="production-form" novalidate :aria-busy="busy" @submit.prevent.stop="persist(editLink, true)">
-      <AdminRequestError :code="failure" />
-      <p v-if="status" role="status">{{ copy[status] }}</p>
+    <h2 id="organization-link-editor" tabindex="-1">{{ editLink ? `${copy.edit} · ${organizationName(editLink.organizationId)}` : copy.newLink }}</h2>
+    <form v-if="!editLink" class="production-actions organization-search" @submit.prevent="searchOrganizations">
+      <gcds-input input-id="organization-search" name="organization-search" :label="copy.searchOrganizations" :lang="locale"
+        :value="organizationSearch" maxlength="120" validate-on="other" @gcdsInput="organizationSearch = adminInput($event)" />
+      <gcds-button type="submit" :lang="locale" :disabled="lookup.busy.value">{{ copy.search }}</gcds-button>
+    </form>
+    <p v-if="lookup.busy.value" role="status">{{ copy.loading }}</p>
+    <AdminRequestError :code="lookup.failure.value" />
+    <p v-if="lookupResults && !lookup.busy.value && !candidates.length">{{ appliedSearch ? copy.noOrganizationMatches : copy.noLinkCandidates }}</p>
+    <form v-if="candidates.length" ref="form" class="production-form" novalidate :aria-busy="busy" @submit.prevent.stop="persist(editLink, true)">
       <gcds-select select-id="link-organization" name="organization" :label="copy.portalOrganization" required
         validate-on="other" :lang="locale" :value="organizationId" :disabled="busy || Boolean(editLink)" @gcdsChange="organizationId = adminInput($event)">
         <option value="">{{ copy.choose }}</option>
@@ -111,12 +197,18 @@ function confirmUnlink() {
       </gcds-select>
       <gcds-input v-else input-id="link-proponent" name="proponent" :label="copy.proponentId" required
         validate-on="other" :lang="locale" :value="proponentId" :disabled="busy" @gcdsInput="proponentId = adminInput($event)" />
-      <p v-if="!candidates.length">{{ copy.noLinkCandidates }}</p>
       <div class="production-actions">
         <gcds-button type="submit" :lang="locale" :disabled="busy || !candidates.length">{{ copy.confirmLink }}</gcds-button>
-        <gcds-button v-if="editLink" type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="reset">{{ t('cancel') }}</gcds-button>
+        <gcds-button v-if="editLink" type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="cancelEdit">{{ t('cancel') }}</gcds-button>
       </div>
     </form>
+    <nav v-if="!editLink && (organizationPage > 1 || lookupResults?.hasMore)" class="production-actions" :aria-label="copy.organizationPages">
+      <gcds-button v-if="organizationPage > 1" :lang="locale" button-role="secondary" :disabled="lookup.busy.value"
+        @gcdsClick="moveOrganizationPage(organizationPage - 1)">{{ copy.previousPage }}</gcds-button>
+      <span>{{ copy.pageNumber }} {{ organizationPage }}</span>
+      <gcds-button v-if="lookupResults?.hasMore" :lang="locale" button-role="secondary" :disabled="lookup.busy.value"
+        @gcdsClick="moveOrganizationPage(organizationPage + 1)">{{ copy.nextPage }}</gcds-button>
+    </nav>
   </template>
   <dialog ref="unlinkDialog" aria-labelledby="unlink-production-title">
     <h2 id="unlink-production-title">{{ copy.unlinkTitle }}</h2>
@@ -128,3 +220,13 @@ function confirmUnlink() {
     </div>
   </dialog>
 </template>
+
+
+<style scoped>
+.organization-search { align-items: end; }
+.organization-search gcds-input { --gcds-input-margin: 0; }
+.linked-organizations { list-style: none; margin: 0; padding: 0; }
+.linked-organizations li { border-block-start: 1px solid var(--gcds-border-default); padding-block: var(--gcds-spacing-250); }
+.linked-organizations h3 { margin: 0; }
+.link-meta { font: var(--gcds-font-text-small); color: var(--gcds-text-secondary); margin-block: var(--gcds-spacing-100); }
+</style>

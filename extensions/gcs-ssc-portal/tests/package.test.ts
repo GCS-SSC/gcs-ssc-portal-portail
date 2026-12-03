@@ -373,6 +373,8 @@ test('publishes only the funding opportunity bound by SDK route context and conn
         batchId: 'batch-1', sourceRevision: 1, contexts: [{
           id: 'opportunity-9', context: {
             kind: 'opportunity', title: { en: 'Participation', fr: 'Participation' }, streamId: '3',
+            program: { id: '8', title: { en: 'Participation', fr: 'Participation' } },
+            streamTitle: { en: 'Participation', fr: 'Participation' },
             opensAt: '2026-11-28T09:30:00.000Z', closesAt: '2027-04-19T16:00:00.500Z', proponentIds: []
           }
         }]

@@ -1,6 +1,6 @@
 import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
-import { defineEventHandler } from 'h3'
+import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
 import { validateDefinition } from '../../app/domain/forms'
 import { designerSurveySchema, financialConfigurationReady } from '@gcs-ssc-portal-portail/forms'
@@ -12,6 +12,7 @@ import { transaction, lock } from '../database/transaction'
 import { readFundingCatalogue } from './manual-funding'
 import { portalPublisher } from '../database/portal'
 import { body, exact, fail, id, param, revision, sequence } from './http'
+import { fundingGroup, fundingStream, latestFundingContexts, separateFundingContexts } from './funding-browse'
 import { context, formPin, link, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
@@ -404,24 +405,65 @@ export const readPublication = defineEventHandler(async event => {
   })
 })
 
+const agencyBrowse = z.object({
+  q: z.string().trim().max(120).default(''),
+  kind: z.enum(['agreement', 'opportunity']).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  context: id.optional(),
+  source: id.optional(),
+  group: fundingGroup.optional(),
+  stream: fundingStream.optional(),
+  browse: z.literal('none').optional(),
+})
+
 export const readAgency = defineEventHandler(async event => {
   const agencyId = param(event, 'agencyId')
+  const parsed = agencyBrowse.safeParse(getQuery(event))
+  if (!parsed.success) fail(400, 'Invalid catalogue filters')
+  const { q, kind, page, context: selectedId, source, group, stream, browse } = parsed.data
   const db = getAuthDb()
-  const [contexts, forms, links, publications, organizations] = await Promise.all([
-    db.query(`SELECT DISTINCT ON (c.source_id,c.context_id) c.context_id AS "contextId", c.revision,
-      CASE WHEN c.source_id <> 'manual' THEN substr(c.source_id, 5) END AS "connectionId", c.context
-      FROM business.contexts c WHERE agency_id=$1 AND
-        (c.source_id='manual' OR c.revision=(SELECT MAX(b.revision) FROM business.context_batches b
-          WHERE b.agency_id=c.agency_id AND b.connection_id=substr(c.source_id,5)))
-      ORDER BY c.source_id,c.context_id,c.revision DESC`, [agencyId]),
+  const [contexts, forms, links, publications] = await Promise.all([
+    db.query<ContextRow & { contextId: string; connectionId: string | null; selected: boolean }>(
+      `WITH latest AS (${latestFundingContexts}), catalogue AS (${separateFundingContexts}), matches AS (
+        SELECT * FROM (
+          SELECT * FROM catalogue WHERE $7::text IS NOT NULL
+          UNION ALL
+          SELECT latest.*, NULL::text AS "programGroup" FROM latest WHERE $7::text IS NULL
+        ) available
+        WHERE $9::text IS DISTINCT FROM 'none'
+          AND ($7::text IS NULL OR "programGroup"=$7)
+          AND ($8::text IS NULL OR context->>'streamId'=$8)
+          AND ($2 = '' OR strpos(lower(concat_ws(' ', context->'title'->>'en', context->'title'->>'fr',
+          "contextId", context->>'streamId')), lower($2)) > 0)
+          AND ($3::text IS NULL OR context->>'kind' = $3)
+        ORDER BY lower(context->'title'->>'en'), "contextId", "connectionId" NULLS FIRST
+        LIMIT 26 OFFSET $4
+      )
+      SELECT *, lower(context->'title'->>'en') AS sort_title, false AS selected FROM matches
+      UNION ALL
+      SELECT latest.*, NULL::text AS "programGroup", lower(context->'title'->>'en') AS sort_title, true AS selected FROM latest WHERE "contextId" = $5
+        AND "connectionId" IS NOT DISTINCT FROM $6::text
+      ORDER BY selected, sort_title, "contextId", "connectionId" NULLS FIRST`,
+      [agencyId, q, kind ?? null, (page - 1) * 25, selectedId ?? null, source ?? null, group ?? null, stream ?? null, browse ?? null],
+    ),
     db.query(`SELECT DISTINCT ON (form_id) form_id AS "formId",revision,definition
       FROM business.forms WHERE agency_id=$1 ORDER BY form_id,revision DESC`, [agencyId]),
-    db.query(`SELECT DISTINCT ON (link_id) link_id AS id,revision,context_id AS "contextId",
-      organization_id AS "organizationId",proponent_id AS "proponentId",connection_id AS "connectionId",active
-      FROM business.links WHERE agency_id=$1 ORDER BY link_id,revision DESC`, [agencyId]),
+    db.query<{ organizationId: string }>(`SELECT * FROM (
+        SELECT DISTINCT ON (link_id) link_id AS id,revision,context_id AS "contextId",
+          organization_id AS "organizationId",proponent_id AS "proponentId",connection_id AS "connectionId",active
+        FROM business.links WHERE agency_id=$1 AND context_id=$2 ORDER BY link_id,revision DESC
+      ) latest WHERE "connectionId" IS NOT DISTINCT FROM $3::text`, [agencyId, selectedId ?? null, source ?? null]),
     db.query(`SELECT publication_id AS "publicationId",sequence,payload,delivered_at AS "deliveredAt",terminal_error AS "terminalError"
-      FROM business.publications WHERE agency_id=$1 ORDER BY sequence DESC LIMIT 100`, [agencyId]),
-    portalPublisher().query('SELECT id,name FROM business.organization_link_candidates ORDER BY name,id LIMIT 500'),
+      FROM business.publications WHERE agency_id=$1 AND payload->'link'->>'contextId'=$2
+        AND payload->'link'->>'connectionId' IS NOT DISTINCT FROM $3
+      ORDER BY sequence DESC LIMIT 100`, [agencyId, selectedId ?? null, source ?? null]),
   ])
-  return { contexts: contexts.rows, forms: forms.rows, links: links.rows, publications: publications.rows, organizations: organizations.rows }
+  const organizationIds = [...new Set(links.rows.map(item => item.organizationId))]
+  const organizations = organizationIds.length ? (await portalPublisher().query(
+    'SELECT id,name FROM business.organization_link_candidates WHERE id = ANY($1::text[])', [organizationIds],
+  )).rows : []
+  const matches = contexts.rows.filter(row => !row.selected)
+  return { contexts: matches.slice(0, 25), hasMoreContexts: matches.length > 25,
+    selectedContext: contexts.rows.find(row => row.selected) ?? null, forms: forms.rows, links: links.rows,
+    publications: publications.rows, organizations }
 })

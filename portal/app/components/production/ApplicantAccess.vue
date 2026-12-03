@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { z } from 'zod'
+
 const route = useRoute()
 const { locale, portalPath, t } = usePortalLocale()
 const { user, refresh } = useApplicantSession()
@@ -24,10 +26,26 @@ watch(signup, () => {
   error.value = false
   password.value = ''
 })
+if (import.meta.dev) {
+  onMounted(async () => {
+    if (!signup.value) {
+      const credentials = await $fetch<{ email: string; password: string }>('/__dev/seed-login', { retry: 0 }).catch(() => undefined)
+      if (credentials && !signup.value && !email.value && !password.value) {
+        email.value = credentials.email
+        password.value = credentials.password
+      }
+    }
+  })
+}
+
 useHead(() => ({ title: title.value }))
 
 async function submit() {
-  if (pending.value || !form.value?.reportValidity()) return
+  if (pending.value || (signup.value && !form.value?.reportValidity())) return
+  if (!signup.value && (!z.email().safeParse(email.value.trim()).success || !password.value)) {
+    error.value = true
+    return
+  }
   pending.value = true
   error.value = false
   try {
@@ -55,7 +73,7 @@ async function submit() {
 <template>
   <div class="applicant-login">
     <DemoPageHeading :title="title" :description="t('Access your organization’s agreements and submissions.', 'Accédez aux ententes et aux soumissions de votre organisation.')" />
-    <form ref="form" class="applicant-login-form" @submit.prevent.stop="submit">
+    <form ref="form" class="applicant-login-form" :novalidate="!signup" @submit.prevent.stop="submit">
       <gcds-error-message v-if="error" message-id="applicant-access-error" role="alert">
         {{ signup ? t('Account creation could not be completed. Check your information and try again.', 'La création du compte a échoué. Vérifiez vos renseignements et réessayez.') : t('Sign-in failed. Check your credentials and try again.', 'La connexion a échoué. Vérifiez vos identifiants et réessayez.') }}
       </gcds-error-message>

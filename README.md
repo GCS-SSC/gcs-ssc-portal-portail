@@ -19,6 +19,27 @@ You can also run the same launcher from an app workspace.
 bun run --cwd admin dev --host 0.0.0.0 --public --port 3003
 ```
 
+## Seed local sign-in accounts
+With Docker running, `bun run dev --app admin --port 3003 --seed` provisions and migrates both local databases automatically when database URLs are unset. A later Portal dev launch reuses the same container. For a custom hostname or proxy, set the app’s auth URL to the exact browser origin. For manually configured databases, use the workflow below.
+
+Use dedicated local PostgreSQL databases named `gcs_admin_dev` and `gcs_portal_dev`. Configure both migration URLs, run `bun run migrate:admin` and `bun run migrate:portal`. Start either app with `dev --seed`.
+
+| App | Email | Password |
+| --- | --- | --- |
+| Admin root | `demo-admin@example.test` | `gcs-local-dev-password` |
+| Portal organization owner | `demo-applicant@example.test` | `gcs-local-dev-password` |
+
+A repeat seed restores the shared password for the two seeded accounts. For a regular environment, provision the root account with your chosen email and password. [Root provisioning](architecture/production-runtime.md#database-setup)
+
+The seed links Community Access Agency in Admin to Community Access Society in Portal. It publishes a bilingual agreement and progress report the Portal owner can fill in and submit. You can seed and start a migrated local setup together:
+
+```bash
+bun run dev --app admin --port 3003 --seed
+bun run dev --app portal --port 3004
+```
+
+Export the selected app’s runtime database URL before launching. Dev pre-fills both fields when the runtime URL points to that app’s loopback seed database, including when launched with `--public`. Production builds require manual sign-in.
+
 ## Build and verify
 
 - Run `bun run build` for both Nuxt servers, or `bun run --cwd admin build` or `bun run --cwd portal build` for one.

@@ -16,7 +16,7 @@ The Portal uses a default Nuxt layout for its GCDS header, language toggle, foot
 
 - Rules for Portal and Administration features. Sibling component APIs, helpers, and route contracts remain references rather than dependencies.
 
-Production Admin uses two separate shell links for [Audit and Access Log](audit.md). Both use GC Design System Select, Input, Button and Table. Details use the existing labelled native dialog pattern with Escape dismissal and focus restoration.
+Production Admin uses the Portal’s GC Design navigation group pattern. Workspace is a direct destination. Funding groups catalogue, organizations and forms. Administration groups root-only access management, Audit and Access Log. At widths below 48 rem a GC Design details menu exposes the same destinations in one list, with the menu closing on route selection. The log toolbar aligns the search field and actions on a shared bottom edge and wraps at narrow widths. Forms and dialogs use consistent spacing between controls. Workspace uses one divided list of agencies with wrapping task links and 44px minimum targets.
 
 ## Interaction plan
 
@@ -96,3 +96,5 @@ Before feature implementation/review, record in task notes or the feature archit
 - Inspect console errors/failed requests; report unreachable/unchecked states. Type/component tests supplement actual shell, overlay, focus, and navigation checks.
 
 When a form error opens a custom editor, render the newly mounted control before transferring focus. Keep that handoff distinct from normal fragment navigation and the resolver that identifies invalid controls.
+
+Admin funding, forms and organization links use divided rows like Portal catalogues. The agency selector owns the selected agency label. Funding context rows foreground identity and actions, with source, dates and identifiers in a disclosure. Reload controls appear for failed loads or a catalogue conflict. The form library puts Create form beside its heading. Form authoring uses the record title as the page heading and a Forms breadcrumb. Access uses section links and prerequisite guidance for unavailable actions. History filters show applied values and row detail controls identify their record for screen readers.

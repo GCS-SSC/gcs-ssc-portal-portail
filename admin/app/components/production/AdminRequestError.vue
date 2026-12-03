@@ -8,7 +8,7 @@ const copy = computed(() => productionCopy[locale.value])
 </script>
 
 <template>
-  <div v-if="code" role="alert">
+  <div v-if="code">
     <gcds-error-message message-id="admin-request-error" :lang="locale">{{ copy[code] }}</gcds-error-message>
     <NuxtLink v-if="code === 'expired'" :to="localePath('/')">{{ t('signIn') }}</NuxtLink>
   </div>

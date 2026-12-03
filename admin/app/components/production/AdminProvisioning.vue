@@ -128,8 +128,15 @@ async function revokeKey() {
     <gcds-button :lang="locale" @gcdsClick="retry">{{ copy.retry }}</gcds-button>
   </template>
   <template v-else>
-    <h2>{{ copy.agency }}</h2>
-    <ul v-if="agencies.length">
+    <nav class="access-sections" :aria-label="t('access')">
+      <a href="#access-agencies">{{ copy.agency }}</a>
+      <a href="#access-accounts">{{ copy.accounts }}</a>
+      <a href="#access-roles">{{ copy.roles }}</a>
+      <a href="#access-keys">{{ copy.keys }}</a>
+    </nav>
+    <section class="access-section" aria-labelledby="access-agencies">
+    <h2 id="access-agencies" tabindex="-1">{{ copy.agency }}</h2>
+    <ul v-if="agencies.length" class="access-records">
       <li v-for="agency in agencies" :key="agency.id">{{ agency.name[locale] }} · {{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</li>
     </ul>
     <p v-else>{{ copy.noAgencies }}</p>
@@ -150,8 +157,10 @@ async function revokeKey() {
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.createAgency }}</gcds-button></div>
     </form>
 
-    <h2>{{ copy.accounts }}</h2>
-    <ul><li v-for="account in access.accounts" :key="account.id">{{ account.name }} · {{ account.email }}<span v-if="account.isRoot"> · {{ copy.root }}</span></li></ul>
+    </section>
+    <section class="access-section" aria-labelledby="access-accounts">
+    <h2 id="access-accounts" tabindex="-1">{{ copy.accounts }}</h2>
+    <ul class="access-records"><li v-for="account in access.accounts" :key="account.id">{{ account.name }} · {{ account.email }}<span v-if="account.isRoot"> · {{ copy.root }}</span></li></ul>
     <form class="production-form" novalidate @submit.prevent.stop="createAccount">
       <AdminRequestError v-if="section === 'account'" :code="failure" />
       <p v-if="status === 'accountSaved'" role="status">{{ copy.accountSaved }}</p>
@@ -165,8 +174,11 @@ async function revokeKey() {
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.createAccount }}</gcds-button></div>
     </form>
 
-    <h2>{{ copy.roles }}</h2>
-    <form class="production-form" novalidate @submit.prevent.stop="saveRole">
+    </section>
+    <section class="access-section" aria-labelledby="access-roles">
+    <h2 id="access-roles" tabindex="-1">{{ copy.roles }}</h2>
+    <p v-if="!people.length || !agencies.length">{{ copy.rolePrerequisites }}</p>
+    <form v-else class="production-form" novalidate @submit.prevent.stop="saveRole">
       <AdminRequestError v-if="section === 'role'" :code="failure" />
       <p v-if="status === 'roleSaved'" role="status">{{ copy.roleSaved }}</p>
       <gcds-select select-id="access-role-user" name="user" :label="copy.staffAccount" :lang="locale" :value="roleDraft.userId"
@@ -188,9 +200,11 @@ async function revokeKey() {
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.saveRole }}</gcds-button></div>
     </form>
 
-    <h2>{{ copy.keys }}</h2>
+    </section>
+    <section class="access-section" aria-labelledby="access-keys">
+    <h2 id="access-keys" tabindex="-1">{{ copy.keys }}</h2>
     <p v-if="!access.keys.length">{{ copy.noKeys }}</p>
-    <ul v-else class="production-records">
+    <ul v-else class="access-records">
       <li v-for="key in access.keys" :key="key.id">
         <strong>{{ displayRecordId('source', key.connectionId) }}</strong> · {{ displayRecordId('agency', key.agencyId) }} · {{ copy[key.revokedAt ? 'inactive' : 'active'] }}
         <p>{{ displayRecordId('key', key.id) }}<br>{{ key.operations.map(operation => copy[operation]).join(' · ') }}</p>
@@ -198,7 +212,8 @@ async function revokeKey() {
           @gcdsClick="target = key; revokeDialog?.showModal()">{{ copy.revokeKey }} · {{ displayRecordId('key', key.id) }}</gcds-button>
       </li>
     </ul>
-    <form class="production-form" novalidate @submit.prevent.stop="issueKey">
+    <p v-if="!extensionAgencies.length">{{ copy.noExtensionAgency }}</p>
+    <form v-else class="production-form" novalidate @submit.prevent.stop="issueKey">
       <AdminRequestError v-if="section === 'key'" :code="failure" />
       <p v-if="status === 'keyRevoked'" role="status">{{ copy.keyRevoked }}</p>
       <gcds-select select-id="access-key-agency" name="keyAgency" :label="copy.agency" :lang="locale" :value="keyDraft.agencyId"
@@ -213,6 +228,7 @@ async function revokeKey() {
         @gcdsChange="updateOperations" />
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.issueKey }}</gcds-button></div>
     </form>
+    </section>
   </template>
   <dialog ref="keyDialog" aria-labelledby="issued-key-title" @close="secret = ''">
     <h2 id="issued-key-title">{{ copy.issuedKey }}</h2>
@@ -231,3 +247,22 @@ async function revokeKey() {
     </div>
   </dialog>
 </template>
+
+
+<style scoped>
+.access-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gcds-spacing-300);
+  padding-block-end: var(--gcds-spacing-200);
+  border-block-end: 1px solid var(--gcds-border-default);
+}
+.access-sections a { display: inline-flex; align-items: center; min-block-size: 44px; }
+.access-section + .access-section {
+  border-block-start: 1px solid var(--gcds-border-default);
+  margin-block-start: var(--gcds-spacing-500);
+}
+.access-section h2 { scroll-margin-block-start: var(--gcds-spacing-200); }
+.access-records { list-style: none; padding: 0; }
+.access-records > li { border-block-start: 1px solid var(--gcds-border-default); padding-block: var(--gcds-spacing-150); }
+</style>

@@ -108,14 +108,7 @@ for attempt in {1..50}; do
   sleep 0.2
 done
 docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < packages/audit/access.sql
-docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres <<'SQL'
-CREATE ROLE admin_audit_writer LOGIN PASSWORD 'admin-audit-writer-test';
-CREATE ROLE portal_audit_writer LOGIN PASSWORD 'portal-audit-writer-test';
-CREATE ROLE audit_reader LOGIN PASSWORD 'audit-reader-test';
-GRANT USAGE ON SCHEMA audit TO admin_audit_writer, portal_audit_writer, audit_reader;
-GRANT INSERT ON audit.access_event TO admin_audit_writer, portal_audit_writer;
-GRANT SELECT ON audit.access_event TO audit_reader;
-SQL
+docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < scripts/testing/grant-access-runtime.sql
 export ADMIN_ACCESS_LOG_DATABASE_URL="postgres://admin_audit_writer:admin-audit-writer-test@127.0.0.1:$access_port/postgres"
 export PORTAL_ACCESS_LOG_DATABASE_URL="postgres://portal_audit_writer:portal-audit-writer-test@127.0.0.1:$access_port/postgres"
 export ADMIN_ACCESS_LOG_READER_DATABASE_URL="postgres://audit_reader:audit-reader-test@127.0.0.1:$access_port/postgres"

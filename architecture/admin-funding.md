@@ -21,3 +21,15 @@ Static-demo descriptions below are historical. The current server-only runtime a
 
 - Funding domain tests cover stream ownership of agreements, required financial ancestry, and exact cents in English and French input. The Admin GCDS checker covers the component tags, events, and literal options on the page.
 - [Delivery status](delivery-status.md#administration-tenant-demo-verification) records static browser coverage for manual record creation, read-only extension records, navigation, and responsive layouts.
+
+## Production catalogue navigation
+
+An authorized agency administrator opens Funding and chooses a program, then a stream. Each stream exposes its own agreements and opportunities in separate sections for manual records. Program search matches bilingual program titles and record references. Stream and record searches stay within their parent. Lists display up to 25 results per page. Breadcrumbs go up a level. Program search and paging survive a return to the catalogue. Returning to a stream in the same Funding session restores its filters and pages. Paging inside a stream focuses the updated section. Record URLs survive reload and language changes. Opening a missing manual record shows a breadcrumb back to Funding. Browsing leaves all stored records unchanged.
+
+Imported records use the same progression when the source publishes program and stream metadata. Older records with missing program metadata are grouped under “Program information unavailable” and still open through their stream. A separate stream search and record type filter narrow imported results before pagination. Forms and Organizations keep direct record links and their own context search.
+
+The disposable browser catalogue exercise covers a program after the first page, bilingual search, stream-scoped agreement and opportunity navigation, opening a stream again from its URL, and searching organizations beyond the first page. The large fixture runs only in the browser test databases.
+
+An authorized organization-link editor searches Portal organizations by name or ID. Candidates are paged independently of linked organizations. Admin can search and page through existing links for the selected record. Existing links display their organization names even when those organizations are outside the current candidate page. Cancelling an edit preserves the mapping.
+
+The manual browse response contains programs or the selected record, its ancestors, its immediate children, and any stream outcomes required for editing. PostgreSQL still stores the revisioned catalogue as a snapshot. Admin fetches the complete snapshot when saving and checks the revision from the browse response.

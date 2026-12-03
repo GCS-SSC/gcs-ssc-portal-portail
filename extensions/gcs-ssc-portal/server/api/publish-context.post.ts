@@ -50,6 +50,8 @@ export default defineGcsExtensionRouteHandler(async context => {
         kind: 'opportunity',
         title: { en: title.parse(projection.nameEn), fr: title.parse(projection.nameFr) },
         streamId: nativeId.parse(projection.stream.id),
+        program: { id: nativeId.parse(projection.program.id), title: { en: title.parse(projection.program.nameEn), fr: title.parse(projection.program.nameFr) } },
+        streamTitle: { en: title.parse(projection.stream.nameEn), fr: title.parse(projection.stream.nameFr) },
         opensAt: utcInstant(projection.startDate, projection.startTime),
         closesAt: utcInstant(projection.endDate, projection.endTime),
         proponentIds: []

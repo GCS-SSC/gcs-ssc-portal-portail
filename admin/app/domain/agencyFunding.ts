@@ -83,3 +83,25 @@ export function parseFundingAmount(value: string): number | null {
   if (!match) return null
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
 }
+
+export function fundingCatalogueView(snapshot: FundingCatalogueSnapshot, recordId: string | undefined): FundingCatalogueSnapshot {
+  if (recordId === undefined) return { ...snapshot, records: snapshot.records.filter(item => item.kind === 'program') }
+  const byId = new Map(snapshot.records.map(item => [item.id, item]))
+  const current = byId.get(recordId)
+  if (!current) return { ...snapshot, records: [] }
+  const visible = new Set([current.id])
+  let agreement = current.kind === 'agreement' ? current : undefined
+  let ancestor = current.parentId ? byId.get(current.parentId) : undefined
+  while (ancestor) {
+    visible.add(ancestor.id)
+    if (ancestor.kind === 'agreement') agreement = ancestor
+    ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined
+  }
+  for (const item of snapshot.records) {
+    if (item.parentId === current.id ||
+        (agreement?.kind === 'agreement' && item.kind === 'outcome' && item.parentId === agreement.parentId)) {
+      visible.add(item.id)
+    }
+  }
+  return { ...snapshot, records: snapshot.records.filter(item => visible.has(item.id)) }
+}
