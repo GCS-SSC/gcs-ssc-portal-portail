@@ -32,4 +32,7 @@
 - [Implementation plan](implementation-plan.md) covers the two databases, Admin integration API, fresh GCS-SSC extension, delivery phases, documentation and lint gates.
 - [Editable architecture diagram](implementation-diagram.html) shows data ownership and exchange. Export review edits as JSON to share them.
 - [Research evidence](implementation-evidence.md) records the T3 coverage, legacy designs and current GCS financial contracts.
+- [GCS-SSC integration flow](gcs-integration-flow.md) owns first enablement, recovery, verified linking, native imports, and Intake review.
+- [ADR 0001](adr-0001-gcs-sync-and-identity.md) records current-state reconciliation and verified identity ownership.
+- [ADR 0002](adr-0002-funding-intake-lifecycle.md) records the Intake lifecycle and reusable review workspace.
 - [Deferred work](../deferred.md) tracks the next GCS host capabilities and remaining form designer parity features.

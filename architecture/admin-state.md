@@ -29,7 +29,7 @@ The [Administration scope](admin-scope.md) owns the approved journeys and verifi
 
 - Only the seeded `801` owns the existing Portal/GCS organization fixtures and local links. Its list and detail paths retain their existing IDs and actions. Other agencies receive localized empty-state guidance. Root receives Workspace guidance. Non-owning views and link commands do not expose the manual fixture, its stored links, or its derived GCS context.
 
-- A Portal organization has zero or one committed GCS target in this demo. Several Portal organizations may share a target. Production cardinality and reconciliation rules remain unresolved.
+- A Portal organization has zero or one committed GCS target in this demo. Several Portal organizations may share a target. The [approved production verification flow](gcs-integration-flow.md#verify-organization-links) defines agency-scoped links, correction, and reconciliation.
 - Selection changes an unsaved candidate. Link or Change commits only after a confirmation names the Portal organization and new target; Change also names the previous target. Cancel retains the selection without changing committed context.
 - Unlink confirms removal of the local relation. It deletes neither organization nor any GCS agreement, claim, forecast, form, answer, or attachment metadata.
 - Choosing the committed target leaves its relation and timestamp unchanged. A prior-target check rejects stale confirmation rather than overwriting a changed relation.

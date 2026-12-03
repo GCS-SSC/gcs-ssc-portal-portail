@@ -1,10 +1,10 @@
 # Deferred work
 
-This backlog records the host work that the production Portal connector depends on and the form designer items deferred after the GC Forms, Qualtrics, and Microsoft Forms parity review.
+This backlog records pending host work and form designer follow-ups. The approved [initial integration scope](architecture/gcs-integration-flow.md) includes current-state sync, verified links, financial receipts, and Funding Intake.
 
 ## GCS-SSC host and SDK
 
-The Portal and Admin implementation targets the capabilities below. The current host stays unchanged. The extension retains staged evidence when a required capability is unavailable. [Implementation plan](architecture/implementation-plan.md).
+The Portal and Admin implementation targets the capabilities below. The descriptions below identify pending work. The extension retains staged evidence when a required capability is unavailable. [Implementation plan](architecture/implementation-plan.md).
 
 | Capability | Contract for the future host |
 | --- | --- |
@@ -13,7 +13,7 @@ The Portal and Admin implementation targets the capabilities below. The current 
 | Financial status and return pickup | Expose the Portal-visible submission state and revision. Atomically reserve a return for a proponent before enabling edits. A racing staff withdrawal or stale revision resolves to an explicit conflict. Publishing a correction keeps the earlier evidence and targets the same source submission. |
 | Information requests and attachments | Project external threads and eligible attachments for the exact agreement record and linked proponent. Accept a reply to a specific question with replay protection. Keep internal notes and files private. Define native record attachment transfer separately from replies and upload-question answers. |
 | General agreement forms | Keep submitted evidence in GCS extension-owned storage. Add a GCS view for this evidence in a later release. |
-| Funding intake | Consume and stage linked opportunity applications. The follow-up host integration creates the opportunity submission and Funding Case Intake through authorized operations. Decide outcomes and receipt mapping before enabling the native workflow. |
+| Funding Intake | Initial release. Import linked applications through the native Intake operation and add protected Submitted status, Requests, return and resubmission, and History. See the [Intake contract](architecture/gcs-integration-flow.md#import-native-casework). |
 
 ## Form designer parity
 
