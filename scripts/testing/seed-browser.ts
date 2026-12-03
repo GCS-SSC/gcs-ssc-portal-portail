@@ -1,5 +1,5 @@
 import { hashPassword } from 'better-auth/crypto'
-import { devFixturePassword, fixtureAccounts } from '../dev-fixture'
+import { adminFixturePersonas, adminFixtureStaff, devFixturePassword, portalFixtureMembers, portalFixturePersonas } from '../dev-fixture'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { demoMigration } from './browser-fixture'
@@ -29,11 +29,37 @@ for (const app of ['admin', 'portal'] as const) {
         ON CONFLICT DO NOTHING RETURNING name`.execute(db)
       if (result.rows.length) {
         await demoMigration(app, password).up(db)
-      } else if (local) {
-        const { id, email } = fixtureAccounts[app]
-        await sql`UPDATE account SET password = ${await hashPassword(password)}, "updatedAt" = now()
-          FROM "user" WHERE account."userId" = "user".id AND account."providerId" = 'credential'
-          AND "user".id = ${id} AND "user".email = ${email}`.execute(db)
+      }
+      if (local) {
+        const hash = await hashPassword(password)
+        const marker = 'fixtures/' + app + '-personas-v1'
+        const personas = await sql`INSERT INTO migrations.applied (name, checksum)
+          VALUES (${marker}, 'v1') ON CONFLICT DO NOTHING RETURNING name`.execute(db)
+        if (personas.rows.length) {
+          const staff = app === 'admin' ? adminFixtureStaff : portalFixtureMembers
+          for (const { id, email, name, role } of staff) {
+            await sql`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+              VALUES (${id}, ${name}, ${email}, true, now(), now())`.execute(db)
+            await sql`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+              VALUES (${id}, ${id}, 'credential', ${id}, ${hash}, now(), now())`.execute(db)
+            if (app === 'admin') {
+              await sql`INSERT INTO admin_agency_grant (agency_id, user_id, role)
+                VALUES ('1301', ${id}, ${role})`.execute(db)
+            } else {
+              await sql`INSERT INTO portal_membership (organization_id, user_id, role)
+                VALUES ('1305', ${id}, 'member')`.execute(db)
+              await sql`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
+                VALUES ('1305', ${id}, '1301', 'agreement', '1304', 'agreement', ${role}),
+                  ('1305', ${id}, '1301', 'opportunity', '', 'application', ${role})`.execute(db)
+            }
+          }
+        }
+        const accounts = app === 'admin' ? adminFixturePersonas : portalFixturePersonas
+        for (const { id, email } of accounts) {
+          await sql`UPDATE account SET password = ${hash}, "updatedAt" = now()
+            FROM "user" WHERE account."userId" = "user".id AND account."providerId" = 'credential'
+            AND "user".id = ${id} AND "user".email = ${email}`.execute(db)
+        }
       }
     })
   } finally {

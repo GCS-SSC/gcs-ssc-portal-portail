@@ -3,6 +3,8 @@ import type { Locale } from './common'
 export const productionCopy = {
   en: {
     intro: 'Manage your funding agency’s programs, agreements and forms.',
+    demoPersona: 'Demo persona',
+    selectDemoPersona: 'Select a demo persona',
     email: 'Email address',
     password: 'Password',
     signInFailed: 'Sign-in failed. Check your email address and password.',
@@ -157,6 +159,8 @@ export const productionCopy = {
   },
   fr: {
     intro: 'Gérez les programmes, les ententes et les formulaires de votre organisme de financement.',
+    demoPersona: 'Profil de démonstration',
+    selectDemoPersona: 'Sélectionner un profil de démonstration',
     email: 'Adresse courriel',
     password: 'Mot de passe',
     signInFailed: 'La connexion a échoué. Vérifiez votre adresse courriel et votre mot de passe.',

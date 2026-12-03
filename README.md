@@ -27,18 +27,23 @@ Use dedicated local PostgreSQL databases named `gcs_admin_dev` and `gcs_portal_d
 | App | Email | Password |
 | --- | --- | --- |
 | Admin root | `demo-admin@example.test` | `gcs-local-dev-password` |
+| Admin agency administrator | `demo-agency-admin@example.test` | `gcs-local-dev-password` |
+| Admin agency editor | `demo-agency-editor@example.test` | `gcs-local-dev-password` |
+| Admin agency viewer | `demo-agency-viewer@example.test` | `gcs-local-dev-password` |
 | Portal organization owner | `demo-applicant@example.test` | `gcs-local-dev-password` |
+| Portal contributor | `demo-contributor@example.test` | `gcs-local-dev-password` |
+| Portal read-only member | `demo-viewer@example.test` | `gcs-local-dev-password` |
 
-A repeat seed restores the shared password for the two seeded accounts. For a regular environment, provision the root account with your chosen email and password. [Root provisioning](architecture/production-runtime.md#database-setup)
+A repeat seed restores the shared password for these accounts. For a regular environment, provision the root account with your chosen email and password. [Root provisioning](architecture/production-runtime.md#database-setup)
 
 The seed links Community Access Agency in Admin to Community Access Society in Portal. It publishes a bilingual agreement and progress report the Portal owner can fill in and submit. You can seed and start a migrated local setup together:
 
 ```bash
 bun run dev --app admin --port 3003 --seed
-bun run dev --app portal --port 3004
+bun run dev --app portal --port 3004 --seed
 ```
 
-Export the selected app’s runtime database URL before launching. Dev pre-fills both fields when the runtime URL points to that app’s loopback seed database, including when launched with `--public`. Production builds require manual sign-in.
+For manually configured databases, export the selected app’s runtime database URL before launching. When it points to the loopback seed database, both apps show a **Demo persona** picker, including with `--public`. Choose a persona and select **Sign in**. Administration defaults to root and the other Admin personas work in Community Access Agency. Portal defaults to the Community Access Society owner. For an existing local database, run once with `--seed` to add the staff and member accounts. Production builds require manual sign-in.
 
 ## Build and verify
 

@@ -12,6 +12,23 @@ const email = ref('')
 const password = ref('')
 const pending = ref(false)
 const error = ref(false)
+const seedLoginSchema = z.object({
+  email: z.email(),
+  password: z.string(),
+  personas: z.array(z.object({ email: z.email(), role: z.enum(['owner', 'contributor', 'viewer']) })),
+})
+const seedLogin = ref<z.infer<typeof seedLoginSchema>>()
+const personaLabels = computed(() => ({
+  owner: t('Organization owner', 'Propriétaire de l’organisation'),
+  contributor: t('Contributor', 'Membre collaborateur'),
+  viewer: t('Read-only member', 'Membre en lecture seule'),
+}))
+const selectedPersona = computed(() => {
+  const credentials = seedLogin.value
+  return credentials && credentials.password === password.value
+    ? credentials.personas.find(persona => persona.email === email.value)?.email ?? ''
+    : ''
+})
 
 const destination = computed(() => route.hash.startsWith('#invitation=')
   ? { ...portalPath('/people-and-profile'), hash: route.hash }
@@ -28,14 +45,24 @@ watch(signup, () => {
 })
 if (import.meta.dev) {
   onMounted(async () => {
-    if (!signup.value) {
-      const credentials = await $fetch<{ email: string; password: string }>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
-      if (credentials && !signup.value && !email.value && !password.value) {
-        email.value = credentials.email
-        password.value = credentials.password
-      }
+    const response = await $fetch<unknown>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
+    const credentials = seedLoginSchema.safeParse(response)
+    if (!credentials.success) return
+    seedLogin.value = credentials.data
+    if (!signup.value && !email.value && !password.value) {
+      email.value = credentials.data.email
+      password.value = credentials.data.password
     }
   })
+}
+
+function selectPersona(event: Event) {
+  if (!(event instanceof CustomEvent) || typeof event.detail !== 'string' || !seedLogin.value || pending.value) return
+  const selected = seedLogin.value.personas.find(persona => persona.email === event.detail)
+  if (!selected) return
+  email.value = selected.email
+  password.value = seedLogin.value.password
+  error.value = false
 }
 
 useHead(() => ({ title: title.value }))
@@ -77,6 +104,11 @@ async function submit() {
       <gcds-error-message v-if="error" message-id="applicant-access-error" role="alert">
         {{ signup ? t('Account creation could not be completed. Check your information and try again.', 'La création du compte a échoué. Vérifiez vos renseignements et réessayez.') : t('Sign-in failed. Check your credentials and try again.', 'La connexion a échoué. Vérifiez vos identifiants et réessayez.') }}
       </gcds-error-message>
+      <gcds-select v-if="!signup && seedLogin" select-id="applicant-persona" name="persona" :lang="locale"
+        :label="t('Demo persona', 'Profil de démonstration')" :value="selectedPersona" :disabled="pending"
+        :default-value="t('Select a demo persona', 'Sélectionner un profil de démonstration')" @gcdsChange="selectPersona">
+        <option v-for="persona in seedLogin.personas" :key="persona.email" :value="persona.email">{{ personaLabels[persona.role] }}</option>
+      </gcds-select>
       <gcds-input v-if="signup" input-id="applicant-name" name="name" :label="t('Full name', 'Nom complet')" autocomplete="name" required :value="name" :lang="locale" @gcdsInput="name = $event.detail" />
       <gcds-input input-id="applicant-email" name="email" :label="t('Email address', 'Adresse courriel')" type="email" autocomplete="username" required :value="email" :lang="locale" @gcdsInput="email = $event.detail" />
       <gcds-input input-id="applicant-password" name="password" :label="t('Password', 'Mot de passe')" type="password" :autocomplete="signup ? 'new-password' : 'current-password'" :minlength="signup ? 12 : undefined" :maxlength="128" :hint="signup ? t('Use at least 12 characters.', 'Utilisez au moins 12 caractères.') : undefined" required :value="password" :lang="locale" @gcdsInput="password = $event.detail" />

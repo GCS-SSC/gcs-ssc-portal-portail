@@ -9,6 +9,10 @@
 
 The developer starts at the repository root or an app workspace. Test both `--app` selections, root and workspace defaults, an explicit port, `--public`, and an explicit host. The selected server must answer HTTP on the chosen address. With `--clean`, the selected app regenerates its Nuxt cache. Invalid app or port values exit before launching a server. Stopping the launcher stops its Nuxt child. The extension runs through the host and has its own package verification.
 
+Start Portal with `bun run dev --app portal --port 3004 --seed`. Run `TEST_PORTAL_DEV_ORIGIN=http://localhost:3004 bun x playwright test dev-personas.spec.ts` to verify the local picker and seeded permissions. The test creates and cancels a fictional draft. [Journey contract](portal-navigation.md#seeded-development-sign-in)
+
+Start Administration with `bun run dev --app admin --port 3003 --seed`. Run `TEST_ADMIN_DEV_ORIGIN=http://localhost:3003 bun x playwright test admin-dev-personas.spec.ts` to verify the local picker, agency grants and write denial. [Journey contract](admin-scope.md#seeded-development-sign-in)
+
 ## Production runtime
 
 - Follow [production runtime](production-runtime.md) to apply both baselines to disposable databases and build the independent server artifacts.

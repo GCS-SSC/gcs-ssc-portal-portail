@@ -14,6 +14,9 @@ async function signIn(page: Page, origin: string, email: string, language: 'en' 
 }
 
 test('Admin root enters its agency workspace', async ({ page }) => {
+  await page.goto(adminOrigin + '/')
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Demo persona' })).toHaveCount(0)
   await signIn(page, adminOrigin, 'demo-admin@example.test', 'en', password)
   await expect(page.getByRole('heading', { level: 1, name: /workspace/i })).toBeVisible()
   await expect(page.getByText('Community Access Agency', { exact: true }).first()).toBeVisible()
@@ -56,6 +59,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
 
 test('Portal rejects bad credentials and permits a retry', async ({ page }) => {
   await signIn(page, portalOrigin, 'demo-applicant@example.test', 'en', 'incorrect-password')
+  await expect(page.getByRole('combobox', { name: 'Demo persona' })).toHaveCount(0)
   await expect(page.getByRole('alert').filter({ hasText: 'Sign-in failed' })).toBeVisible()
   const field = page.locator('gcds-input input[type=password]')
   await field.fill(password)

@@ -1,5 +1,12 @@
 # Administration scope
 
+## Seeded development sign-in
+
+- A signed-out developer opens Administration at `/` and uses the bilingual GC Design Select above the existing credentials. The picker stages the root administrator, agency administrator, editor, or viewer. Sign in creates a Better Auth session and opens Workspace. Sign out returns to sign-in.
+- The three staff accounts have grants on Community Access Agency. The viewer can read the catalogue. Both the editor and agency administrator can change agency records under the current server policy. Staff provisioning and grant management require root access.
+- Editing credentials returns to manual entry. A failed sign-in keeps the form and focuses the error. Selecting a persona again restores the seeded credentials. Reload restores the root prefill. Production sign-in uses manual credentials.
+- Verify role-scoped reads and denials, retry, sign-out, and French keyboard selection on a narrow viewport. Existing authorization unit tests own the underlying policy.
+
 Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
 
 The approved Administration demo adds agency setup, delegated access, funding, and Portal setup to the form development and organization linking approved on 2026-11-11. The [Portal scope](portal-scope.md) continues to govern the independent Portal app.

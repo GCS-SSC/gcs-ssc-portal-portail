@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { agencyRole } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
 const { locale, localePath, t } = useLocale()
@@ -11,17 +12,40 @@ const busy = ref(false)
 const error = ref<'invalid' | 'signInFailed' | 'unavailable'>()
 const feedback = useTemplateRef<HTMLElement>('feedback')
 const credentialsForm = useTemplateRef<HTMLFormElement>('credentialsForm')
+const seedLoginSchema = z.object({
+  email: z.email(),
+  password: z.string(),
+  personas: z.array(z.object({ email: z.email(), role: z.enum(['root', ...agencyRole.options]) })),
+})
+const seedLogin = ref<z.infer<typeof seedLoginSchema>>()
+const selectedPersona = computed(() => {
+  const credentials = seedLogin.value
+  return credentials && credentials.password === password.value
+    ? credentials.personas.find(persona => persona.email === email.value)?.email ?? ''
+    : ''
+})
 
 if (import.meta.dev) {
   onMounted(async () => {
-    if (!email.value) {
-      const credentials = await $fetch<{ email: string; password: string }>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
-      if (credentials && !email.value && !password.value) {
-        email.value = credentials.email
-        password.value = credentials.password
-      }
+    const response = await $fetch<unknown>('/v1/__dev/seed-login', { retry: 0 }).catch(() => undefined)
+    const credentials = seedLoginSchema.safeParse(response)
+    if (!credentials.success) return
+    seedLogin.value = credentials.data
+    if (!email.value && !password.value) {
+      email.value = credentials.data.email
+      password.value = credentials.data.password
     }
   })
+}
+
+function selectPersona(event: Event) {
+  if (!seedLogin.value || busy.value) return
+  const address = adminInput(event)
+  const selected = seedLogin.value.personas.find(persona => persona.email === address)
+  if (!selected) return
+  email.value = selected.email
+  password.value = seedLogin.value.password
+  error.value = undefined
 }
 
 useHead(() => ({ title: `${t('signIn')} | ${t('administration')}` }))
@@ -61,6 +85,11 @@ async function submit() {
       <div v-if="error" ref="feedback" tabindex="-1" role="alert">
         <gcds-error-message message-id="login-error" :lang="locale">{{ copy[error] }}</gcds-error-message>
       </div>
+      <gcds-select v-if="seedLogin" select-id="admin-persona" name="persona" :lang="locale"
+        :label="copy.demoPersona" :value="selectedPersona" :disabled="busy" validate-on="other"
+        :default-value="copy.selectDemoPersona" @gcdsChange="selectPersona">
+        <option v-for="persona in seedLogin.personas" :key="persona.email" :value="persona.email">{{ copy[persona.role] }}</option>
+      </gcds-select>
       <gcds-input validate-on="other" input-id="login-email" name="email" :label="copy.email"
         type="email" autocomplete="username" required :value="email" :lang="locale"
         @gcdsInput="email = adminInput($event); error = undefined" @keydown.enter.prevent="credentialsForm?.requestSubmit()" />

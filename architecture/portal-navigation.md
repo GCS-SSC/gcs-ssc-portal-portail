@@ -1,5 +1,12 @@
 # Portal navigation
 
+## Seeded development sign-in
+
+- The requested local persona journey starts signed out at `/` or a protected Portal route on a dev listener backed by the local seed database. The existing sign-in shell keeps its heading and actions. A labelled bilingual GC Design Select stages a fictional owner, contributor, or read-only member. The standard Sign in action creates a Better Auth session and opens Home or resumes the requested route. Sign out returns to the picker.
+- The owner manages the organization. Both member personas can read the seeded agreement and opportunity. The contributor can edit drafts and the read-only member cannot. Application and agreement submission authority stays with the owner.
+- Manual sign-in and account creation remain available. The selector is hidden in account creation. Bad credentials keep the user at sign-in with its existing retry message. Reload while signed out restores owner prefill. Production sign-in uses manual credentials.
+- Verify keyboard selection, French at narrow width, sign-in retry, sign-out and role-scoped reads and writes against the seeded dev server. Verify picker absence against the production build. No new unit policy cases are needed because the roles use the existing authorization policy.
+
 Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
 
 The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-profile`, `/funding`, and seeded agreement, claim, and forecast pages as static files. Sign-in opens Home, and direct entry uses the default fictional identity. The following table describes the approved routes for the full Portal and the mock application route.
