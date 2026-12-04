@@ -2,8 +2,7 @@ import typescriptParser from '@typescript-eslint/parser'
 import typescriptPlugin from '@typescript-eslint/eslint-plugin'
 import vueParser from 'vue-eslint-parser'
 import recordIdPresentation from './eslint-rules/record-id-presentation.js'
-import noDirectAuthorize from './eslint-rules/no-direct-authorize.js'
-import noServerSecrets from './eslint-rules/no-server-secrets.js'
+import gcs from '@gcs-ssc-portal-portail/eslint-plugin'
 import requireAuthorizationGuard from './eslint-rules/require-authorization-guard.js'
 import approvedUiComposition from './eslint-rules/approved-ui-composition.js'
 import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
@@ -26,16 +25,17 @@ export default [
           'workspace-boundaries': workspaceBoundaries,
           'approved-ui-composition': approvedUiComposition,
           'record-id-presentation': recordIdPresentation,
-          'no-direct-authorize': noDirectAuthorize,
-          'no-server-secrets': noServerSecrets,
+          ...gcs.rules,
           'require-authorization-guard': requireAuthorizationGuard
         }
       }
     },
-    rules: {
-      'local/workspace-boundaries': 'error',
-      'local/no-direct-authorize': 'error'
-    }
+    rules: { 'local/workspace-boundaries': 'error' }
+  },
+  {
+    files: [`${source}.${extensions}`],
+    ignores: ['packages/authorization/**', '{admin,portal}/server/auth/access.ts'],
+    rules: { 'local/no-direct-authorize': 'error' }
   },
   {
     files: [`${source}.${typescript}`, '{vitest,playwright}.config.ts'],
@@ -51,7 +51,7 @@ export default [
   },
   {
     files: [`${browser}.${extensions}`, `{shared,packages}/**/*.${extensions}`, `extensions/*/{app,client}/**/*.${extensions}`],
-    ignores: ['packages/authorization/**'],
+    ignores: ['packages/authorization/**', 'packages/eslint-plugin/**'],
     rules: {
       'local/no-server-secrets': 'error',
       'no-restricted-globals': ['error', {
@@ -81,7 +81,7 @@ export default [
   },
   {
     files: ['{admin,portal}/nuxt.config.{js,mjs,cjs,ts,mts,cts}'],
-    rules: { 'local/no-server-secrets': 'error', 'local/record-id-presentation': 'error' }
+    rules: { 'local/no-server-secrets': ['error', { mode: 'nuxt-config' }], 'local/record-id-presentation': 'error' }
   },
   {
     files: [`{admin,portal}/server/{api,routes}/**/*.${extensions}`],

@@ -1,5 +1,6 @@
 import { isBuiltin } from 'node:module'
-import { apps, authorizationPackage, isWithin, resolveModule, sourcePath, staticString, visitModuleSources } from './module-paths.js'
+import { apps, authorizationPackage, isWithin, resolveModule, sourcePath, visitModuleSources } from './module-paths.js'
+import { staticString } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
 
 const scope = '@gcs-ssc-portal-portail/'
 const serverPackages = ['pg', 'pg-native', 'pg-pool', 'kysely', 'postgres', 'h3', 'nitropack']
@@ -7,14 +8,15 @@ const authorizationConstants = new Set(['adminRoles', 'integrationOperations', '
 
 export const isBrowserSource = path => {
   const [owner, directory, surface] = path.split('/')
-  if (isWithin(path, 'packages/authorization') || isWithin(path, 'packages/audit') ||
-    isWithin(path, 'packages/api-errors/server') || isWithin(path, 'packages/api-errors/tests')) return false
+  if (isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/authorization') || isWithin(path, 'packages/audit') ||
+    isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/api-errors/server') || isWithin(path, 'packages/api-errors/tests')) return false
   if (owner === 'packages' || owner === 'shared') return true
   if (owner === 'extensions') return ['app', 'client'].includes(surface)
   return apps.has(owner) && ['app', 'shared'].includes(directory)
 }
 
-const isServerModule = specifier => isWithin(specifier, scope + 'audit') || isWithin(specifier, scope + 'api-errors/h3') || isBuiltin(specifier) || specifier.startsWith('node:') ||
+const isServerModule = specifier => isWithin(specifier, scope + 'eslint-plugin') || isWithin(specifier, scope + 'audit') || isWithin(specifier, scope + 'api-errors/h3') ||
+  isWithin(specifier, scope + 'eslint-plugin') || isBuiltin(specifier) || specifier.startsWith('node:') ||
   isWithin(specifier, '#server') || isWithin(specifier, '#internal/nitro') ||
   isWithin(specifier, '@gcs-ssc/extensions/server') ||
   serverPackages.some(name => isWithin(specifier, name)) ||

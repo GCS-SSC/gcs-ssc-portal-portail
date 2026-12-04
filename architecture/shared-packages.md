@@ -1,0 +1,28 @@
+# Shared packages
+
+The private [GCS-SSC/gcs-packages repository](https://github.com/GCS-SSC/gcs-packages) owns the reusable packages. Portal pins a commit at `packages/`. The original `@gcs-ssc-portal-portail/*` package names and exports remain the workspace interface. Both apps declare the five runtime packages they consume: API errors, audit, authorization, forms, and record IDs. The root workspace also selects the ESLint plugin and uses forms and record IDs for verification. The extension remains an independent consumer of the public GCS SDK.
+
+The extraction includes every workspace found under `packages/` at Portal commit `0cb12ba`. Portal has no repository-wide license. The extraction preserves private access and the forms vendor's MIT notice and provenance. [Shared workspace inventory](../packages/README.md)
+
+## Build from a pinned checkout
+
+Build jobs need Git access to both private repositories. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)
+
+GitHub Actions uses `GCS_PACKAGES_READ_TOKEN` for recursive checkout. Configure that Actions secret with a fine-grained credential granted Contents read access to both Portal and the shared repo. The workflow discards checkout credentials before executing project scripts. For repository-hosted CI, use branches in the parent repository so the checkout secret is available to the job.
+
+Publish changes to the shared repository before pinning them here. Check out the published commit in `packages/`, run `bun install` to update the consumer lockfile if dependencies changed, and commit the gitlink and any lockfile changes together. An ordinary `git submodule update --init --recursive` restores the recorded version.
+
+## Lint policy
+
+Portal uses the shared rules through its flat config and supplies the paths, import aliases, and authorization policy. The shared repo tests rule mechanics independently. Portal tests the resolved config against its real file paths and parsers. [Plugin options](../packages/eslint-plugin/README.md)
+
+| Check | Portal usage and GCS-SSC applicability |
+| --- | --- |
+| Comment inventory and baseline | The same parser-based scanner and baseline design exist in both repositories. Portal consumes the shared scanner now. GCS-SSC could adopt it in development tooling with its own source roots and baseline. Preserve coverage for any vendor directories that GCS-SSC owns. |
+| Required authorization | Both repos require guards on API handlers. Portal uses the shared guard checker with exact versioned routes and scoped adapters. A source-only trial on GCS-SSC found that the checker supports simple H3 handlers that await an imported `authorize(event, …)`. Adoption across its API needs a policy for its approved database handlers, wrappers, and delegated endpoints. |
+| Browser secrets | Portal checks Vue, browser code and inline public Nuxt config. GCS-SSC has related public-build checks. All 683 checked JS, TS, and Vue files under the host's `app/` passed with its login flag `VITE_GCS_DEMO` explicitly allowlisted. The rule can run alongside the host's build checks. |
+| Direct authorization calls | Portal permits raw calls only in its policy package and app adapters. GCS-SSC uses direct authorization in its API, so this rule would only fit areas where it requires wrappers. |
+| TypeScript comments | Both use TypeScript ESLint's `ban-ts-comment` with different options. Keep those settings with each repo. |
+| Import, identifier and UI policy | Portal owns its app and workspace boundaries, Sqid links, retired routes, approved GC Design composition, currency controls, route versioning, and exact Better Auth catch-alls. GCS-SSC owns its toast, i18n, database and other host conventions. |
+
+GCS-SSC was inspected as a read-only reference at `dfabb759419f7e882595a431b049bb488dc6f3f4`. Its public installation and build still need to run without private tooling. Any later adoption of private checks belongs in its development tooling.

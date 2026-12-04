@@ -33,7 +33,7 @@ Use the [agent guide](AGENTS.md) for repository workflow and the [architecture i
 
 ## Lint and verification
 
-Run `bun run lint` for both apps, the extension, and root tooling. Run `bun run lint:rules` to check valid and invalid examples against the root flat config with the parser selected for each source file.
+Run `bun run lint` for both apps, the extension, and root tooling. Run `bun run lint:rules` to check standalone shared rule fixtures and examples against the root flat config with the parser selected for each source file. [Shared lint policy](architecture/shared-packages.md#lint-policy)
 
 | Check | Invariant | Example failure |
 | --- | --- | --- |

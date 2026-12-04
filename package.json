@@ -10,7 +10,8 @@
     "packages/api-errors",
     "packages/audit",
     "packages/forms",
-    "packages/record-ids"
+    "packages/record-ids",
+    "packages/eslint-plugin"
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
@@ -27,7 +28,7 @@
     "lint:comments": "bun scripts/comment-inventory.mjs check",
     "comments:inventory": "bun scripts/comment-inventory.mjs inventory",
     "comments:prune": "bun scripts/comment-inventory.mjs prune",
-    "lint:rules": "node --test eslint-rules/tests/lint.test.mjs scripts/comment-inventory.test.mjs",
+    "lint:rules": "node --test eslint-rules/tests/lint.test.mjs packages/eslint-plugin/tests/*.test.mjs",
     "check:docs": "bun scripts/check-docs.ts"
   },
   "engines": {
@@ -35,6 +36,7 @@
     "bun": ">=1.3.13"
   },
   "devDependencies": {
+    "@gcs-ssc-portal-portail/eslint-plugin": "workspace:*",
     "@gcs-ssc-portal-portail/forms": "workspace:*",
     "@gcs-ssc-portal-portail/record-ids": "workspace:*",
     "@playwright/test": "1.58.2",

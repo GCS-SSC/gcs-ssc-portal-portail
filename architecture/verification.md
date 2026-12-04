@@ -1,6 +1,8 @@
 # Verification
 
 - Run `bun run dev --app admin --port 3003 --clean --public` to open the actual Admin runtime on a forwarded port. Use `--app portal` for Portal. The launcher keeps database state intact when clearing caches.
+- Initialize the pinned [shared package checkout](shared-packages.md) and run `bun install --frozen-lockfile` from the root.
+- Run `bun run lint:rules` for the shared rule fixtures and the Portal flat-config tests. The shared repository runs its own package tests on main and pull requests.
 - Run `bun run typecheck`, `bun run test`, `bun run lint` and `bun run build` for both Nuxt apps.
 - For the host extension, use the public SDK and run the [package contract](../extensions/gcs-ssc-portal/README.md) for its types and tests.
 - Use the built servers for English and French, narrow layouts, keyboard focus, direct entry, and error recovery checks.

@@ -4,7 +4,17 @@ Administration and Portal are independent Nuxt apps. The [GCS-SSC extension](ext
 
 ## Develop locally
 
-Install Bun 1.3.13 or later and Node.js 24, then run `bun install`. Provision the databases, apply migrations, and configure Better Auth for each app. Use the origin you will open in your browser, including the port. [Database and environment setup](architecture/production-runtime.md)
+Use a Git credential with access to this repository and [GCS-SSC/gcs-packages](https://github.com/GCS-SSC/gcs-packages). Clone with the pinned packages, then install from the root with Bun 1.3.13 or later and Node.js 24.
+
+```bash
+git clone --recurse-submodules https://github.com/GCS-SSC/gcs-ssc-portal-portail.git
+cd gcs-ssc-portal-portail
+bun install --frozen-lockfile
+```
+
+In an existing checkout, run `git submodule update --init --recursive` after switching revisions. [Shared package and build access](architecture/shared-packages.md#build-from-a-pinned-checkout)
+
+Provision the databases, apply migrations, and configure Better Auth for each app. Use the origin you will open in your browser, including the port. [Database and environment setup](architecture/production-runtime.md)
 
 ```bash
 bun run dev --app admin --port 3003 --clean --public

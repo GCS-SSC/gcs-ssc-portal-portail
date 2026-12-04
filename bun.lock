@@ -5,6 +5,7 @@
     "": {
       "name": "gcs-ssc-portal-portail",
       "devDependencies": {
+        "@gcs-ssc-portal-portail/eslint-plugin": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
         "@gcs-ssc-portal-portail/record-ids": "workspace:*",
         "@playwright/test": "1.58.2",
@@ -73,6 +74,17 @@
     "packages/authorization": {
       "name": "@gcs-ssc-portal-portail/authorization",
       "version": "0.0.0",
+    },
+    "packages/eslint-plugin": {
+      "name": "@gcs-ssc-portal-portail/eslint-plugin",
+      "version": "0.1.0",
+      "dependencies": {
+        "@typescript-eslint/parser": "8.74.0",
+        "vue-eslint-parser": "10.5.1",
+      },
+      "peerDependencies": {
+        "eslint": "^10.0.0",
+      },
     },
     "packages/forms": {
       "name": "@gcs-ssc-portal-portail/forms",
@@ -284,6 +296,8 @@
     "@gcs-ssc-portal-portail/audit": ["@gcs-ssc-portal-portail/audit@workspace:packages/audit"],
 
     "@gcs-ssc-portal-portail/authorization": ["@gcs-ssc-portal-portail/authorization@workspace:packages/authorization"],
+
+    "@gcs-ssc-portal-portail/eslint-plugin": ["@gcs-ssc-portal-portail/eslint-plugin@workspace:packages/eslint-plugin"],
 
     "@gcs-ssc-portal-portail/forms": ["@gcs-ssc-portal-portail/forms@workspace:packages/forms"],
 

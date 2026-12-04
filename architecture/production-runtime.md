@@ -4,6 +4,8 @@ Admin and Portal build standalone Nuxt server artifacts. Keep their origins, ses
 
 ## Build and start
 
+Use the full recursive checkout as the build context for both apps. Run `bun install --frozen-lockfile` from the repository root. Build the selected app separately and deploy its complete `.output` directory. If your build provider cannot fetch private submodules, initialize them on the build runner before supplying the source. [Build checkout access](shared-packages.md#build-from-a-pinned-checkout)
+
 | Target | Development | Build | Output |
 | --- | --- | --- | --- |
 | Admin | `bun run dev --app admin` | `bun run --cwd admin build` | `admin/.output/server/index.mjs` |
