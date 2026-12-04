@@ -1,4 +1,4 @@
-import { createError } from 'h3'
+import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { portalAccessAllowed, scopeForPortalSubject } from '@gcs-ssc-portal-portail/authorization'
@@ -18,7 +18,7 @@ export async function requirePortalAccess(event: H3Event, access: PortalAccess, 
     [organizationId, user.id]
   )
   const membership = memberships.rows[0]
-  if (!membership) throw createError({ statusCode: 403, statusMessage: 'Organization access denied' })
+  if (!membership) throwApiError(403, 'Organization access denied')
 
   let grant: (PortalGrantScope & { role: PortalRole }) | undefined
   if ('subject' in access) {
@@ -32,7 +32,7 @@ export async function requirePortalAccess(event: H3Event, access: PortalAccess, 
   }
 
   if (!portalAccessAllowed(access, membership, grant)) {
-    throw createError({ statusCode: 403, statusMessage: 'Organization access denied' })
+    throwApiError(403, 'Organization access denied')
   }
   return { ...identity, organizationId, membershipRole: membership.role }
 }

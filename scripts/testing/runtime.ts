@@ -58,7 +58,8 @@ for (const [origin, path] of [
   await result.body?.cancel()
 }
 
-await admin.request('/v1/access', { status: 401 })
+const unauthenticated = await admin.request('/v1/access', { status: 401 })
+assert.equal(unauthenticated.data.code, 'AUTH_UNAUTHORIZED')
 await admin.request('/v1/audit', { status: 401 })
 await admin.request('/v1/audit/access', { status: 401 })
 const staff = new RuntimeClient(adminOrigin)
@@ -77,7 +78,8 @@ assert.equal(typeof organization.id, 'string')
 const organizationPath = '/v1/organizations/' + organization.id
 
 await applicant.request('/v1/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Member', email: applicantEmail, password: applicantPassword } })
-await applicant.request(organizationPath, { status: 403 })
+const forbiddenOrganization = await applicant.request(organizationPath, { status: 403 })
+assert.equal(forbiddenOrganization.data.code, 'AUTH_FORBIDDEN')
 const invitation = await owner.request(organizationPath + '/invitations', { method: 'POST', status: 201, body: { email: applicantEmail } })
 await owner.request('/v1/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
 await applicant.request('/v1/organizations/invitations/accept', { method: 'POST', body: { token: invitation.token } })
@@ -142,6 +144,11 @@ const definition = {
   questions: [{ id: 'update', type: 'text', label: { en: 'Update', fr: 'Mise à jour' }, required: true, maxLength: 180 }],
   pages: [{ id: 'report', title: formTitle, questionIds: ['update'], groups: [], branches: [] }]
 }
+const invalidForm = await admin.request(agencyPath + '/forms/' + formId, {
+  method: 'PUT', status: 400, body: { expectedRevision: -1, definition },
+})
+assert.equal(invalidForm.data.code, 'VALIDATION_FAILED')
+assert.equal(invalidForm.data.details[0]?.path, 'expectedRevision')
 await admin.request(agencyPath + '/forms/' + formId, { method: 'PUT', body: { expectedRevision: 0, definition } })
 const publicationCommand = {
   publicationId, linkId, linkRevision: 1, contextRevision: 1,
@@ -174,6 +181,11 @@ assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [{ id: draftI
 await applicant.request(draftPath + '/submit', { method: 'POST', status: 409, body: {
   expectedRevision: draft.revision, reviewToken: '0'.repeat(64)
 } })
+const invalidDraftReview = await applicant.request(draftPath + '/review', {
+  method: 'POST', status: 400, body: { expectedRevision: 'one' },
+})
+assert.equal(invalidDraftReview.data.code, 'VALIDATION_FAILED')
+assert.equal(invalidDraftReview.data.details[0]?.path, 'expectedRevision')
 const review = await applicant.request(draftPath + '/review', { method: 'POST', body: { expectedRevision: draft.revision } })
 assert.equal(typeof review.reviewToken, 'string')
 const submitCommand = { expectedRevision: draft.revision, reviewToken: review.reviewToken }

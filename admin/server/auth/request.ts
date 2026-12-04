@@ -1,5 +1,6 @@
+import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
 import { attributeTransaction, auditActor } from '@gcs-ssc-portal-portail/audit'
-import { createError, getHeader, getRequestHeaders } from 'h3'
+import { getHeader, getRequestHeaders } from 'h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { getAuthDb, getAuthRuntime } from './runtime'
@@ -22,7 +23,7 @@ export async function requireIdentity(event: H3Event, transaction?: PoolClient) 
   }
 
   const identity = await pending
-  if (!identity) throw createError({ statusCode: 401, statusMessage: 'Sign-in required' })
+  if (!identity) throwApiError(401, 'Sign-in required')
 
   auditActor(event, identity.user.id)
 
@@ -31,7 +32,7 @@ export async function requireIdentity(event: H3Event, transaction?: PoolClient) 
       'SELECT id FROM "session" WHERE id = $1 AND "userId" = $2 AND "expiresAt" > now() FOR SHARE',
       [identity.session.id, identity.user.id]
     )
-    if (!active.rowCount) throw createError({ statusCode: 401, statusMessage: 'Sign-in required' })
+    if (!active.rowCount) throwApiError(401, 'Sign-in required')
     await attributeTransaction(transaction, event, identity.user.id)
   }
   return identity.user
@@ -39,7 +40,7 @@ export async function requireIdentity(event: H3Event, transaction?: PoolClient) 
 
 export function requireSameOrigin(event: H3Event) {
   if (!getAuthRuntime().origins.includes(getHeader(event, 'origin') ?? '')) {
-    throw createError({ statusCode: 403, statusMessage: 'Invalid request origin' })
+    throwApiError(403, 'Invalid request origin')
   }
 }
 

@@ -29,6 +29,7 @@
       "name": "@gcs-ssc-portal-portail/admin",
       "dependencies": {
         "@gcds-core/components": "1.7.0",
+        "@gcs-ssc-portal-portail/api-errors": "workspace:*",
         "@gcs-ssc-portal-portail/audit": "workspace:*",
         "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
@@ -48,6 +49,19 @@
         "typescript": "^5.9.3",
         "vue-tsc": "^3.3.13",
       },
+    },
+    "packages/api-errors": {
+      "name": "@gcs-ssc-portal-portail/api-errors",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.3.6",
+      },
+      "peerDependencies": {
+        "h3": "^1.15.0",
+      },
+      "optionalPeers": [
+        "h3",
+      ],
     },
     "packages/audit": {
       "name": "@gcs-ssc-portal-portail/audit",
@@ -82,6 +96,7 @@
       "name": "@gcs-ssc-portal-portail/portal",
       "dependencies": {
         "@gcds-core/components": "1.7.0",
+        "@gcs-ssc-portal-portail/api-errors": "workspace:*",
         "@gcs-ssc-portal-portail/audit": "workspace:*",
         "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
@@ -263,6 +278,8 @@
     "@gcds-core/components": ["@gcds-core/components@1.7.0", "", { "dependencies": { "@tanstack/table-core": "^8.21.3" } }, "sha512-F2Y+v14L85CE1uGgQsJWjMwqj34ijDn6trFzIeNfS3xOQYgJPzbEpGuMjfJzdGxisfX6c9dY+FLf+tgkxT42nQ=="],
 
     "@gcs-ssc-portal-portail/admin": ["@gcs-ssc-portal-portail/admin@workspace:admin"],
+
+    "@gcs-ssc-portal-portail/api-errors": ["@gcs-ssc-portal-portail/api-errors@workspace:packages/api-errors"],
 
     "@gcs-ssc-portal-portail/audit": ["@gcs-ssc-portal-portail/audit@workspace:packages/audit"],
 

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
+const apiErrorSources = 'packages/api-errors/{index,server/h3}.ts'
 const floors = { lines: 80, statements: 80, functions: 80, branches: 80 }
 const formSources = 'packages/forms/src/{builder,json,money,preview-presentation}.ts'
 const authorizationSources = 'packages/authorization/src/**/*.ts'
@@ -11,10 +12,10 @@ export default defineConfig({
   resolve: { alias: { 'bun:test': 'vitest' } },
   test: {
     allowOnly: false,
-    include: ['packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts'],
+    include: ['packages/api-errors/tests/**/*.test.ts', 'packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources],
+      include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources, apiErrorSources],
       reporter: ['text', 'json-summary'],
       thresholds: {
         ...floors,
@@ -22,7 +23,8 @@ export default defineConfig({
         [formSources]: floors,
         [adminSources]: floors,
         [portalSources]: floors,
-        [recordIdSources]: floors
+        [recordIdSources]: floors,
+        [apiErrorSources]: floors
       }
     }
   }

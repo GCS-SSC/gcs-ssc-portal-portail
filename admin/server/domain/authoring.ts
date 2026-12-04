@@ -252,7 +252,9 @@ export const saveForm = defineEventHandler(async event => {
   const formId = param(event, 'formId')
   const input = await body(event, formRequest)
   const validated = validateDefinition(input.definition, null)
-  if (validated.kind === 'invalid') fail(422, 'Form definition is invalid', validated.issues)
+  if (validated.kind === 'invalid') fail(422, 'Form definition is invalid', {
+    details: validated.issues.map(issue => ({ ...issue, path: issue.path.join('.') })),
+  })
   return transaction(getAuthDb(), async db => {
     await lock(db, 'agency', agencyId)
     await requireAdminAccess(event, { action: 'write', agencyId }, db)
@@ -305,7 +307,7 @@ async function deliver(db: PoolClient, job: Job, retry: boolean) {
     })
   } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 409) throw error
-    fail(503, 'Portal readback unavailable', { publicationId: payload.publicationId })
+    fail(503, 'Portal readback unavailable', { code: 'PUBLICATION_READBACK_UNAVAILABLE' })
   }
   if (readback) {
     exact(readback, { payload, sequence })

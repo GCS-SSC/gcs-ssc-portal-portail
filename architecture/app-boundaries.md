@@ -13,7 +13,7 @@
 
 ## HTTP API v1
 
-Admin and Portal keep their API handlers under `server/api/v1/` and mount them at `/v1/<endpoint>` on each app's own origin. Better Auth uses `/v1/auth` in both apps. The GCS connector calls Admin at `/v1/integration`. Clients can send `Accept: application/json` to request JSON errors. The authorization lint enforces handler placement and the exact Better Auth delegation.
+Admin and Portal keep their API handlers under `server/api/v1/` and mount them at `/v1/<endpoint>` on each app's own origin. Better Auth uses `/v1/auth` in both apps. The GCS connector calls Admin at `/v1/integration`. Clients can send `Accept: application/json` to request JSON errors. The authorization lint enforces handler placement and the exact Better Auth delegation. See the [API error contract](api-errors.md) for the shared package and recovery boundaries.
 
 | Actor and starting state | Entry and transition | Result and exits |
 | --- | --- | --- |

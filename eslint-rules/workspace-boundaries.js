@@ -7,13 +7,14 @@ const authorizationConstants = new Set(['adminRoles', 'integrationOperations', '
 
 export const isBrowserSource = path => {
   const [owner, directory, surface] = path.split('/')
-  if (isWithin(path, 'packages/authorization') || isWithin(path, 'packages/audit')) return false
+  if (isWithin(path, 'packages/authorization') || isWithin(path, 'packages/audit') ||
+    isWithin(path, 'packages/api-errors/server') || isWithin(path, 'packages/api-errors/tests')) return false
   if (owner === 'packages' || owner === 'shared') return true
   if (owner === 'extensions') return ['app', 'client'].includes(surface)
   return apps.has(owner) && ['app', 'shared'].includes(directory)
 }
 
-const isServerModule = specifier => isWithin(specifier, scope + 'audit') || isBuiltin(specifier) || specifier.startsWith('node:') ||
+const isServerModule = specifier => isWithin(specifier, scope + 'audit') || isWithin(specifier, scope + 'api-errors/h3') || isBuiltin(specifier) || specifier.startsWith('node:') ||
   isWithin(specifier, '#server') || isWithin(specifier, '#internal/nitro') ||
   isWithin(specifier, '@gcs-ssc/extensions/server') ||
   serverPackages.some(name => isWithin(specifier, name)) ||

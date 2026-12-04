@@ -274,3 +274,12 @@ test('browser links use localized pages and translated detail paths retain ID ch
   await check('admin/app/example.ts', "navigateTo('/fr/workspace')", [presentation('locale')])
   await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-claims___fr', query: { submission: routeRecordId('forecast', id) } })", [presentation('prefix')])
 })
+
+test('the error decoder is browser-safe and the H3 adapter stays server-only', async () => {
+  await check('portal/app/domain/errors.ts', "import { readApiError } from '@gcs-ssc-portal-portail/api-errors'")
+  await check('portal/app/domain/errors.ts', "import { createApiError } from '@gcs-ssc-portal-portail/api-errors/h3'",
+    [['local/workspace-boundaries', 'server']])
+  await check('packages/api-errors/index.ts', "export { createApiError } from './server/h3'",
+    [['local/workspace-boundaries', 'server']])
+  await check('packages/api-errors/server/h3.ts', "import { createError } from 'h3'")
+})

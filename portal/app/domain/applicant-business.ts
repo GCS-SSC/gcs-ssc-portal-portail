@@ -1,3 +1,4 @@
+import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
 import { z } from 'zod'
 import { answersSchema, financialConfigSchema, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyAnswers } from '@gcs-ssc-portal-portail/forms'
@@ -146,7 +147,7 @@ export function applicantEndpoint(target: ApplicantTarget, suffix: string, query
 }
 
 export function applicantStatus(error: unknown) {
-  return error instanceof Error && 'statusCode' in error ? error.statusCode : undefined
+  return readApiError(error).status
 }
 
 export function recordPath(publication: ApplicantPublication) {

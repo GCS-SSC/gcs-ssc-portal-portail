@@ -1,4 +1,5 @@
-import { createError, getHeader, getRouterParam } from 'h3'
+import { throwApiError as fail, validationDetails } from '@gcs-ssc-portal-portail/api-errors/h3'
+import { getHeader, getRouterParam } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
@@ -9,13 +10,15 @@ export const sequence = z.number().int().nonnegative().max(2147483647)
 export const cursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
   .refine(value => BigInt(value) <= 9223372036854775807n)
 
-export function fail(statusCode: number, statusMessage: string, data?: unknown): never {
-  throw createError({ statusCode, statusMessage, data })
-}
+export { fail }
 
 export function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input)
-  if (!result.success) fail(400, 'Invalid request', result.error.issues)
+  if (!result.success) fail(400, 'Invalid request', {
+    code: 'VALIDATION_FAILED',
+    translation: { key: 'apiErrors.validation.failed' },
+    details: validationDetails(result.error.issues.map(({ path, code }) => ({ path, code }))),
+  })
   return result.data
 }
 

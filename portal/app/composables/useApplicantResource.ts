@@ -1,3 +1,4 @@
+import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
 import type { ZodType } from 'zod'
 
 export function useApplicantResource<T>(url: MaybeRefOrGetter<string | undefined>, schema: ZodType<T>) {
@@ -24,7 +25,8 @@ export function useApplicantResource<T>(url: MaybeRefOrGetter<string | undefined
     } catch (error) {
       if (request.signal.aborted) return
       data.value = undefined
-      status.value = error instanceof Error && 'statusCode' in error && [403, 404].some(code => code === error.statusCode)
+      const { status: requestStatus } = readApiError(error)
+      status.value = requestStatus === 403 || requestStatus === 404
         ? 'unavailable' : 'error'
     }
   }

@@ -14,6 +14,7 @@
   "dependencies": {
     "@gcds-core/components": "1.7.0",
     "@gcs-ssc-portal-portail/audit": "workspace:*",
+    "@gcs-ssc-portal-portail/api-errors": "workspace:*",
     "@gcs-ssc-portal-portail/authorization": "workspace:*",
     "@gcs-ssc-portal-portail/forms": "workspace:*",
     "@gcs-ssc-portal-portail/record-ids": "workspace:*",

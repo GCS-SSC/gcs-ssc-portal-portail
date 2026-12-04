@@ -8,6 +8,7 @@
 
 - [Delivery status](delivery-status.md): historical checks, browser coverage, and pending Admin verification.
 - [App boundaries](app-boundaries.md): ownership, runtime and deployment.
+- [API errors](api-errors.md) covers the portable GCS-compatible payload, client decoding and backport integration.
 - [Portal scope](portal-scope.md): approved journeys, delivery stages, and exclusions.
 - [Administration scope](admin-scope.md): approved agency setup, delegation, forms, organization links, and routes.
 - [Administration funding](admin-funding.md) covers the catalogue, agreement context, source records, and local edits.

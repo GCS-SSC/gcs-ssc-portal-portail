@@ -1,6 +1,7 @@
+import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
 import { attributeTransaction, auditActor } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
-import { createError, getHeader } from 'h3'
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { adminAccessAllowed } from '@gcs-ssc-portal-portail/authorization'
@@ -27,11 +28,11 @@ export async function requireAdminAccess(event: H3Event, access: AdminAccess, tr
   }
 
   if (!adminAccessAllowed(access, { isRoot, grant })) {
-    throw createError({ statusCode: 403, statusMessage: 'Admin access denied' })
+    throwApiError(403, 'Admin access denied')
   }
   if ('agencyId' in access) {
     const agency = await db.query<{ source: AgencySource }>('SELECT source FROM admin_agency WHERE id = $1', [access.agencyId])
-    if (!agency.rows[0]) throw createError({ statusCode: 404, statusMessage: 'Agency not found' })
+    if (!agency.rows[0]) throwApiError(404, 'Agency not found')
     return { userId: user.id, isRoot, agencySource: agency.rows[0].source }
   }
   return { userId: user.id, isRoot }
@@ -44,7 +45,7 @@ export function integrationTokenHash(token: string): string {
 export async function requireIntegrationAccess(event: H3Event, operation: IntegrationOperation, transaction?: PoolClient) {
   const authorization = getHeader(event, 'authorization')
   const token = /^Bearer (gcs_[A-Za-z0-9_-]{43})$/i.exec(authorization ?? '')?.[1]
-  if (!token) throw createError({ statusCode: 401, statusMessage: 'Integration key required' })
+  if (!token) throwApiError(401, 'Integration key required')
   const db = transaction ?? getAuthDb()
 
   const { rows } = await db.query<{
@@ -58,9 +59,9 @@ export async function requireIntegrationAccess(event: H3Event, operation: Integr
     [integrationTokenHash(token)]
   )
   const key = rows[0]
-  if (!key) throw createError({ statusCode: 401, statusMessage: 'Invalid integration key' })
+  if (!key) throwApiError(401, 'Invalid integration key')
   if (!key.operations.includes(operation)) {
-    throw createError({ statusCode: 403, statusMessage: 'Integration operation denied' })
+    throwApiError(403, 'Integration operation denied')
   }
   const actorId = 'integration:' + key.keyId
   auditActor(event, actorId)

@@ -1,3 +1,4 @@
+import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
 import { z } from 'zod'
 import { adminProfile } from '~/domain/production'
 
@@ -17,8 +18,7 @@ export async function adminRequest<T>(path: string, schema: z.ZodType<T>, option
 }
 
 export function adminFailure(error: unknown) {
-  const status = z.object({ statusCode: z.number() }).safeParse(error)
-  switch (status.data?.statusCode) {
+  switch (readApiError(error).status) {
     case 400: case 422: return 'invalid'
     case 401: return 'expired'
     case 403: return 'forbidden'

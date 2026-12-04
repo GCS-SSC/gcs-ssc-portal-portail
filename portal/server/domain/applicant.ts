@@ -1,3 +1,4 @@
+import type { ApiErrorDetail } from '@gcs-ssc-portal-portail/api-errors'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { defineEventHandler, getQuery } from 'h3'
@@ -293,7 +294,7 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
   if (input.length !== bundle.forms.length) fail(400, 'Answers must match the ordered bundle')
   const signatures: unknown[] = []
   const advisories = []
-  const issues = []
+  const issues: ApiErrorDetail[] = []
   const items = []
   for (const [index, form] of bundle.forms.entries()) {
     const entry = input[index]
@@ -317,12 +318,16 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
         balanceContext = year
         const financial = assessFinancial(question, raw, year)
         signatures.push(financial.signature)
-        if (financial.issues.length) issues.push({ formId: form.formId, answerId, issues: financial.issues })
+        for (const issue of financial.issues) {
+          issues.push({ path: `forms.${index}.answers.${answerId}.${issue.path}`, code: issue.code, message: 'Check this financial value.' })
+        }
         if (financial.advisories.length) advisories.push({ formId: form.formId, answerId, issues: financial.advisories })
         if (!financial.issues.length && raw) delivery = nativeDelivery(question, raw, current, year, timestamp)
       }
     }
-    if (Object.keys(checked.errors).length) issues.push({ formId: form.formId, errors: checked.errors })
+    for (const [answerId, code] of Object.entries(checked.errors)) {
+      issues.push({ path: `forms.${index}.answers.${answerId}`, code, message: 'Check this answer.' })
+    }
     items.push({
       itemId: form.formId, formId: form.formId, formRevision: form.revision, definition: form.definition, answers: checked.answers,
       attachments, delivery, balanceContext,
@@ -431,7 +436,7 @@ export const reviewDraft = defineEventHandler(event => applicantWrite(event, rev
   if (!draft) fail(404, 'Draft not found')
   if (draft.revision !== input.expectedRevision || draft.submitted_revision || draft.cancelled) fail(409, 'Draft revision changed')
   const checked = await validateDraft(db, scope, current, draft, new Date().toISOString())
-  if (checked.issues.length) fail(422, 'Validate answers before review', checked.issues)
+  if (checked.issues.length) fail(422, 'Validate answers before review', { details: checked.issues })
   await db.query('UPDATE business.drafts SET review_token=$2 WHERE id=$1', [draft.id, checked.token])
   return { reviewToken: checked.token, advisories: checked.advisories }
 }))
@@ -446,7 +451,7 @@ export const submitDraft = defineEventHandler(event => applicantWrite(event, sub
   const submittedAt = new Date().toISOString()
   const checked = await validateDraft(db, scope, current, draft, submittedAt)
   if (checked.token !== input.reviewToken) fail(409, 'Relevant balances changed. Review the draft again')
-  if (checked.issues.length) fail(422, 'Validate answers before submitting', checked.issues)
+  if (checked.issues.length) fail(422, 'Validate answers before submitting', { details: checked.issues })
   let submission: Submission | undefined
   if (draft.submission_id && draft.correction_sequence) {
     const previous = await getSubmission(db, scope, draft.submission_id, true)
