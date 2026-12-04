@@ -123,6 +123,10 @@ const key = await admin.request('/v1/access/keys', { method: 'POST', status: 201
 } })
 assert.equal(typeof key.token, 'string')
 const extension = new RuntimeClient(adminOrigin, key.token)
+await admin.request(integrationPath + '/connection', { status: 401 })
+assert.deepEqual(await extension.request(integrationPath + '/connection'), {
+  agencyId, connectionId, agencyName: { en: 'Test Agency', fr: 'Agence de test' }
+})
 const agreement = {
   kind: 'agreement', title: { en: 'Test Agreement', fr: 'Entente de test' },
   streamId: '201', opensAt: '2026-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z', proponentIds: [proponentId],
@@ -944,6 +948,7 @@ assert.deepEqual(await applicant.request(applicantApplication + '?revision=1'), 
 
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })
+await extension.request(integrationPath + '/connection', { status: 401 })
 process.stdout.write('Scoped publication, source refresh, recovery after failure, applicant submission, immutable history, exact Claim and quarterly amounts, balance re-review, return pickup, information replies, linked opportunity delivery and retirement, export, receipt replay and revocation passed.\n')
 
 const auditAdmin = new Pool({ connectionString: process.env.ADMIN_MIGRATION_DATABASE_URL })
