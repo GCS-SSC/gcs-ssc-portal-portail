@@ -946,6 +946,42 @@ await waitForSharedCatalogue(false, 'opportunity retirement')
 await applicant.request(opportunityPath + '/publication', { status: 404 })
 assert.deepEqual(await applicant.request(applicantApplication + '?revision=1'), archivedApplication)
 
+const snapshotDatabase = new Pool({ connectionString: process.env.ADMIN_MIGRATION_DATABASE_URL })
+try {
+  const activeRevision = async () => (await snapshotDatabase.query(
+    'SELECT max(revision) AS revision FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2',
+    [agencyId, connectionId]
+  )).rows[0].revision
+  const priorRevision = await activeRevision()
+  const sourceRevision = priorRevision + 1
+  const batchId = 'staged-' + fixture
+  const pageCount = 2
+  const stage = (request: Record<string, unknown>, status = 200) =>
+    extension.request(integrationPath + '/context-snapshots', {
+      method: 'POST', status, body: { batchId, sourceRevision, pageCount, ...request }
+    })
+  const pageOne = { kind: 'page', pageIndex: 0, contexts: Array.from({ length: 100 }, (_, index) => ({
+    id: String(8000 + index), context: agreement
+  })) }
+  const pageTwo = { kind: 'page', pageIndex: 1, contexts: [{ id: contextId, context: agreement }] }
+  await stage(pageOne)
+  await stage(pageOne)
+  await stage({ ...pageOne, contexts: pageOne.contexts.slice(1) }, 409)
+  await stage({ kind: 'finalize' }, 409)
+  assert.equal(await activeRevision(), priorRevision)
+  await stage(pageTwo)
+  assert.equal(await activeRevision(), priorRevision)
+  assert.deepEqual(await stage({ kind: 'finalize' }), { batchId, sourceRevision })
+  assert.equal(await activeRevision(), sourceRevision)
+  assert.equal((await snapshotDatabase.query(
+    'SELECT count(*)::integer AS count FROM business.contexts WHERE agency_id=$1 AND source_id=$2 AND revision=$3',
+    [agencyId, 'gcs:' + connectionId, sourceRevision]
+  )).rows[0].count, 101)
+  await stage(pageOne)
+  assert.deepEqual(await stage({ kind: 'finalize' }), { batchId, sourceRevision })
+} finally {
+  await snapshotDatabase.end()
+}
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await extension.request(integrationPath + '/submissions', { status: 401 })
 await extension.request(integrationPath + '/connection', { status: 401 })

@@ -26,11 +26,20 @@ type Job = { sequence: number; request: unknown; payload: Publication; delivered
 const manualContext = z.strictObject({ expectedRevision: sequence, context })
   .refine(({ context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined,
     'Manual context cannot include native applications')
+const contextItems = z.array(z.strictObject({ id, context }))
+const uniqueContexts = (items: z.infer<typeof contextItems>) => new Set(items.map(item => item.id)).size === items.length
+const batchIdentity = { batchId: id, sourceRevision: revision }
 const gcsContext = z.strictObject({
-  batchId: id, sourceRevision: revision,
-  contexts: z.array(z.strictObject({ id, context })).max(100),
-}).refine(value => new Set(value.contexts.map(item => item.id)).size === value.contexts.length,
-  'Context IDs must be unique in a batch')
+  ...batchIdentity, contexts: contextItems.max(100).refine(uniqueContexts),
+})
+const snapshotIdentity = { ...batchIdentity, pageCount: z.number().int().min(1).max(256) }
+const snapshotRequest = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('page'), ...snapshotIdentity, pageIndex: z.number().int().min(0).max(255),
+    contexts: contextItems.min(1).max(100).refine(uniqueContexts),
+  }).refine(input => input.pageIndex < input.pageCount),
+  z.strictObject({ kind: z.literal('finalize'), ...snapshotIdentity }),
+])
 const linkRequest = link.omit({ id: true, revision: true }).extend({ expectedRevision: sequence })
 const formRequest = z.strictObject({ expectedRevision: sequence, definition: designerSurveySchema })
 const publishRequest = z.strictObject({
@@ -169,34 +178,108 @@ export const pushContext = defineEventHandler(async event => {
     const access = await requireIntegrationAccess(event, 'context:write', db)
     if (access.agencyId !== agencyId) fail(409, 'Connection scope changed')
     const { connectionId } = access
-    const old = (await db.query<{ payload: unknown }>(
-      'SELECT payload FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 AND batch_id=$3',
-      [agencyId, connectionId, input.batchId],
-    )).rows[0]
-    if (old) exact(old.payload, input)
-    else {
-      const latest = (await db.query<{ revision: number }>(
-        'SELECT revision FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 ORDER BY revision DESC LIMIT 1',
-        [agencyId, connectionId],
-      )).rows[0]
-      if (input.sourceRevision <= (latest?.revision ?? 0)) fail(409, 'Source revision is stale')
-      await db.query('INSERT INTO business.context_batches VALUES ($1,$2,$3,$4,$5)',
-        [agencyId, connectionId, input.batchId, input.sourceRevision, JSON.stringify(input)])
-      for (const item of input.contexts) {
-        const prior = (await db.query<ContextRow>(
-          'SELECT revision, context FROM business.contexts WHERE agency_id=$1 AND source_id=$2 AND context_id=$3 ORDER BY revision DESC LIMIT 1',
-          [agencyId, `gcs:${connectionId}`, item.id],
-        )).rows[0]
-        if (prior && prior.context.kind !== item.context.kind) fail(409, 'Context kind cannot change')
-        await db.query('INSERT INTO business.contexts VALUES ($1,$2,$3,$4,$5)',
-          [agencyId, `gcs:${connectionId}`, input.sourceRevision, item.id, JSON.stringify(item.context)])
-      }
-      await queueSourceRefresh(db, agencyId, connectionId, input)
-      await auditAdminAccess(db, { actorId: access.keyId, action: 'context.sync', targetId: input.batchId, agencyId })
-    }
-    return { batchId: input.batchId, sourceRevision: input.sourceRevision }
+    return publishContextBatch(db, agencyId, connectionId, access.keyId, input)
   })
 })
+
+async function publishContextBatch(
+  db: PoolClient, agencyId: string, connectionId: string, keyId: string, input: z.infer<typeof gcsContext>,
+) {
+  const old = (await db.query<{ payload: unknown }>(
+    'SELECT payload FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 AND batch_id=$3',
+    [agencyId, connectionId, input.batchId],
+  )).rows[0]
+  if (old) exact(old.payload, input)
+  else {
+    const latest = (await db.query<{ revision: number }>(
+      'SELECT revision FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 ORDER BY revision DESC LIMIT 1',
+      [agencyId, connectionId],
+    )).rows[0]
+    if (input.sourceRevision <= (latest?.revision ?? 0)) fail(409, 'Source revision is stale')
+    await db.query('INSERT INTO business.context_batches VALUES ($1,$2,$3,$4,$5)',
+      [agencyId, connectionId, input.batchId, input.sourceRevision, JSON.stringify(input)])
+    const source = `gcs:${connectionId}`
+    const encoded = JSON.stringify(input.contexts)
+    const changedKind = await db.query(
+      `SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS incoming(id text, context jsonb)
+       JOIN LATERAL (SELECT context FROM business.contexts
+         WHERE agency_id=$1 AND source_id=$2 AND context_id=incoming.id ORDER BY revision DESC LIMIT 1) prior ON true
+       WHERE prior.context->>'kind' <> incoming.context->>'kind' LIMIT 1`,
+      [agencyId, source, encoded],
+    )
+    if (changedKind.rowCount) fail(409, 'Context kind cannot change')
+    await db.query(
+      `INSERT INTO business.contexts
+       SELECT $1,$2,$3,incoming.id,incoming.context FROM jsonb_to_recordset($4::jsonb) AS incoming(id text, context jsonb)`,
+      [agencyId, source, input.sourceRevision, encoded],
+    )
+    await db.query('DELETE FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2 AND revision<$3',
+      [agencyId, connectionId, input.sourceRevision])
+    await queueSourceRefresh(db, agencyId, connectionId, input)
+    await auditAdminAccess(db, { actorId: keyId, action: 'context.sync', targetId: input.batchId, agencyId })
+  }
+  return { batchId: input.batchId, sourceRevision: input.sourceRevision }
+}
+
+export const pushContextSnapshot = defineEventHandler(async event => {
+  const { agencyId } = await requireIntegrationAccess(event, 'context:write')
+  const input = await body(event, snapshotRequest)
+  return transaction(getAuthDb(), async db => {
+    await lock(db, 'agency', agencyId)
+    const access = await requireIntegrationAccess(event, 'context:write', db)
+    if (access.agencyId !== agencyId) fail(409, 'Connection scope changed')
+    const scope = [agencyId, access.connectionId]
+    const identity = { batchId: input.batchId, sourceRevision: input.sourceRevision }
+    const published = (await db.query<{ revision: number; batch_id: string }>(
+      'SELECT revision, batch_id FROM business.context_batches WHERE agency_id=$1 AND connection_id=$2 ORDER BY revision DESC LIMIT 1',
+      scope,
+    )).rows[0]
+    if (published && (published.revision > input.sourceRevision
+      || (published.revision === input.sourceRevision && published.batch_id !== input.batchId))) fail(409, 'Source revision is stale')
+
+    const staged = (await db.query<{ revision: number; batch_id: string; page_count: number }>(
+      'SELECT revision, batch_id, page_count FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2 LIMIT 1',
+      scope,
+    )).rows[0]
+    const sameBatch = staged?.revision === input.sourceRevision
+    if (staged && (staged.revision > input.sourceRevision || (sameBatch
+      && (staged.batch_id !== input.batchId || staged.page_count !== input.pageCount)))) fail(409, 'Snapshot identity changed')
+
+    if (input.kind === 'page') {
+      if (!sameBatch) {
+        if (published?.revision === input.sourceRevision) fail(409, 'Published revision has no staged pages')
+        await db.query('DELETE FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2', scope)
+      }
+      const previous = (await db.query<{ contexts: unknown }>(
+        'SELECT contexts FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2 AND page_index=$3',
+        [...scope, input.pageIndex],
+      )).rows[0]
+      if (previous) exact(previous.contexts, input.contexts)
+      else {
+        const encoded = JSON.stringify(input.contexts)
+        const bytes = Buffer.byteLength(encoded)
+        const { rows: [size] } = await db.query<{ bytes: number }>(
+          'SELECT coalesce(sum(bytes),0)::integer AS bytes FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2', scope,
+        )
+        if ((size?.bytes ?? 0) + bytes > 64 * 1024 * 1024) fail(413, 'Staged snapshot exceeds limit')
+        await db.query('INSERT INTO business.context_snapshot_pages VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [...scope, input.batchId, input.sourceRevision, input.pageIndex, input.pageCount, encoded, bytes])
+      }
+      return { ...identity, pageIndex: input.pageIndex }
+    }
+
+    if (!sameBatch) fail(409, 'Snapshot has no staged pages')
+    const pages = (await db.query<{ contexts: z.infer<typeof contextItems> }>(
+      'SELECT contexts FROM business.context_snapshot_pages WHERE agency_id=$1 AND connection_id=$2 ORDER BY page_index',
+      scope,
+    )).rows
+    if (pages.length !== input.pageCount) fail(409, 'Snapshot pages are incomplete')
+    const contexts = pages.flatMap(page => page.contexts)
+    if (!uniqueContexts(contexts)) fail(409, 'Context IDs must be unique across snapshot pages')
+    return publishContextBatch(db, agencyId, access.connectionId, access.keyId, { ...identity, contexts })
+  })
+})
+
 
 export const saveLink = defineEventHandler(async event => {
   requireSameOrigin(event)

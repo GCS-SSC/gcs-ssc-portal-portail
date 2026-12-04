@@ -51,6 +51,7 @@ Agree on a machine-readable API contract before wiring the UI. The first contrac
 | Proposed Admin integration route | Contract to settle in Phase 0 |
 | --- | --- |
 | `GET /v1/integration/connection` | With a valid key that grants `submissions:read`, return its bound connection ID, Agency ID and bilingual Agency name. Missing, revoked or unauthorized keys fail before any Agency details are returned. |
+| `POST /v1/integration/context-snapshots` | Stage up to 100 contexts per 4 MiB page. Finalize after all numbered pages arrive. An incomplete or conflicting snapshot leaves current publication active. The endpoint uses the same agency-scoped write grant and atomically records the complete batch and its publication work. |
 | `POST /v1/integration/context-batches` | Supply source revision, replay key and bounded typed records. Return the accepted revision and per-record validation errors. Define explicit source retirement and keep the last valid publication active. |
 | `GET /v1/integration/submissions` | Read a page of immutable exports for the authenticated connection. Return a continuation and stable submission/item/revision keys. Support replay after importer restart without losing commits. |
 | `GET /v1/integration/submissions/:id` | Return the scoped evidence for an exact revision. Resolve attachment access from that same revision and connection. |
