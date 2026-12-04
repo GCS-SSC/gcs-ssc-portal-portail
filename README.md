@@ -4,7 +4,7 @@ Administration and Portal are independent Nuxt apps. The [GCS-SSC extension](ext
 
 ## Develop locally
 
-Use a Git credential with access to this repository and [GCS-SSC/gcs-packages](https://github.com/GCS-SSC/gcs-packages). Clone with the pinned packages, then install from the root with Bun 1.3.13 or later and Node.js 24.
+Use a Git credential with access to this repository. The [GCS-SSC/gcs-packages submodule](https://github.com/GCS-SSC/gcs-packages) can be cloned anonymously. Clone recursively, then install from the root with Bun 1.3.13 or later and Node.js 24.
 
 ```bash
 git clone --recurse-submodules https://github.com/GCS-SSC/gcs-ssc-portal-portail.git

@@ -16,7 +16,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-          token: ${{ secrets.GCS_PACKAGES_READ_TOKEN }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24

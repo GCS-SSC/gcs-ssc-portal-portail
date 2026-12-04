@@ -1,14 +1,14 @@
 # Shared packages
 
-The private [GCS-SSC/gcs-packages repository](https://github.com/GCS-SSC/gcs-packages) owns the reusable packages. Portal pins a commit at `packages/`. The original `@gcs-ssc-portal-portail/*` package names and exports remain the workspace interface. Both apps declare the five runtime packages they consume: API errors, audit, authorization, forms, and record IDs. The root workspace also selects the ESLint plugin and uses forms and record IDs for verification. The extension remains an independent consumer of the public GCS SDK.
+The public [GCS-SSC/gcs-packages repository](https://github.com/GCS-SSC/gcs-packages) owns the reusable packages. Portal pins a commit at `packages/`. The original `@gcs-ssc-portal-portail/*` package names and exports remain the workspace interface. Both apps declare the five runtime packages they consume: API errors, audit, authorization, forms, and record IDs. The root workspace also selects the ESLint plugin and uses forms and record IDs for verification. The extension remains an independent consumer of the public GCS SDK.
 
-The extraction includes every workspace found under `packages/` at Portal commit `0cb12ba`. Portal has no repository-wide license. The extraction preserves private access and the forms vendor's MIT notice and provenance. [Shared workspace inventory](../packages/README.md)
+The extraction includes every workspace found under `packages/` at Portal commit `0cb12ba`. Portal has no repository-wide license. The shared repository retains the forms vendor's MIT notice and provenance. [Shared workspace inventory](../packages/README.md)
 
 ## Build from a pinned checkout
 
-Build jobs need Git access to both private repositories. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)
+Build jobs need Git access to Portal. Git fetches the public submodule anonymously. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)
 
-GitHub Actions uses `GCS_PACKAGES_READ_TOKEN` for recursive checkout. Configure that Actions secret with a fine-grained credential granted Contents read access to both Portal and the shared repo. The workflow discards checkout credentials before executing project scripts. For repository-hosted CI, use branches in the parent repository so the checkout secret is available to the job.
+GitHub Actions uses its built-in read-only token to check out Portal and fetches the public submodule during recursive checkout. The workflow discards checkout credentials before executing project scripts.
 
 Publish changes to the shared repository before pinning them here. Check out the published commit in `packages/`, run `bun install` to update the consumer lockfile if dependencies changed, and commit the gitlink and any lockfile changes together. An ordinary `git submodule update --init --recursive` restores the recorded version.
 
