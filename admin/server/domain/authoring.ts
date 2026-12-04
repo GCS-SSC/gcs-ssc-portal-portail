@@ -23,6 +23,13 @@ type ContextRow = { revision: number; context: Context }
 type Link = z.infer<typeof link>
 type Job = { sequence: number; request: unknown; payload: Publication; delivered_at: Date | null; terminal_error: string | null }
 
+async function agreementFundingOrganization(db: PoolClient, agencyId: string) {
+  const { rows } = await db.query<{ en: string; fr: string }>(
+    'SELECT name_en AS en, name_fr AS fr FROM admin_agency WHERE id=$1', [agencyId],
+  )
+  return rows[0]
+}
+
 const manualContext = z.strictObject({ expectedRevision: sequence, context })
   .refine(({ context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined,
     'Manual context cannot include native applications')
@@ -403,6 +410,7 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
         programId: context.program?.id ?? (stream ? stream.parentId ?? undefined : undefined), streamId: context.streamId }]
     }), input.audience)
     if (!targets?.length) fail(422, 'Audience has no linked agreements or agreement numbers are unknown or ambiguous')
+    const fundingOrganization = await agreementFundingOrganization(db, agencyId)
     for (const target of targets) {
       const { mapping } = target
       const head = await publicationHead(db, agencyId, mapping)
@@ -410,7 +418,7 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
       const forms = bundles.find(bundle => bundle.subject === 'agreement')?.forms ?? []
       const publicationId = 'other-' + createHash('sha256').update(JSON.stringify([input.commandId, mapping.id])).digest('hex')
       const payload = publication.parse({
-        formatVersion: 1, agencyId, publicationId, contextRevision: target.revision, link: mapping, context: target.context,
+        formatVersion: 1, agencyId, publicationId, contextRevision: target.revision, link: mapping, context: target.context, fundingOrganization,
         bundles: [...bundles.filter(bundle => bundle.subject !== 'agreement'), {
           subject: 'agreement', forms: [...forms.filter(form => form.formId !== input.form.formId),
             { ...input.form, definition, otherForm: { maxRuns: input.maxRuns, category: selectedCategory } }],
@@ -496,6 +504,7 @@ export const createPublication = defineEventHandler(async event => {
     const payload = publication.parse({
       formatVersion: 1, agencyId, publicationId: input.publicationId, contextRevision: input.contextRevision,
       link: mapping, context: contextForPublication(source.context, mapping), bundles,
+      fundingOrganization: source.context.kind === 'agreement' ? await agreementFundingOrganization(db, agencyId) : undefined,
     })
     const inserted = (await db.query<Job>(
       'INSERT INTO business.publications (agency_id,publication_id,request,payload) VALUES ($1,$2,$3,$4) RETURNING *',

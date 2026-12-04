@@ -2,7 +2,7 @@ import { hashPassword } from 'better-auth/crypto'
 import { adminFixturePersonas, adminFixtureStaff, devFixturePassword, portalFixtureMembers, portalFixturePersonas } from '../dev-fixture'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
-import { demoMigration, seedManualCatalogue } from './browser-fixture'
+import { demoMigration, refreshSeededAgreementMetadata, seedManualCatalogue } from './browser-fixture'
 import { seedPortalLayouts } from './portal-layout-fixture'
 
 const local = process.argv[2] === '--local'
@@ -30,6 +30,8 @@ for (const app of ['admin', 'portal'] as const) {
         ON CONFLICT DO NOTHING RETURNING name`.execute(db)
       if (result.rows.length) {
         await demoMigration(app, password).up(db)
+      } else {
+        await refreshSeededAgreementMetadata(db, app)
       }
       if (local) {
         if (app === 'admin' && !result.rows.length) await seedManualCatalogue(db)

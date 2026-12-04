@@ -44,6 +44,11 @@ const facets = computed<Facet[]>(() => isAgreement.value ? [
     values: item => item.context.streamId && item.context.streamTitle
       ? [{ value: displayRecordId('agency', item.agencyId) + '.' + displayRecordId('stream', item.context.streamId), label: item.context.streamTitle[locale.value] }] : [],
   },
+  {
+    key: 'funder', label: t('Funding organization', 'Organisme de financement'),
+    values: item => item.fundingOrganization
+      ? localized('agency', [{ id: item.agencyId, title: item.fundingOrganization }]) : [],
+  },
 ] : [
   { key: 'applicants', label: t('Who can apply', 'Qui peut présenter une demande'), values: item => localized('record', item.context.information?.applicants) },
   { key: 'regions', label: t('Location', 'Lieu'), values: item => localized('record', item.context.information?.regions) },
@@ -59,12 +64,12 @@ function selected(key: string) {
   const value = route.query[key]
   return Array.isArray(value) ? value.filter(item => typeof item === 'string') : typeof value === 'string' ? [value] : []
 }
-const groups = computed(() => facets.value.flatMap(({ key, label, values }) => {
+const groups = computed(() => facets.value.map(({ key, label, values }) => {
   const options = new Map<string, { value: string; label: string }>()
   for (const item of props.items) {
     for (const choice of values(item)) options.set(choice.value, choice)
   }
-  return options.size || !isAgreement.value ? [{ key, label, options: [...options.values()], selected: selected(key) }] : []
+  return { key, label, options: [...options.values()], selected: selected(key) }
 }))
 function facts(item: ApplicantPublication): [string, string][] {
   const metadata: [string, string][] = []

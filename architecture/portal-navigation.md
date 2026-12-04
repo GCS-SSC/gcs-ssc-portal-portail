@@ -36,6 +36,11 @@ Run `bun run test:e2e portal-layouts.spec.ts` against both builds and disposable
 
 For local verification, run `bun run dev --app portal --seed` once and select **Portal Layout Workshop** after signing in. The additive fixture provides the same records, with owner, contributor and viewer access on local dev listeners. Repeat seeds preserve edited drafts and existing publication and receipt snapshots.
 
+- The agreement card follows the earlier catalogue design and displays localized program and stream names from the publication. The applicant can open the Community Access Society catalogue directly at `/agreements?organization=N-VXRP`, reload it, and open the agreement by keyboard. The existing search and empty-results paths remain available. The card adds no writes or actions. The disposable browser journey checks the card in English and French, including at 320px. Repeat seeding fills the missing titles on the original Community Access Society fixture publication. Existing draft and receipt snapshots are preserved.
+
+- The earlier static design specifies three collapsed agreement filters in this order: Program, Stream, and Funding organization. An applicant enters the authorized organization catalogue, opens a group, and selects one or more values. Choices within a group match any selected value, and groups combine. Filter choices persist in the URL through reload and clear without changing the selected organization. Combinations with no matches show the existing recovery message. Filter actions write no records.
+- Agreement publications can include the publishing agency’s bilingual name as `fundingOrganization`. Admin snapshots it when publishing. Portal builds filter options from authorized results, using the agency ID as the filter value. Publications without a funding organization name contribute no option to that group.
+
 ## Seeded development sign-in
 
 - The requested local persona journey starts signed out at `/` or a protected Portal route on a dev listener backed by the local seed database. The existing sign-in shell keeps its heading and actions. A labelled bilingual GC Design Select stages a fictional owner, contributor, or read-only member. The standard Sign in action creates a Better Auth session and opens Home or resumes the requested route. Sign out returns to the picker.

@@ -174,6 +174,7 @@ await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
 } })
 const received = await applicant.request(subjectPath + '/publication')
 assert.equal(received.publicationId, publicationId)
+assert.deepEqual(received.fundingOrganization, { en: 'Test Agency', fr: 'Agence de test' })
 
 const { id: draftId } = await applicant.request(subjectPath + '/drafts', { method: 'POST', body: {} })
 assert.match(draftId, /^[0-9]+$/)

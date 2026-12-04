@@ -56,6 +56,7 @@ export const otherForm = z.strictObject({ maxRuns: revision.nullable(), category
 export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema, otherForm: otherForm.optional() })).min(1) })
 export const publication = z.strictObject({
   formatVersion: z.literal(1), agencyId: id, publicationId: id, contextRevision: revision,
+  fundingOrganization: bilingual.optional(),
   link, context, bundles: z.array(bundle).max(3),
 }).refine(({ link, context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined
   || (link.active && link.connectionId !== null

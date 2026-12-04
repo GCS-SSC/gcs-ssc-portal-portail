@@ -10,15 +10,34 @@ const seededPublicationSequence = { agreement: 1, application: 2, sharedIntake: 
 const agencyId = '1301'
 const contextId = '1304'
 const streamId = '1307'
+const program = { id: '1309', title: { en: 'Community investment', fr: 'Investissement communautaire' } }
+const fundingOrganization = { en: 'Community Access Agency', fr: 'Agence d’accès communautaire' }
+const streamTitle = { en: 'Community access', fr: 'Accès communautaire' }
+
+export async function refreshSeededAgreementMetadata(db: Parameters<Migration['up']>[0], app: 'admin' | 'portal') {
+  const metadata = JSON.stringify({ program, streamTitle })
+  if (app === 'admin') {
+    await sql`UPDATE business.contexts SET context = context || ${metadata}::jsonb
+      WHERE agency_id = ${agencyId} AND source_id = 'manual' AND context_id = ${contextId} AND revision = 1
+        AND NOT (context ?| ARRAY['program', 'streamTitle'])`.execute(db)
+  }
+  const publicationId = app === 'admin' ? sql.ref('publication_id') : sql.ref('id')
+  await sql`UPDATE business.publications
+    SET payload = jsonb_set(payload, '{context}', (payload->'context') || ${metadata}::jsonb)
+    WHERE agency_id = ${agencyId} AND ${publicationId} = '1302' AND sequence = ${seededPublicationSequence.agreement}
+      AND NOT ((payload->'context') ?| ARRAY['program', 'streamTitle'])`.execute(db)
+  await sql`UPDATE business.publications SET payload = jsonb_set(payload, '{fundingOrganization}', ${JSON.stringify(fundingOrganization)}::jsonb)
+    WHERE agency_id = ${agencyId} AND ${publicationId} = '1302' AND sequence = ${seededPublicationSequence.agreement}
+      AND NOT (payload ? 'fundingOrganization')`.execute(db)
+}
+
 const agreementTitle = { en: 'Community access agreement', fr: 'Entente d’accès communautaire' }
 
 export async function seedManualCatalogue(db: Parameters<Migration['up']>[0]) {
   const catalogue = [
-    { id: '1309', kind: 'program', parentId: null, amountCents: null,
-      title: { en: 'Community investment', fr: 'Investissement communautaire' },
+    { ...program, kind: 'program', parentId: null, amountCents: null,
       description: { en: 'Funding for local services and infrastructure.', fr: 'Financement des services et infrastructures locaux.' } },
-    { id: streamId, kind: 'stream', parentId: '1309', amountCents: null,
-      title: { en: 'Community access', fr: 'Accès communautaire' } },
+    { id: streamId, kind: 'stream', parentId: program.id, amountCents: null, title: streamTitle },
     { id: contextId, kind: 'agreement', parentId: streamId, amountCents: null, title: agreementTitle },
   ]
   await sql`INSERT INTO business.manual_funding (agency_id, revision, records)
@@ -41,11 +60,11 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
     pages: [{ id: 'report', title, questionIds: ['update'], groups: [], branches: [] }]
   })
   const payload = {
-    formatVersion: 1, agencyId, publicationId: '1302', contextRevision: 1,
+    formatVersion: 1, agencyId, publicationId: '1302', contextRevision: 1, fundingOrganization,
     link: { id: '1303', revision: 1, contextId, organizationId: '1305',
       proponentId: '1306', connectionId: null, active: true },
     context: { kind: 'agreement', title: agreementTitle,
-      streamId, opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
+      streamId, program, streamTitle, opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
       proponentIds: ['1306'], financial: [] },
     bundles: [{ subject: 'agreement', forms: [{ formId: '1308', revision: 1, definition }] }]
   }
@@ -63,7 +82,7 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
       if (app === 'admin') {
         await sql`INSERT INTO admin_root (user_id) VALUES (${identity})`.execute(db)
         await sql`INSERT INTO admin_agency (id, name_en, name_fr, source)
-          VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual')`.execute(db)
+          VALUES (${agencyId}, ${fundingOrganization.en}, ${fundingOrganization.fr}, 'manual')`.execute(db)
         await sql`INSERT INTO business.contexts (agency_id, source_id, revision, context_id, context)
           VALUES (${agencyId}, 'manual', 1, ${link.contextId}, ${JSON.stringify(context)})`.execute(db)
         await seedManualCatalogue(db)
@@ -106,7 +125,7 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         }
         const opportunityLink = { ...link, id: '1311', contextId: '1312', connectionId: 'demo-opportunity' }
         const opportunityPublication = {
-          ...payload, publicationId: '1313', link: opportunityLink,
+          ...payload, publicationId: '1313', link: opportunityLink, fundingOrganization: undefined,
           context: { ...opportunity, nativeApplications: [{
             id: '704', proponentId: opportunityLink.proponentId, sharedAt: '2026-12-03T12:00:00Z',
             status: { label: { en: 'Agency review', fr: 'Examen de l’organisme' }, colour: 'blue', terminal: false },

@@ -50,6 +50,7 @@ const businessStatus = z.object({
 export const publicationSchema = z.object({
   publicationId: id,
   agencyId: id,
+  fundingOrganization: label.optional(),
   link: z.object({ contextId: id, organizationId: id }),
   context,
   bundles: z.array(bundle),
