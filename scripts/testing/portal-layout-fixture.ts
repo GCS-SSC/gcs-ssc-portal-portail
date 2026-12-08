@@ -6,6 +6,7 @@ export const portalLayoutFixture = {
   agency: 'layout-agency', organization: 'layout-organization', agreement: 'layout-agreement',
   opportunity: 'layout-opportunity', closedOpportunity: 'layout-closed', form: 'layout-report',
   draft: 'layout-claim-draft', receipt: 'layout-claim-receipt', application: 'layout-application',
+  conversationSubject: 'Please confirm the number of workshop participants who attended each of the three sessions and explain how you counted people who attended multiple sessions.',
   forecastDraft: 'layout-forecast-draft', applicationDraft: 'layout-application-draft', reportDraft: 'layout-report-draft',
 }
 
@@ -229,7 +230,7 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
       await sql`INSERT INTO business.follow_ups (submission_id, sequence, revision, actor_id, payload)
         VALUES (${submissionId}, 1, 1, 'agency:layout-agency', ${JSON.stringify({
           action: 'information-requested', threadId: 'layout-thread', requestId: 'layout-request',
-          message: 'Please confirm the number of workshop participants.',
+          message: portalLayoutFixture.conversationSubject,
         })}), (${submissionId}, 2, 1, 'agency:layout-agency', ${fixtureReturn})`.execute(db)
     }
   }

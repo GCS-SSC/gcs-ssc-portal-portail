@@ -42,5 +42,5 @@ defineProps<{
 .accepted { background: #d6f1df; color: #155735; }
 .work-record a { font-weight: 700; }
 .record-title { min-inline-size: 0; overflow-wrap: anywhere; margin: 0; font: var(--gcds-font-text); }
-p { margin: .25rem 0 .5rem; }
+p { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
 </style>

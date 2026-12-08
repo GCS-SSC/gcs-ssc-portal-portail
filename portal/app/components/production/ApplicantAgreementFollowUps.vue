@@ -26,29 +26,30 @@ const statusLabels = computed(() => ({
   pending: t('Pending', 'En attente'), resolved: t('Resolved', 'Résolue'), offered: t('Returned for revision', 'Retournée pour modification'),
   confirmed: t('Ready for revision', 'Prête pour révision'), pickup: t('Pickup requested', 'Reprise demandée'),
 }))
-const columns = computed(() => [
-  { field: 'label', header: t('Subject', 'Objet'), slotted: true, rowHeader: true },
-  { field: 'topic', header: t('Topic', 'Sujet') },
-  { field: 'status', header: t('Status', 'État') },
-  { field: 'date', header: communication.value ? t('Last message', 'Dernier message') : t('Date returned', 'Date de retour') },
-])
+const dateLabel = computed(() => communication.value ? t('Last message', 'Dernier message') : t('Date returned', 'Date de retour'))
+const filterFields = computed(() => [
+  { key: 'topic', label: t('Topic', 'Sujet') },
+  { key: 'status', label: t('Status', 'État') },
+  { key: 'date', label: dateLabel.value },
+] as const)
 const entries = computed(() => (data.value ?? []).filter(item => item.kind === props.section)
   .sort((left, right) => Number(right.status === 'pending') - Number(left.status === 'pending'))
   .map(item => ({
     id: JSON.stringify([item.submissionId, item.revision, item.followUpId]),
-    label: communication.value ? item.message : displayRecordId(item.subject, item.submissionId) + ' · ' + t('Version', 'Version') + ' ' + item.revision,
+    title: communication.value
+      ? (item.subject === 'claim' ? t('Claim conversation', 'Conversation sur une demande de remboursement') : t('Forecast conversation', 'Conversation sur une prévision'))
+      : displayRecordId(item.subject, item.submissionId) + ' · ' + t('Version', 'Version') + ' ' + item.revision,
+    note: communication.value ? item.message : subjectLabel(item.subject),
     topic: subjectLabel(item.subject), status: statusLabels.value[item.status], date: dateFormatter.value.format(new Date(item.date)),
     to: portalPath('/agreements/' + encodeURIComponent(contextId.value) + (item.subject === 'claim' ? '/claims' : '/forecasts'), {
       ...query.value, submission: item.submissionId, revision: String(item.revision), from: props.section, followUp: item.followUpId,
     }),
   })))
-const filterOptions = computed(() => columns.value.flatMap(column => {
-  if (column.field === 'label') return []
-  const key = column.field === 'topic' || column.field === 'status' ? column.field : 'date'
-  return [{ key, label: column.header, values: [...new Set(entries.value.map(row => row[key]))] }]
-}))
+const filterOptions = computed(() => filterFields.value.map(field => ({
+  ...field, values: [...new Set(entries.value.map(row => row[field.key]))],
+})))
 const rows = computed(() => entries.value.filter(row =>
-  [row.label, row.topic, row.status, row.date].some(value => value.toLocaleLowerCase(locale.value).includes(search.value.trim().toLocaleLowerCase(locale.value)))
+  [row.title, row.note, row.topic, row.status, row.date].some(value => value.toLocaleLowerCase(locale.value).includes(search.value.trim().toLocaleLowerCase(locale.value)))
   && (!filters.value.topic || row.topic === filters.value.topic)
   && (!filters.value.status || row.status === filters.value.status)
   && (!filters.value.date || row.date === filters.value.date)))
@@ -66,14 +67,12 @@ watch(locale, () => { filters.value = { topic: '', status: '', date: '' } })
         :value="search" validate-on="other" @gcdsInput="search = $event.detail" />
     </form>
     <SurveyColumnFilters v-model="filters" :lang="locale" :options="filterOptions" />
-    <gcds-table v-if="rows.length && communication" :lang="locale" :columns.prop="columns" :data.prop="rows">
-      <NuxtLink v-for="(row, index) in rows" :key="row.id" :slot="`cell-${index}-label`" class="follow-up-link" :to="row.to">{{ row.label }}</NuxtLink>
-    </gcds-table>
-    <ul v-else-if="rows.length" class="financial-history">
+    <ul v-if="rows.length" class="financial-history">
       <li v-for="row in rows" :key="row.id">
-        <PortalAgreementRecord heading-tag="h3" :title="row.label" :status="row.status" :note="row.topic"
-          :metadata="`${t('Date returned', 'Date de retour')} · ${row.date}`"
-          :view-label="t('View submission', 'Voir la soumission')" :to="row.to" />
+        <PortalAgreementRecord heading-tag="h3" :title="row.title" :status="row.status" :note="row.note"
+          :metadata="`${dateLabel} · ${row.date}`"
+          :view-label="communication ? t('Open conversation', 'Ouvrir la conversation') : t('View submission', 'Voir la soumission')"
+          :to="row.to" />
       </li>
     </ul>
     <p v-else role="status">{{ t('No records match your search or filters.', 'Aucun dossier ne correspond à votre recherche ou à vos filtres.') }}</p>
@@ -81,7 +80,3 @@ watch(locale, () => { filters.value = { topic: '', status: '', date: '' } })
   <p v-else>{{ communication ? t('There are no conversations for this agreement.', 'Cette entente ne contient aucune conversation.')
     : t('There are no submissions awaiting revision.', 'Aucune soumission n’est en attente de révision.') }}</p>
 </template>
-
-<style scoped>
-.follow-up-link { overflow-wrap: anywhere; }
-</style>

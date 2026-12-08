@@ -145,17 +145,16 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(main.locator('gcds-side-nav > gcds-nav-link[current]').filter({ hasText: name })).toHaveCount(1)
       if (name === sections[3] || name === sections[4]) {
         const communications = name === sections[3]
-        const table = main.locator('gcds-table')
-        if (!communications) {
-          await expect(table).toHaveCount(0)
-          await expect(main.getByRole('listitem').filter({
-            has: page.getByRole('link', { name: french ? 'Voir la soumission' : 'View submission', exact: true }),
-          }).first().getByRole('heading', { name: /Version/ })).toBeVisible()
-        }
-        const row = communications ? table.getByRole('link').first() : main.getByRole('heading', { name: /Version/ }).first().getByRole('link')
-        await expect(row).toBeVisible()
+        await expect(main.locator('gcds-table')).toHaveCount(0)
+        const heading = communications ? french ? 'Conversation sur une demande de remboursement' : 'Claim conversation' : /Version/
+        const card = main.getByRole('listitem').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).first()
+        const row = card.getByRole('heading', { name: heading, exact: true }).getByRole('link')
+        const action = communications
+          ? french ? 'Ouvrir la conversation' : 'Open conversation'
+          : french ? 'Voir la soumission' : 'View submission'
+        await expect(card.getByRole('link', { name: action, exact: true })).toBeVisible()
         if (communications) {
-          await expect(row).toContainText('Please confirm the number of workshop participants.')
+          await expect(card.getByText(fixture.conversationSubject, { exact: true })).toBeVisible()
           const search = main.getByRole('textbox', { name: french ? 'Rechercher des conversations' : 'Search conversations' })
           await search.fill('misses the conversation')
           await expect(row).toHaveCount(0)
@@ -174,11 +173,9 @@ for (const lang of ['en', 'fr'] as const) {
         await expect(back).toBeVisible()
         await back.click()
         await expect(row).toBeVisible()
-        if (!communications) {
-          await page.reload()
-          await expect(row).toBeVisible()
-          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-        }
+        await page.reload()
+        await expect(row).toBeVisible()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         continue
       }
       const message = main.getByText(french ? 'Non implémenté.' : 'Not implemented.', { exact: true })
