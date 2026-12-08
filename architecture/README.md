@@ -15,6 +15,7 @@
 - [Shared packages](shared-packages.md) covers the Git pin, build access, and reusable lint rules.
 - [Forms package](../packages/forms/README.md) documents the reusable builder, renderer, JSON utilities and Vue integration.
 - [Administration forms](admin-forms.md): local form configuration, versions, previews, and supported field types.
+- [Organization form publishing proposal](organization-form-publication.md) records the requested journey and the policy decisions needed for enforcement.
 - [Administration form designer proposals](admin-form-designer-proposals.md) records simulation decisions, test scenarios, and deferred items.
 - [Administration state](admin-state.md): agency and access state, organization links, and app-local persistence.
 - [Portal permissions](portal-permissions.md): membership, grants, and subject visibility.
@@ -40,3 +41,4 @@
 - [Deferred work](../deferred.md) tracks the next GCS host capabilities and remaining form designer parity features.
 - [ADR 0003](adr-0003-portal-ui-and-shared-composition.md) records the approved Portal baseline, shared SFCs, and seeded dev journeys.
 - [ADR 0004](adr-0004-record-identifiers.md) records PostgreSQL allocation and browser-only Sqid presentation.
+- [ADR 0005](adr-0005-unified-portal-submission.md) records the shared final submission endpoint and where Portal will enforce cross-form prerequisites.

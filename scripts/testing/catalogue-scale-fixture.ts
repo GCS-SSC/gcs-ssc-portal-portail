@@ -49,7 +49,7 @@ export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl
     })
   }
   try {
-    await admin.query("INSERT INTO admin_agency (id,name_en,name_fr,source) VALUES ($1,'Regional Funding Portfolio','Portefeuille de financement régional','manual')", [agency])
+    await admin.query("INSERT INTO admin_agency (id,name_en,name_fr,source,acronym) VALUES ($1,'Regional Funding Portfolio','Portefeuille de financement régional','manual','RFP')", [agency])
     await admin.query('INSERT INTO business.manual_funding (agency_id,revision,records) VALUES ($1,1,$2)',
       [agency, JSON.stringify(records)])
     await admin.query(`INSERT INTO business.contexts (agency_id,source_id,revision,context_id,context)
@@ -64,7 +64,7 @@ export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl
       (agency_id,link_id,revision,context_id,organization_id,proponent_id,active)
       SELECT $1, 'link-' || i, 1, 'program-119-stream-2-agreement-7', $2 || '-' || i, 'test-proponent', true
       FROM generate_series(1, 30) AS i`, [agency, fixture])
-    await admin.query("INSERT INTO admin_agency (id,name_en,name_fr,source) VALUES ($1,'Community Renewal Secretariat','Secrétariat du renouvellement communautaire','extension')", [importedAgency])
+    await admin.query("INSERT INTO admin_agency (id,name_en,name_fr,source,acronym) VALUES ($1,'Community Renewal Secretariat','Secrétariat du renouvellement communautaire','extension','CRS')", [importedAgency])
     await admin.query('INSERT INTO agency_integration_connection (id, agency_id) VALUES ($1,$2)', [fixture, importedAgency])
     await admin.query("INSERT INTO business.context_batches VALUES ($1,$2,'initial',1,'{}')", [importedAgency, fixture])
     const context = {

@@ -11,17 +11,18 @@
     "packages/audit",
     "packages/forms",
     "packages/record-ids",
-    "packages/eslint-plugin"
+    "packages/eslint-plugin",
+    "workspaces/publication"
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "postinstall": "bun run --cwd admin prepare && bun run --cwd portal prepare",
     "build": "bun run --cwd admin build && bun run --cwd portal build",
     "typecheck": "bun run --cwd admin typecheck && bun run --cwd portal typecheck",
-    "test": "bun test packages/api-errors/tests packages/authorization/tests packages/forms/tests packages/record-ids/tests && bun run --cwd admin test && bun run --cwd portal test",
+    "test": "bun test packages/api-errors/tests packages/authorization/tests packages/forms/tests packages/record-ids/tests workspaces/publication/tests && bun run --cwd admin test && bun run --cwd portal test",
     "migrate:admin": "bun run --cwd admin migrate",
     "migrate:portal": "bun run --cwd portal migrate",
-    "lint": "bun run lint:comments && eslint admin portal shared packages extensions scripts tests vitest.config.ts playwright.config.ts && bun run --cwd admin check:gcds && bun run --cwd admin check:gcds ../portal/app ../shared/components ../packages/forms/src/components && bun run --cwd portal lint:currency",
+    "lint": "bun run lint:comments && eslint admin portal shared packages workspaces extensions scripts tests vitest.config.ts playwright.config.ts && bun run --cwd admin check:gcds && bun run --cwd admin check:gcds ../portal/app ../shared/components ../packages/forms/src/components && bun run --cwd portal lint:currency",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "bash scripts/test-production.sh --browser",
     "test:production": "bash scripts/test-production.sh",

@@ -38,9 +38,10 @@
 | Dev launcher, persona picker, fixture or authorization changes | Run both seeded dev persona journeys and the relevant built-app journey from [Verification](architecture/verification.md). Confirm the selected personas can reach the intended seeded records and respect scope. |
 | Record creation, browser URL, receipt, or audit detail | Read [ADR 0004](architecture/adr-0004-record-identifiers.md). Verify PostgreSQL allocation, shared Sqid formatting, direct entry, reload, and rejection of raw or wrong-kind routes. |
 
-## Journey test requirements
+## Test requirements
 
 - Derive tests from explicit requirements in the task instructions whenever possible. Cover observable outcomes at the unit, integration, and end-to-end layers where each applies, and record any gaps.
+- Add automated tests for every new feature and a new automated regression case for every bug fix. For a fix, demonstrate that the case fails on the buggy behavior and passes with the fix. Report both results before delivery.
 - When you identify a new or changed user story, journey, entry point, or exit, add its acceptance cases before implementation. Record the requirement source, actor, starting state, entry route, transitions, persisted result, and every reachable exit in the owning architecture contract.
 - Add unit tests for decisions and input boundaries, integration tests for API, authorization, database and cross-app effects, and browser E2E tests for user-visible paths. Test success, invalid or denied access, cancellation or alternate exits, and recovery or retry where reachable. Exercise direct entry, reload/resume, keyboard and focus, narrow layouts, and supported languages where the journey exposes them. Record why a layer or case cannot apply.
 - Run the relevant suites and the four-metric coverage gate. Preserve existing coverage scope and floors. Verify that tests observe outcomes and catch a representative failure. Follow [journey verification](architecture/verification.md#automated-journey-gates).

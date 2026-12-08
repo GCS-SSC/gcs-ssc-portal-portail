@@ -6,7 +6,7 @@ import type { AdminRole } from '@gcs-ssc-portal-portail/authorization'
 import type { AgencySource } from './agencies'
 
 interface IdentityDatabase {
-  admin_agency: { id: string; name_en: string; name_fr: string; source: AgencySource }
+  admin_agency: { id: string; acronym: string; name_en: string; name_fr: string; source: AgencySource }
   admin_agency_grant: { agency_id: string; user_id: string; role: AdminRole }
 }
 

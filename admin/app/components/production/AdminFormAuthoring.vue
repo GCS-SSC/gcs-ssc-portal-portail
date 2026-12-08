@@ -16,7 +16,7 @@ import { FormEditor, FormPreview } from '@gcs-ssc-portal-portail/forms/component
 const makeQuestionId = () => `q_${nanoid()}`
 const props = defineProps<{ agencyId: string; formId: string; initial?: FormRevision; context?: ContextRevision; writable: boolean }>()
 const emit = defineEmits<{ saved: [form: FormRevision] }>()
-const { locale, t } = useLocale()
+const { locale, localePath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const forms = computed(() => formsCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
@@ -122,6 +122,10 @@ async function closePreview() {
       :lang="locale" :value="year" validate-on="other" @gcdsChange="year = adminInput($event)">
       <option v-for="item in years" :key="item.fiscalYearId" :value="item.fiscalYearId">{{ item.balance.periodStart }} · {{ displayRecordId('fiscalYear', item.fiscalYearId) }}</option>
     </gcds-select>
+    <p v-if="!financial">
+      {{ copy.financialFieldPrerequisite }}
+      <NuxtLink :to="localePath('/forms?view=publish&agency=' + encodeURIComponent(agencyId))">{{ copy.chooseFundingRecord }}</NuxtLink>
+    </p>
     <FormEditor ref="editor" v-model:definition="definition" v-model:next-question-sequence="nextQuestionSequence"
       :locale="locale" :issues="issues" :financial="financial" :financial-reference="context?.contextId"
       :saving="busy" :make-question-id="makeQuestionId" @save="save" @preview="openPreview" />

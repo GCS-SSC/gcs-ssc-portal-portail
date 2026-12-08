@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { Connection } from './config.ts'
-import { sourceId, sequence } from './config.ts'
+import { nativeId, revision, sourceId, sequence } from './config.ts'
 import { exportEntry, scopedEntry, scopedPage } from './exchange.ts'
-import type { Outcome } from './host-capabilities.ts'
+import type { Outcome, ProjectedFollowUp } from './host-capabilities.ts'
 
 export class AdminResponseError extends Error {
   constructor(readonly status: number) {
@@ -43,15 +43,11 @@ interface Receipt {
   outcome: Outcome
 }
 
-interface NativeLinkFence {
-  revision: number
-  sequence: number
-  linkId: string
-  linkRevision: number
-  nativeId: string
-  nativeSubmissionId: string
-  commandId: string
-}
+const nativeLinkFence = z.strictObject({
+  revision, sequence: z.number().int().nonnegative().max(2147483647), linkId: sourceId, linkRevision: revision,
+  nativeId, nativeSubmissionId: nativeId,
+})
+type NativeLinkFence = z.infer<typeof nativeLinkFence> & { commandId: string }
 type NativeFollowUp = NativeLinkFence & (
   { action: 'record-linked' }
   | { action: 'status-changed', status: {
@@ -60,6 +56,7 @@ type NativeFollowUp = NativeLinkFence & (
     terminal: boolean
   } }
   | { action: 'return-confirmed', returnId: string, nativeRevision: number }
+  | Omit<ProjectedFollowUp, 'eventId'>
 )
 
 export function adminClient(connection: Connection) {
@@ -106,6 +103,10 @@ export function adminClient(connection: Connection) {
     async acknowledge(id: string, receipt: Receipt) {
       const response = await request(`submissions/${sourceId.parse(id)}/receipts`, receipt)
       if (!isDeepStrictEqual(response, receipt)) throw new Error('Admin returned a different acknowledgment.')
+    },
+    async followUpFence(id: string) {
+      return nativeLinkFence.extend({ commandIds: z.array(sourceId) })
+        .parse(await request(`submissions/${sourceId.parse(id)}/follow-ups`))
     },
     async projectFollowUp(id: string, command: NativeFollowUp) {
       const response = await request(`submissions/${sourceId.parse(id)}/follow-ups`, command)

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import { z } from 'zod'
-import { allocatedDraftId, agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import { allocatedDraftId, agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, draftSummariesSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
@@ -21,8 +20,15 @@ const bundle = computed(() => publication.value?.bundles.find(item => item.subje
   (!props.formId || item.forms.some(form => form.formId === props.formId))))
 const { data: drafts, status: draftStatus } = useApplicantResource(
   () => bundle.value ? applicantEndpoint(props.target, 'drafts') : undefined,
-  z.array(z.object({ id: z.string(), revision: z.number() })),
+  draftSummariesSchema,
 )
+const financial = computed(() => props.target.subject === 'claim' || props.target.subject === 'forecast')
+const claim = computed(() => props.target.subject === 'claim')
+const startLabel = computed(() => {
+  if (props.target.subject === 'claim') return t('Start a claim', 'Commencer une demande de remboursement')
+  if (props.target.subject === 'forecast') return t('Start a forecast', 'Commencer une prévision')
+  return t('Start a draft', 'Commencer un brouillon')
+})
 const selectedForm = computed(() => props.formId ? bundle.value?.forms[0] : undefined)
 const parentPath = computed(() => {
   if (!publication.value || !props.formId) return undefined
@@ -68,16 +74,24 @@ async function start() {
 </script>
 
 <template>
-  <DemoPageHeading :title="selectedForm?.definition.title[locale] ?? publication?.context.title[locale] ?? subjectLabel(target.subject)"
-    :description="publication ? subjectLabel(target.subject) : undefined" />
+  <DemoPageHeading v-if="!financial || !draftId || !bundle || status !== 'ready'" :title="selectedForm?.definition.title[locale] ?? publication?.context.title[locale] ?? subjectLabel(target.subject)"
+    :description="publication && !financial ? subjectLabel(target.subject) : undefined" />
+  <gcds-text v-if="financial && publication && !draftId" class="financial-reference" size="small" text-role="secondary">
+    {{ publication.context.agreementNumber ?? displayRecordId('agreement', target.contextId) }}
+  </gcds-text>
   <NuxtLink v-if="parentPath" :to="portalPath(parentPath, query)">{{ t('Back to other forms', 'Retour aux autres formulaires') }}</NuxtLink>
   <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
   <ApplicantResourceNotice v-else-if="!publication || (draftId && !bundle)" state="unavailable" />
   <ApplicantSubmissionDraft v-else-if="draftId && bundle" :key="draftId" :publication="publication" :bundle="bundle"
     :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" :draft-id="draftId" />
   <template v-else>
-    <div v-if="bundle" class="funding-actions">
-      <gcds-button v-if="isOpen && !publication.atCapacity && draftStatus === 'ready'" :lang="locale" :disabled="starting" @gcdsClick="start">{{ t('Start a draft', 'Commencer un brouillon') }}</gcds-button>
+    <gcds-heading v-if="financial" tag="h2" margin-top="0">{{ subjectLabel(target.subject) }}</gcds-heading>
+    <div v-if="bundle && (!financial || draftStatus === 'ready')" :class="financial ? 'financial-start' : 'funding-actions'">
+      <template v-if="financial && isOpen && !publication.atCapacity">
+        <gcds-heading tag="h3" margin-top="0" margin-bottom="100">{{ claim ? t('New claim', 'Nouvelle demande de remboursement') : t('New forecast', 'Nouvelle prévision') }}</gcds-heading>
+        <gcds-text size="small" margin-bottom="100">{{ claim ? t('Report expenses for this agreement.', 'Déclarez les dépenses de cette entente.') : t('Estimate expenses for this agreement.', 'Estimez les dépenses de cette entente.') }}</gcds-text>
+      </template>
+      <gcds-button v-if="isOpen && !publication.atCapacity && draftStatus === 'ready'" :lang="locale" :size="financial ? 'small' : undefined" :disabled="starting" @gcdsClick="start">{{ startLabel }}</gcds-button>
       <p v-else-if="publication.atCapacity">{{ t('This form has reached its submission limit.', 'Ce formulaire a atteint sa limite de soumissions.') }}</p>
       <p v-else-if="!isOpen">{{ t('The submission window is closed.', 'La période de soumission est fermée.') }}</p>
     </div>
@@ -86,7 +100,7 @@ async function start() {
         ? t('You do not have access to create a draft.', 'Vous n’avez pas l’accès nécessaire pour créer un brouillon.')
         : t('The draft could not be started. Refresh the page or try again.', 'Impossible de commencer le brouillon. Actualisez la page ou réessayez.') }}
     </gcds-error-message>
-    <template v-if="drafts?.length">
+    <template v-if="!financial && drafts?.length">
       <gcds-heading tag="h2">{{ t('Saved drafts', 'Brouillons enregistrés') }}</gcds-heading>
       <ul class="applicant-drafts">
         <li v-for="draft in drafts" :key="draft.id">
@@ -110,10 +124,14 @@ async function start() {
         </li>
       </ul>
     </template>
-    <ApplicantSubmissionList :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath" />
+    <ApplicantSubmissionList :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath"
+      :drafts="financial ? drafts : undefined" />
   </template>
 </template>
 
 <style scoped>
+.financial-reference { overflow-wrap: anywhere; }
+.financial-start { padding: var(--gcds-spacing-300); margin-bottom: var(--gcds-spacing-200); background: #eef0f2; }
+
 .applicant-drafts a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 </style>

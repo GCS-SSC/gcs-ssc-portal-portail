@@ -11,19 +11,15 @@ const recent = computed(() => items.value.filter(item => item.state !== 'draft')
 </script>
 
 <template>
-  <DemoPageHeading :title="t('Home', 'Accueil')" />
-  <slot />
-  <section class="home-section">
-    <gcds-heading tag="h2">{{ t('What would you like to do?', 'Que souhaitez-vous faire?') }}</gcds-heading>
-    <DemoTaskPanel>
-      <DemoTaskLink :to="portalPath('/agreements', query)" :title="t('Agreements', 'Ententes')"
-        :description="t('Forms and submissions by subject.', 'Formulaires et soumissions par sujet.')" />
-      <DemoTaskLink :to="portalPath('/funding', query)" :title="t('Funding', 'Financement')"
-        :description="t('Opportunities and application history.', 'Occasions de financement et historique des demandes.')" />
-      <DemoTaskLink :to="portalPath('/people-and-profile', query)" :title="t('People and profile', 'Personnes et profil')"
-        :description="t('Manage your profile and people.', 'Gérez votre profil et les personnes de votre organisation.')" />
-    </DemoTaskPanel>
-  </section>
+  <DemoPageHeading :title="organization.name" />
+  <DemoTaskPanel class="home-section">
+    <DemoTaskLink :to="portalPath('/agreements', query)" :title="t('Agreements', 'Ententes')"
+      :description="t('Forms and submissions by subject.', 'Formulaires et soumissions par sujet.')" />
+    <DemoTaskLink :to="portalPath('/funding', query)" :title="t('Funding', 'Financement')"
+      :description="t('Opportunities and application history.', 'Occasions de financement et historique des demandes.')" />
+    <DemoTaskLink :to="portalPath('/people-and-profile', query)" :title="t('People and profile', 'Personnes et profil')"
+      :description="t('Manage your profile and people.', 'Gérez votre profil et les personnes de votre organisation.')" />
+  </DemoTaskPanel>
   <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
   <div v-else class="home-columns">
     <section>

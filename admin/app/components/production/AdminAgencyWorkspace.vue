@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import FundingResults from '~/components/funding/FundingResults.vue'
-import FundingSearch from '~/components/funding/FundingSearch.vue'
 import AdminFormAuthoring from './AdminFormAuthoring.vue'
 import AdminFundingFolders from './AdminFundingFolders.vue'
 import AdminManualFunding from './AdminManualFunding.vue'
@@ -14,7 +13,7 @@ import { agencyBusinessPath, agencyRecords, productionId } from '~/domain/produc
 import type { AgencyEntry, AgencyRecords, ContextRevision, FormRevision } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ agency: AgencyEntry; root: boolean; section: 'funding' | 'organizations' | 'forms' }>()
+const props = defineProps<{ agency: AgencyEntry; writable: boolean; section: 'funding' | 'organizations' | 'forms'; formView: 'library' | 'publish' | 'other' }>()
 const { locale, localePath, t } = useLocale()
 const route = useRoute()
 const router = useRouter()
@@ -27,17 +26,11 @@ const kind = ref('')
 const page = ref(1)
 let requestNumber = 0
 const records = shallowRef<AgencyRecords>()
-const writable = computed(() => props.root || props.agency.role === 'editor' || props.agency.role === 'administrator')
 const recordKey = (item: ContextRevision) => JSON.stringify([item.contextId, item.connectionId])
 const record = computed(() => {
   const selected = records.value?.selectedContext
   return selected && selected.contextId === selectedId.value
     && selected.connectionId === (selectedSource.value || null) ? selected : undefined
-})
-const selectableContexts = computed(() => {
-  const items = records.value?.contexts ?? []
-  const selected = record.value
-  return selected && !items.some(item => recordKey(item) === recordKey(selected)) ? [selected, ...items] : items
 })
 const links = computed(() => records.value?.links ?? [])
 const publications = computed(() => records.value?.publications ?? [])
@@ -57,7 +50,14 @@ const streamId = computed(() => readRouteId('stream', route.query.stream))
 const streamBrowse = computed(() => props.section === 'funding' && !!fundingGroup.value && typeof streamId.value === 'string' && !!streamId.value)
 const streamReference = computed(() => typeof streamId.value === 'string' ? displayRecordId('stream', streamId.value) : '')
 const countLabel = computed(() => locale.value === 'fr' ? 'Résultats sur cette page' : 'Results on this page')
-const showBrowse = computed(() => !route.params.id && (props.section !== 'funding' || Boolean(streamBrowse.value)))
+const choosingContext = computed(() => !route.params.id && route.query.context === undefined &&
+  (props.section === 'organizations' || props.section === 'forms' && props.formView === 'publish'))
+const contextTaskPath = computed(() => props.section === 'organizations' ? '/organizations' : '/forms')
+const workspaceHeading = useTemplateRef<HTMLHeadingElement>('workspaceHeading')
+watch([() => props.formView, choosingContext, () => record.value && recordKey(record.value)], async () => {
+  await nextTick()
+  workspaceHeading.value?.focus()
+})
 watch([fundingGroup, streamId], () => {
   page.value = 1
   search.value = ''
@@ -65,7 +65,7 @@ watch([fundingGroup, streamId], () => {
   kind.value = ''
 })
 watch(search, (_value, _previous, onCleanup) => {
-  if (!streamBrowse.value) return
+  if (!streamBrowse.value && !choosingContext.value) return
   const timer = setTimeout(() => {
     if (search.value.trim() !== applied.value) applySearch()
   }, 250)
@@ -75,18 +75,15 @@ watch(fundingGroup, () => { programTitle.value = null })
 watch([selectedId, selectedSource, fundingGroup, streamId, applied, kind, page], reload, { immediate: true })
 onBeforeUnmount(() => { requestNumber += 1 })
 
-function address(path: string, context?: ContextRevision, create = false) {
+function address(path: string, context?: ContextRevision, create = false, view?: 'publish') {
   const query = new URLSearchParams({ agency: props.agency.id })
   if (context) {
     query.set('context', context.contextId)
     if (context.connectionId) query.set('source', context.connectionId)
   }
   if (create) query.set('create', '1')
+  if (view) query.set('view', view)
   return localePath(`${path}?${query}`)
-}
-function selectRecord(event: Event) {
-  const selected = selectableContexts.value.find(item => recordKey(item) === adminInput(event))
-  void router.push(address(`/${props.section}`, selected))
 }
 function applySearch() {
   page.value = 1
@@ -142,16 +139,6 @@ function date(value: string) {
 </script>
 
 <template>
-  <div v-if="showBrowse && !streamBrowse" class="catalogue-controls">
-    <FundingSearch id="context-search" v-model="search" :label="copy.searchFundingRecords"
-      @search="applySearch" />
-    <gcds-select select-id="context-kind" name="context-kind" :label="copy.kind" :lang="locale"
-      :value="kind" validate-on="other" @gcdsChange="changeKind">
-      <option value="">{{ copy.allFundingTypes }}</option>
-      <option value="agreement">{{ copy.agreement }}</option>
-      <option value="opportunity">{{ copy.opportunity }}</option>
-    </gcds-select>
-  </div>
   <p v-if="busy" role="status">{{ copy.loading }}</p>
   <AdminRequestError :code="failure" />
   <gcds-button v-if="failure" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="reload">{{ copy.reload }}</gcds-button>
@@ -177,7 +164,7 @@ function date(value: string) {
                 :facts="[[copy.kind, copy[item.context.kind]], [copy.revision, String(item.revision)]]">
                 <div class="result-actions">
                   <NuxtLink :to="address('/organizations', item)">{{ copy.openLinks }}</NuxtLink>
-                  <NuxtLink :to="address('/forms', item)">{{ copy.openForms }}</NuxtLink>
+                  <NuxtLink :to="address('/forms', item)">{{ item.context.kind === 'agreement' ? copy.openAgreementSetup : copy.openForms }}</NuxtLink>
                 </div>
                 <gcds-details :lang="locale" :details-title="copy.recordDetails">
                   <dl class="production-meta">
@@ -207,24 +194,55 @@ function date(value: string) {
       <NuxtLink :to="address('/organizations', record)">{{ t('organizations') }}</NuxtLink>
     </template>
     <template v-else>
-      <gcds-select v-if="selectableContexts.length" select-id="admin-context" name="admin-context" :label="copy.selectContext"
-        :lang="locale" :value="record ? recordKey(record) : ''" validate-on="other" @gcdsChange="selectRecord">
-        <option value="">{{ copy.choose }}</option>
-        <option v-for="item in selectableContexts" :key="recordKey(item)" :value="recordKey(item)">
-          {{ item.context.title[locale] }} · {{ copy[item.context.kind] }} · {{ displayRecordId('context', item.contextId) }}<template v-if="item.connectionId"> · {{ displayRecordId('source', item.connectionId) }}</template>
-        </option>
-      </gcds-select>
-      <p v-else role="status">{{ applied || kind ? copy.noFundingMatches : copy.noContext }}</p>
-      <AdminRequestError v-if="route.query.context && !record" code="missing" />
-      <template v-if="section === 'organizations' && record">
-        <h2>{{ copy.linkedOrganizations }}</h2>
-        <AdminOrganizationLinks :key="recordKey(record)" :record="record" :agency-id="agency.id" :links="links"
-          :organizations="records.organizations" :writable="writable" @saved="reload" />
+      <template v-if="choosingContext">
+        <h2 ref="workspaceHeading" tabindex="-1">{{ copy.selectContext }}</h2>
+        <p v-if="section === 'forms'">{{ copy.publishStart }}</p>
+        <CatalogueBrowse v-model="search" :locale="locale" search-id="context-search" :search-label="copy.searchFundingRecords"
+          :count-label="countLabel" :filter-label="copy.kind" :groups="[]" :result-count="busy || failure ? undefined : records.contexts.length"
+          @submit="applySearch" @clear="clearStreamFilters">
+          <template #filters>
+            <gcds-select select-id="context-kind" name="context-kind" :label="copy.kind" :lang="locale"
+              :value="kind" validate-on="other" @gcdsChange="changeKind">
+              <option value="">{{ copy.allFundingTypes }}</option>
+              <option value="agreement">{{ copy.agreement }}</option>
+              <option value="opportunity">{{ copy.opportunity }}</option>
+            </gcds-select>
+          </template>
+          <FundingResults catalogue :items="records.contexts" :item-key="recordKey" :page="page" :more="records.hasMoreContexts"
+            :label="copy.fundingPages" :empty="applied || kind ? copy.noFundingMatches : copy.noContext" @page="page = $event">
+            <template #default="{ item }">
+              <CatalogueResult :title="item.context.title[locale]" :to="address(contextTaskPath, item)"
+                :description="copy[item.context.kind] + ' · ' + displayRecordId('context', item.contextId)" />
+            </template>
+          </FundingResults>
+        </CatalogueBrowse>
+        <p v-if="agency.source === 'manual'">{{ copy.contextSetupHint }} <NuxtLink :to="address('/funding')">{{ copy.fundingCatalogueTitle }}</NuxtLink></p>
       </template>
-      <p v-else-if="section === 'organizations' && records.contexts.length && !readRouteId('context', route.query.context)">{{ copy.chooseContextForLinks }}</p>
-      <template v-else-if="section === 'forms'">
+      <template v-else-if="section === 'organizations' || formView === 'publish'">
+        <h2 v-if="record" ref="workspaceHeading" tabindex="-1">{{ record.context.title[locale] }}</h2>
+        <AdminRequestError v-else-if="!busy && !failure" code="missing" />
+        <p v-if="record">{{ copy[record.context.kind] }} · {{ displayRecordId('context', record.contextId) }}</p>
+        <p><NuxtLink :to="section === 'forms' ? address('/forms', undefined, false, 'publish') : address('/organizations')">{{ copy.changeContext }}</NuxtLink></p>
+        <template v-if="section === 'organizations' && record">
+          <h3>{{ copy.linkedOrganizations }}</h3>
+          <AdminOrganizationLinks :key="recordKey(record)" :record="record" :agency-id="agency.id" :links="links"
+            :organizations="records.organizations" :writable="writable" @saved="reload" />
+        </template>
+        <template v-else-if="record">
+          <gcds-button v-if="writable" type="button" button-role="secondary" :lang="locale" :disabled="createFormAction.busy.value"
+            @gcdsClick="createForm">{{ copy.newForm }}</gcds-button>
+          <AdminRequestError :code="createFormAction.failure.value" />
+          <AdminPublishForms v-if="writable" :key="recordKey(record)"
+            :agency-id="agency.id" :record="record" :forms="records.forms" :links="links" :organizations="records.organizations"
+            :publications="publications" @published="reload" />
+          <AdminPublicationHistory v-if="publications.length" :key="recordKey(record)" :agency-id="agency.id"
+            :entries="publications" :organizations="records.organizations" :writable="writable" />
+        </template>
+      </template>
+      <AdminOtherForms v-else-if="formView === 'other' && writable" :key="agency.id" :agency-id="agency.id" :forms="records.forms" />
+      <template v-else>
         <div class="section-toolbar">
-          <h2>{{ copy.formLibrary }}</h2>
+          <h2 ref="workspaceHeading" tabindex="-1">{{ copy.formLibrary }}</h2>
           <gcds-button v-if="writable" type="button" :disabled="createFormAction.busy.value"
             :lang="locale" @gcdsClick="createForm">{{ copy.newForm }}</gcds-button>
         </div>
@@ -236,36 +254,22 @@ function date(value: string) {
             <p class="result-meta">{{ copy.revision }} {{ item.revision }} · {{ displayRecordId('form', item.formId) }}</p>
           </li>
         </ul>
-        <AdminOtherForms v-if="writable" :key="agency.id" :agency-id="agency.id" :forms="records.forms" />
-        <AdminPublishForms v-if="record && writable" :key="recordKey(record)"
-          :agency-id="agency.id" :record="record" :forms="records.forms" :links="links" :organizations="records.organizations" @published="reload" />
-        <AdminPublicationHistory v-if="record && publications.length" :key="recordKey(record)" :agency-id="agency.id"
-          :entries="publications" :organizations="records.organizations" :writable="writable" />
       </template>
     </template>
-    <nav v-if="showBrowse && !streamBrowse && (page > 1 || records.hasMoreContexts)" class="production-actions catalogue-pager" :aria-label="copy.fundingPages">
-      <gcds-button v-if="page > 1" :lang="locale" button-role="secondary" @gcdsClick="page -= 1">{{ copy.previousPage }}</gcds-button>
-      <span>{{ copy.pageNumber }} {{ page }}</span>
-      <gcds-button v-if="records.hasMoreContexts" :lang="locale" button-role="secondary" @gcdsClick="page += 1">{{ copy.nextPage }}</gcds-button>
-    </nav>
   </template>
   <AdminManualFunding v-if="section === 'funding' && agency.source === 'manual' && !fundingGroup" :agency="agency"
     :writable="writable" :contexts="record ? [record] : records ? [] : undefined" @saved="reload" />
   <section v-if="section === 'funding' && !streamBrowse && (fundingGroup || agency.source === 'extension')"
     aria-labelledby="funding-folder-heading">
     <h2 id="funding-folder-heading">{{ fundingGroup ? programTitle?.[locale] ?? copy.unassignedProgram : copy.fundingPrograms }}</h2>
-    <gcds-details v-if="fundingGroup" :lang="locale" :details-title="copy.browseStreams">
+    <template v-if="fundingGroup">
       <AdminFundingFolders :key="fundingGroup" :agency-id="agency.id" :group="fundingGroup" @program-title="programTitle = $event" />
-    </gcds-details>
+    </template>
     <AdminFundingFolders v-else :agency-id="agency.id" />
   </section>
 </template>
 
 <style scoped>
-.catalogue-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gcds-spacing-300); margin-block: var(--gcds-spacing-300); }
-.catalogue-controls :deep(form) { margin: 0; }
-.catalogue-controls gcds-select { --gcds-input-margin: 0; --gcds-select-margin: 0; max-inline-size: 100%; min-inline-size: 0; }
-.catalogue-pager { margin-block: var(--gcds-spacing-200) var(--gcds-spacing-400); }
 .agency-results { list-style: none; margin: 0; padding: 0; }
 .agency-results > li {
   border-block-start: 1px solid var(--gcds-border-default);

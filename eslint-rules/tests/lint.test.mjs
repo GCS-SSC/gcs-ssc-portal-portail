@@ -228,7 +228,7 @@ test('approved screens reject the previous bespoke catalogue, login and breadcru
   await check('portal/app/components/production/ApplicantCatalogueList.vue', '<template><div class="funding-catalogue"><gcds-input /></div></template>', [[ui, 'shared'], [ui, 'shared']])
   await check('admin/app/components/production/AdminSignIn.vue', '<template><DemoSignIn><form /></DemoSignIn></template>', [[ui, 'persona']])
   await check('admin/app/layouts/production.vue', '<template><gcds-header><gcds-breadcrumbs slot="breadcrumb" /></gcds-header></template>', [[ui, 'shared'], [ui, 'breadcrumbs']])
-  await check('portal/app/components/production/ApplicantPage.vue', '<template><gcds-select select-id="selected-organization" /><ApplicantOrganizationHome /></template>', [[ui, 'organization']])
+  await check('portal/app/components/production/ApplicantPage.vue', '<template><ApplicantOrganizationDirectory /><ApplicantOrganizationHome><gcds-select select-id="selected-organization" /></ApplicantOrganizationHome></template>', [[ui, 'organization']])
   await check('portal/app/components/CatalogueBrowse.vue', '<template><div /></template>', [[ui, 'duplicate']])
 })
 

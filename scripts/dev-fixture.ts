@@ -11,7 +11,7 @@ export const portalFixtureMembers = [
 ] as const
 
 export const portalFixturePersonas = [
-  { ...fixtureAccounts.portal, role: 'owner' },
+  { ...fixtureAccounts.portal, name: 'Demo Applicant', role: 'owner' },
   ...portalFixtureMembers,
 ] as const
 

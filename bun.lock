@@ -129,6 +129,10 @@
         "vue-tsc": "^3.3.13",
       },
     },
+    "workspaces/publication": {
+      "name": "@gcs-ssc-portal-portail/publication",
+      "version": "0.1.0",
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
@@ -302,6 +306,8 @@
     "@gcs-ssc-portal-portail/forms": ["@gcs-ssc-portal-portail/forms@workspace:packages/forms"],
 
     "@gcs-ssc-portal-portail/portal": ["@gcs-ssc-portal-portail/portal@workspace:portal"],
+
+    "@gcs-ssc-portal-portail/publication": ["@gcs-ssc-portal-portail/publication@workspace:workspaces/publication"],
 
     "@gcs-ssc-portal-portail/record-ids": ["@gcs-ssc-portal-portail/record-ids@workspace:packages/record-ids"],
 

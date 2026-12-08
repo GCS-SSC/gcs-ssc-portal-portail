@@ -308,7 +308,7 @@ watch(() => props.loading, async loading => {
             </div>
             <p v-if="section.kind === 'activity' && !outcomes.length">{{ copy.noOutcomes }}</p>
             <slot v-else-if="!record" name="programs" />
-            <gcds-details v-else-if="section.kind === 'stream'" :lang="locale" :details-title="production.browseStreams">
+            <template v-else-if="section.kind === 'stream'">
               <CatalogueBrowse :model-value="childSearch" :locale="locale" search-id="funding-stream-search"
                 :search-label="production.searchStreams" :count-label="resultLabel" :filter-label="production.browseStreams"
                 :groups="[]" :result-count="section.entries.length" @update:model-value="updateChildSearch" @clear="updateChildSearch('')">
@@ -319,7 +319,7 @@ watch(() => props.loading, async loading => {
                   <template #default="{ item }"><CatalogueResult :to="recordPath(item.id)" :title="item.title[locale]" /></template>
                 </FundingResults>
               </CatalogueBrowse>
-            </gcds-details>
+            </template>
             <FundingResults v-else :catalogue="isCatalogueKind(section.kind)" :items="childRange(section.kind, section.entries)" :item-key="item => item.id"
               :page="childPage(section.kind)" :more="section.entries.length > childPage(section.kind) * childPageSize"
               :label="section.title" :empty="appliedChildSearch ? production.noFundingMatches : copy.empty"

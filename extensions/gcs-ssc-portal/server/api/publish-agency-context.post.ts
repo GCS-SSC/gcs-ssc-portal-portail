@@ -47,7 +47,7 @@ export default defineGcsExtensionRouteHandler(async context => {
   const projection = await extensionDb(context.db).transaction().execute(async trx => {
     await authorization.lockAuthState(trx)
     await (authorization.authorizeCurrentScope ?? authorization.authorizeCurrentEntity)(trx)
-    const snapshot: unknown = await project.call(authorization, trx, agencyId)
+    const snapshot: unknown = await project(trx, agencyId)
     return projectedAgency.parse(snapshot)
   })
   if (projection.agencyId !== agencyId) throw createGcsExtensionUserError({

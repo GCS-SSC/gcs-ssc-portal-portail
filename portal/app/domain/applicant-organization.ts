@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { InjectionKey } from 'vue'
 
 export const organizationsApi = '/v1/organizations'
 export const organizationSchema = z.object({
@@ -8,6 +9,12 @@ export const organizationSchema = z.object({
 })
 export type ApplicantOrganization = z.infer<typeof organizationSchema>
 export const organizationsSchema = z.array(organizationSchema)
+export const applicantOrganizations: InjectionKey<ReturnType<typeof useApplicantResource<ApplicantOrganization[]>>> =
+  Symbol('Applicant organizations')
+
+export function peopleSection(value: unknown) {
+  return value === 'people' || value === 'invitations' || value === 'transfer' || value === 'register' ? value : 'profile'
+}
 export const membershipSchema = z.object({
   id: z.string(),
   name: z.string(),

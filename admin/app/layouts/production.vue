@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../shared/page-locales'
 import { productionCopy } from '~/locales/production'
+import type { CommonKey } from '~/locales/common'
 
 const { locale, localePath, setLocale, t } = useLocale()
 const router = useRouter()
@@ -8,8 +9,10 @@ const route = router.currentRoute
 const auth = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const currentPath = computed(() => canonicalPagePath(route.value.path))
+const fundingAgency = useFundingAgency()
 const login = computed(() => currentPath.value === '/')
-const home = computed(() => localePath(login.value ? '/' : '/workspace'))
+const hasAgencySwitch = computed(() => Boolean(fundingAgency.value) && !login.value && currentPath.value !== '/home')
+const home = computed(() => localePath(login.value ? '/' : '/home'))
 const languageHref = computed(() => localePath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
 const header = useTemplateRef<HTMLElement>('header')
 const signOutFailed = ref(false)
@@ -37,16 +40,21 @@ const navigation = [
     ],
   },
 ] as const
+function taskLabel(label: CommonKey) {
+  if (label === 'funding') return copy.value.fundingCatalogueTitle
+  if (label === 'organizations') return copy.value.organizationLinks
+  return t(label)
+}
 const compactNavigation = ref(false)
 let navBreakpoint: MediaQueryList | undefined
 function updateNavBreakpoint() { compactNavigation.value = navBreakpoint?.matches ?? false }
-const visibleNavigation = computed(() => navigation.filter(group => !('root' in group) || auth.profile.value?.isRoot))
+const visibleNavigation = computed(() => navigation.filter(group => 'root' in group ? auth.profile.value?.isRoot : hasAgencySwitch.value))
 const fundingBreadcrumbs = useFundingBreadcrumbs()
 const breadcrumbs = computed(() => {
   const { fullPath, query } = route.value
   const path = currentPath.value
-  if (!auth.profile.value || login.value || path === '/workspace') return []
-  const trail = [{ label: t('workspace'), to: destination('/workspace') }]
+  if (!auth.profile.value || login.value || path === '/home') return []
+  const trail = [{ label: t('home'), to: destination('/home') }]
   if (path === '/funding') {
     if (query.record !== undefined) {
       const record = fundingBreadcrumbs.value
@@ -82,7 +90,7 @@ const breadcrumbs = computed(() => {
 })
 function destination(path: string) {
   const agency = route.value.query.agency
-  return localePath(typeof agency === 'string' && !['/access', '/audit', '/access-log'].includes(path) && path !== '/workspace' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
+  return localePath(typeof agency === 'string' && path !== '/home' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
 }
 
 function focusMain() { document.getElementById('main-content')?.focus({ preventScroll: true }) }
@@ -156,15 +164,15 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
 
 <template>
   <div class="admin-shell production-admin" :lang="locale">
-    <gcds-header ref="header" :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
+    <gcds-header :key="hasAgencySwitch" ref="header" :lang="locale" :lang-href="languageHref" skip-to-href="#main-content">
       <gcds-lang-toggle slot="toggle" :lang="locale" :href="languageHref" @click="changeLanguage" />
       <div v-if="compactNavigation && auth.profile.value && !login" slot="menu" class="compact-admin-nav">
         <gcds-details :key="route.path" details-title="Menu" :lang="locale">
           <nav :aria-label="t('navigation')">
-            <NuxtLink :to="destination('/workspace')" :aria-current="currentPath === '/workspace' ? 'page' : undefined">{{ t('workspace') }}</NuxtLink>
+            <NuxtLink :to="destination('/home')" :aria-current="currentPath === '/home' ? 'page' : undefined">{{ t('home') }}</NuxtLink>
             <NuxtLink v-for="item in visibleNavigation.flatMap(group => [...group.items])" :key="item.path"
               :to="destination(item.path)" :aria-current="currentPath === item.path || currentPath.startsWith(item.path + '/') ? 'page' : undefined">
-              {{ t(item.label) }}
+              {{ taskLabel(item.label) }}
             </NuxtLink>
             <gcds-button :lang="locale" button-role="secondary" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>
           </nav>
@@ -173,18 +181,24 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
       <DemoTopNav v-else slot="menu" :locale="locale" :label="t('administration')" :home="home"
         @home-click="navigateHeader($event, home)">
         <template v-if="auth.profile.value && !login">
-          <gcds-nav-link :href="destination('/workspace')" :current="currentPath === '/workspace'"
-            @click="navigateHeader($event, destination('/workspace'))">{{ t('workspace') }}</gcds-nav-link>
+          <gcds-nav-link :href="destination('/home')" :current="currentPath === '/home'"
+            @click="navigateHeader($event, destination('/home'))">{{ t('home') }}</gcds-nav-link>
           <gcds-nav-group v-for="group in visibleNavigation" :key="group.label"
             :lang="locale" :menu-label="t(group.label)" :open-trigger="t(group.label)">
             <gcds-nav-link v-for="item in group.items" :key="item.path" :href="destination(item.path)"
               :current="currentPath === item.path || currentPath.startsWith(item.path + '/')"
-              @click="navigateHeader($event, destination(item.path))">{{ t(item.label) }}</gcds-nav-link>
+              @click="navigateHeader($event, destination(item.path))">{{ taskLabel(item.label) }}</gcds-nav-link>
           </gcds-nav-group>
           <DemoAccountButton :lang="locale" @activate="leave">{{ t('signOut') }}</DemoAccountButton>
         </template>
         <DemoAccountButton v-else-if="login" :lang="locale" href="#main-content">{{ t('signIn') }}</DemoAccountButton>
       </DemoTopNav>
+      <div v-if="hasAgencySwitch && fundingAgency" slot="search" class="funding-agency-switch">
+        <span :title="compactNavigation ? fundingAgency.name[locale] : undefined">
+          {{ compactNavigation ? fundingAgency.acronym : fundingAgency.name[locale] }}
+        </span>
+        <NuxtLink :to="home" :aria-label="copy.changeAgency">{{ copy.change }}</NuxtLink>
+      </div>
       <DemoBreadcrumbs v-show="breadcrumbs.length" slot="breadcrumb" :lang="locale" :items="breadcrumbs" />
     </gcds-header>
     <DemoMain :with-breadcrumbs="breadcrumbs.length > 0">
@@ -205,6 +219,32 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
 
 
 <style scoped>
+.funding-agency-switch {
+  display: flex;
+  align-items: stretch;
+  max-inline-size: 100%;
+  font: var(--gcds-search-font);
+}
+.funding-agency-switch > span {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--gcds-search-max-height);
+  padding-inline: var(--gcds-spacing-150);
+  border: var(--gcds-search-border-width) solid var(--gcds-search-border-color);
+  color: var(--gcds-search-default-text);
+  overflow-wrap: anywhere;
+}
+.funding-agency-switch a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: var(--gcds-spacing-150);
+  background: var(--gcds-button-primary-default-background);
+  color: var(--gcds-button-primary-default-text);
+  text-decoration: none;
+}
+.funding-agency-switch a:hover { text-decoration: underline; }
 .compact-admin-nav {
   background: var(--gcds-bg-light);
   padding: var(--gcds-spacing-125) 5%;

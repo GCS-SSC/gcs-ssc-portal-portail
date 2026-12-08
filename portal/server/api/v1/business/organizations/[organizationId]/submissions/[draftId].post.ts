@@ -1,7 +1,7 @@
 import { defineEventHandler, setResponseHeader } from 'h3'
-import { requirePortalAccess } from '../../../../../../../../../auth/access'
-import { param } from '../../../../../../../../../domain/http'
-import { submitDraft } from '../../../../../../../../../domain/applicant'
+import { requirePortalAccess } from '../../../../../../auth/access'
+import { param } from '../../../../../../domain/http'
+import { submitDraft } from '../../../../../../domain/applicant'
 
 export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')

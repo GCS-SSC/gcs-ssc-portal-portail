@@ -1,3 +1,4 @@
+import { streamFinancialForms } from './stream-financial-forms'
 import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
 import { createHash } from 'node:crypto'
 import { defineEventHandler, getQuery } from 'h3'
@@ -26,6 +27,8 @@ type Job = { sequence: number; request: unknown; payload: Publication; delivered
 const manualContext = z.strictObject({ expectedRevision: sequence, context })
   .refine(({ context }) => context.kind !== 'opportunity' || context.nativeApplications === undefined,
     'Manual context cannot include native applications')
+  .refine(({ context }) => context.kind !== 'agreement' || context.financialFields === undefined,
+    'Manual financial questions must use saved form revisions')
 const contextItems = z.array(z.strictObject({ id, context }))
 const uniqueContexts = (items: z.infer<typeof contextItems>) => new Set(items.map(item => item.id)).size === items.length
 const batchIdentity = { batchId: id, sourceRevision: revision }
@@ -44,11 +47,19 @@ const linkRequest = link.omit({ id: true, revision: true }).extend({ expectedRev
 const formRequest = z.strictObject({ expectedRevision: sequence, definition: designerSurveySchema })
 const publishRequest = z.strictObject({
   publicationId: id, linkId: id, linkRevision: revision, contextRevision: revision,
-  bundles: z.array(z.strictObject({ subject, forms: z.array(formPin).min(1).max(12) })).max(3),
+  bundles: z.array(z.strictObject({ subject: subject.extract(['agreement', 'application']), forms: z.array(formPin).min(1).max(12) })).max(2),
+  financialWorkflows: z.array(z.strictObject({
+    subject: subject.extract(['claim', 'forecast']), fiscalYearId: id,
+    cadence: z.enum(['monthly', 'quarterly']),
+    questions: z.array(formPin.extend({ beforeAmounts: z.boolean().optional() })).max(11),
+  })).max(2).optional(),
 }).refine(value => new Set(value.bundles.map(bundle => bundle.subject)).size === value.bundles.length,
   'Publish at most one bundle per subject')
   .refine(value => value.bundles.every(bundle => new Set(bundle.forms.map(form => form.formId)).size === bundle.forms.length),
     'Form IDs must be unique within each bundle')
+  .refine(({ financialWorkflows = [] }) => new Set(financialWorkflows.map(item => item.subject)).size === financialWorkflows.length
+    && financialWorkflows.every(item => (item.subject === 'forecast' || item.cadence === 'monthly')
+      && new Set(item.questions.map(pin => pin.formId)).size === item.questions.length), 'Invalid financial workflow configuration')
 
 async function latestContext(db: PoolClient, agencyId: string, connectionId: string | null, contextId: string) {
   const sourceId = connectionId ? `gcs:${connectionId}` : 'manual'
@@ -531,38 +542,80 @@ export const createPublication = defineEventHandler(async event => {
     if (!source || source.revision !== input.contextRevision) fail(409, 'Context revision changed')
     if (mapping.active && (source.context.kind === 'agreement' || source.context.proponentIds.length)
       && !source.context.proponentIds.includes(mapping.proponentId)) fail(409, 'Proponent is outside context')
-    if ((!mapping.active && input.bundles.length > 0)
+    const workflows = input.financialWorkflows ?? []
+    if ((!mapping.active && (input.bundles.length || workflows.length))
       || input.bundles.some(bundle => (bundle.subject === 'application') !== (source.context.kind === 'opportunity'))
-      || (mapping.active && source.context.kind === 'agreement' && !input.bundles.length))
-      fail(400, 'Bundles must match the active context')
+      || (workflows.length && source.context.kind !== 'agreement')
+      || (mapping.active && source.context.kind === 'agreement' && !input.bundles.length && !workflows.length))
+      fail(400, 'Publication must match the active context')
+    async function questionnaire(pin: z.infer<typeof formPin>) {
+      const form = (await db.query<{ definition: unknown }>(
+        'SELECT definition FROM business.forms WHERE agency_id=$1 AND form_id=$2 AND revision=$3', [agencyId, pin.formId, pin.revision],
+      )).rows[0]
+      if (!form) fail(404, 'Form revision not found')
+      const definition = designerSurveySchema.parse(form.definition)
+      if (definition.questions.some(question => question.type === 'claim' || question.type === 'forecast'))
+        fail(422, 'Financial fields are provided by the agreement workflow')
+      return { ...pin, definition }
+    }
     const bundles: Publication['bundles'] = await Promise.all(input.bundles.map(async bundle => ({
-      subject: bundle.subject,
-      forms: await Promise.all(bundle.forms.map(async pin => {
-        const form = (await db.query<{ definition: unknown }>(
-          'SELECT definition FROM business.forms WHERE agency_id=$1 AND form_id=$2 AND revision=$3', [agencyId, pin.formId, pin.revision],
-        )).rows[0]
-        if (!form) fail(404, 'Form revision not found')
-        const definition = designerSurveySchema.parse(form.definition)
-        for (const question of definition.questions) {
-          if (question.type !== 'claim' && question.type !== 'forecast') continue
-          const financial = source.context.kind === 'agreement' && source.context.financial.find(year =>
-            year.balance.periodStart === question.config.periodStart && year.balance.currency === question.config.currency)
-          if (question.type !== bundle.subject || !financialConfigurationReady(question) || !financial
-            || question.config.categories.some(category => category.subsections.some(line =>
-              !financial.balance.categories.find(item => item.id === category.id)?.subsections.some(item => item.id === line.id))))
-            fail(422, 'Financial field does not match the subject and fiscal context')
-        }
-        return { ...pin, definition }
-      })),
+      subject: bundle.subject, forms: await Promise.all(bundle.forms.map(questionnaire)),
     })))
-    for (const bundle of bundles) {
-      const fields = bundle.forms.flatMap(form => form.definition.questions)
-        .filter(question => question.type === 'claim' || question.type === 'forecast')
-      if ((bundle.subject === 'claim' || bundle.subject === 'forecast') && fields.length !== 1)
-        fail(422, 'A financial bundle must contain exactly one financial field')
-      const groups = bundle.forms.flatMap(form => form.definition.pages.flatMap(page => page.groups))
-      if (fields.some(field => groups.some(group => group.repeatFor && group.questionIds.includes(field.id))))
-        fail(422, 'A financial field cannot repeat')
+    const agreementContext = source.context
+    if (agreementContext.kind === 'agreement') {
+      for (const workflow of workflows) {
+        const year = agreementContext.financial.find(item => item.fiscalYearId === workflow.fiscalYearId)
+        const config = year && { ...year.balance, cadence: workflow.cadence }
+        if (!config || !financialConfigurationReady({ type: workflow.subject, config, required: true }))
+          fail(422, 'The selected fiscal year needs an agreement budget')
+        const claim = workflow.subject === 'claim'
+        const title = claim ? { en: 'Claim expenses', fr: 'Dépenses de la demande' }
+          : { en: 'Forecast amounts', fr: 'Montants prévus' }
+        const questionId = claim ? 'expenses' : 'amounts'
+        const formId = 'agreement-' + workflow.subject
+        if (workflow.questions.some(pin => pin.formId === formId)) fail(422, 'Reserved financial entry identifier')
+        const progress = { en: 'Progress', fr: 'Progrès' }
+        const supportingDocuments = { en: 'Supporting documents', fr: 'Documents justificatifs' }
+        const definition = designerSurveySchema.parse({
+          schemaVersion: 6, title, attachments: { enabled: true },
+          questions: [
+            { id: questionId, type: workflow.subject, label: title, config, required: true },
+            ...(claim ? [
+              { id: 'progress-description', type: 'textarea', required: false,
+                label: { en: 'Describe progress this period', fr: 'Décrivez les progrès réalisés pendant cette période' } },
+            ] : []),
+            { id: 'supporting-documents', type: 'upload', label: supportingDocuments, required: false },
+          ],
+          pages: [
+            { id: workflow.subject, title, questionIds: [questionId, 'supporting-documents'], groups: [], branches: [] },
+            ...(claim ? [{ id: 'progress', title: progress, questionIds: ['progress-description'], groups: [], branches: [] }] : []),
+          ],
+        })
+        const streamForms = (() => {
+          try {
+            return streamFinancialForms(
+              (agreementContext.financialFields ?? []).filter(field => field.target === workflow.subject),
+              source.revision, config.currency,
+            )
+          } catch (error) {
+            if (error instanceof z.ZodError) fail(422, 'The Stream fields cannot be published with the current form controls')
+            throw error
+          }
+        })()
+        const extraForms = await Promise.all(workflow.questions.map(async ({ beforeAmounts, ...pin }) => ({
+          beforeAmounts, form: await questionnaire(pin),
+        })))
+        const forms = [
+          ...streamForms.filter(entry => entry.beforeAmounts).map(entry => entry.form),
+          ...extraForms.filter(entry => entry.beforeAmounts).map(entry => entry.form),
+          { formId, revision: source.revision, definition },
+          ...streamForms.filter(entry => !entry.beforeAmounts).map(entry => entry.form),
+          ...extraForms.filter(entry => !entry.beforeAmounts).map(entry => entry.form),
+        ]
+        if (forms.length > 100 || new Set(forms.map(form => form.formId)).size !== forms.length)
+          fail(422, 'Financial forms must have unique identifiers and fit the submission limit')
+        bundles.push({ subject: workflow.subject, forms })
+      }
     }
     if (mapping.active && source.context.kind === 'agreement') {
       const head = await publicationHead(db, agencyId, mapping)

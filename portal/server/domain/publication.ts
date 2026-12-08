@@ -22,6 +22,21 @@ const nativeApplications = z.array(z.strictObject({
   }).nullable(),
 })).max(250).refine(entries => new Set(entries.map(entry => entry.id)).size === entries.length,
   'Native application IDs must be unique')
+const financialField = z.strictObject({
+  target: z.enum(['claim', 'forecast']), title: bilingual, nativeDefinition: z.json(),
+  definition: z.strictObject({
+    fieldId: nativeId, kind: z.enum(['text', 'number', 'currency', 'relational', 'email', 'date', 'table', 'repeating']),
+    required: z.boolean(), order: z.int().nonnegative(), multiple: z.boolean(),
+    presentation: z.enum(['single_line', 'multiline', 'checkboxes']), discriminator: z.boolean(),
+    minimum: z.number().nullable(), maximum: z.number().nullable(), decimalPlaces: z.int().min(0).max(324).nullable(),
+    section: z.strictObject({ id: nativeId, title: bilingual, order: z.int().nonnegative(), beforeEntity: z.boolean() }).nullable(),
+    structure: z.json(),
+    options: z.array(z.strictObject({ id: nativeId, title: bilingual,
+      category: z.strictObject({ en: z.string().nullable(), fr: z.string().nullable() }),
+    })),
+  }),
+})
+export type FinancialField = z.infer<typeof financialField>
 const financial = z.strictObject({
   fiscalYearId: nativeId,
   balance: financialConfigSchema,
@@ -41,7 +56,7 @@ const opportunityInformation = z.strictObject({
 }).optional()
 export const context = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: z.string().trim().min(1).max(128).optional(), proponentIds: z.array(id).min(1).max(250),
-    financial: z.array(financial).max(12).default([]) }),
+    financial: z.array(financial).max(12).default([]), financialFields: z.array(financialField).optional() }),
   z.strictObject({ kind: z.literal('opportunity'), ...title, proponentIds: z.array(id).max(250), nativeApplications: nativeApplications.optional(), information: opportunityInformation }),
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')
   .refine(value => value.kind !== 'agreement' || new Set(value.financial.map(year => year.balance.periodStart)).size === value.financial.length,
@@ -53,7 +68,7 @@ export const link = z.strictObject({
 })
 export const category = z.strictObject({ id, title: bilingual })
 export const otherForm = z.strictObject({ maxRuns: revision.nullable(), category: category.optional() })
-export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema, otherForm: otherForm.optional() })).min(1) })
+export const bundle = z.strictObject({ subject, forms: z.array(formPin.extend({ definition: designerSurveySchema, streamFields: z.array(financialField).optional(), otherForm: otherForm.optional() })).min(1) })
 export const publication = z.strictObject({
   formatVersion: z.literal(1), agencyId: id, publicationId: id, contextRevision: revision,
   link, context, bundles: z.array(bundle).max(3),

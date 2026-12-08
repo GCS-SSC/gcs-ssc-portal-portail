@@ -34,5 +34,5 @@ export async function requirePortalAccess(event: H3Event, access: PortalAccess, 
   if (!portalAccessAllowed(access, membership, grant)) {
     throwApiError(403, 'Organization access denied')
   }
-  return { ...identity, organizationId, membershipRole: membership.role }
+  return { ...identity, organizationId, membershipRole: membership.role, subjectRole: grant?.role }
 }

@@ -62,8 +62,8 @@ export function demoMigration(app: 'admin' | 'portal', password: string): Migrat
         VALUES (${identity}, ${identity}, 'credential', ${identity}, ${await hashPassword(password)}, now(), now())`.execute(db)
       if (app === 'admin') {
         await sql`INSERT INTO admin_root (user_id) VALUES (${identity})`.execute(db)
-        await sql`INSERT INTO admin_agency (id, name_en, name_fr, source)
-          VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual')`.execute(db)
+        await sql`INSERT INTO admin_agency (id, name_en, name_fr, source, acronym)
+          VALUES (${agencyId}, 'Community Access Agency', 'Agence d’accès communautaire', 'manual', 'CAA')`.execute(db)
         await sql`INSERT INTO business.contexts (agency_id, source_id, revision, context_id, context)
           VALUES (${agencyId}, 'manual', 1, ${link.contextId}, ${JSON.stringify(context)})`.execute(db)
         await seedManualCatalogue(db)

@@ -6,16 +6,17 @@ const formSources = 'packages/forms/src/{builder,json,money,preview-presentation
 const authorizationSources = 'packages/authorization/src/**/*.ts'
 const adminSources = 'admin/app/domain/**/*.ts'
 const recordIdSources = 'packages/record-ids/index.ts'
+const publicationSources = 'workspaces/publication/index.ts'
 const portalSources = 'portal/app/domain/**/*.ts'
 
 export default defineConfig({
   resolve: { alias: { 'bun:test': 'vitest' } },
   test: {
     allowOnly: false,
-    include: ['packages/api-errors/tests/**/*.test.ts', 'packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts'],
+    include: ['packages/api-errors/tests/**/*.test.ts', 'packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts', 'workspaces/publication/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources, apiErrorSources],
+      include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources, apiErrorSources, publicationSources],
       reporter: ['text', 'json-summary'],
       thresholds: {
         ...floors,
@@ -24,6 +25,7 @@ export default defineConfig({
         [adminSources]: floors,
         [portalSources]: floors,
         [recordIdSources]: floors,
+        [publicationSources]: floors,
         [apiErrorSources]: floors
       }
     }

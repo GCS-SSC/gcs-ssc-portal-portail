@@ -8,7 +8,7 @@ On 2026-11-11, the user additionally approved Administration form development an
 
 ## Journeys
 
-- Home shows organization context, actionable information requests, draft submissions, recent activity, and entry points to Agreements and Funding.
+- Home lists memberships so applicants can open or switch organizations. The organization overview shows draft submissions, recent activity and entry points to Agreements and Funding. Notifications shows actionable information requests.
 - Agreements supports search, overview, financial context, available forms, and submission history grouped by assigned subject.
 - Funding supports opportunity discovery, eligibility requirements, deadlines, Start or Continue application, and application history. Closed opportunities retain readable submissions and block new applications and submission.
 - Organizations supports simulated registration and sign-in, organization creation and switching, profile editing, people, local invitations, and scoped grants. Invitations work locally; identity email addresses and passwords are not stored.
@@ -30,5 +30,5 @@ Each stage must preserve independent static generation for both apps. The final 
 - Portal owns its GCDS shell, English and French interface, fictional fixtures, browser-safe models, and local state.
 - The original Portal-only plan deferred Administration and form authoring. The [Administration scope](admin-scope.md) supersedes that placeholder and owns the approved Admin journey. Reviewer controls, authentication services, server routes, APIs, database connections, and external integrations remain deferred.
 - The approved login reference is the sibling `gcs-ssc-portal` page, including its top bar and spacing. Signed-in design combines suitable GCDS sibling patterns with GOV.UK funding discovery patterns.
-- Claims and forecasts are configurable field types within custom forms. They do not define form editors, permissions, or navigation.
+- Claims and Forecasts are agreement-scoped submissions with dedicated routes and subject grants. Agreement setup supplies their fiscal context. The shared renderer supports Claim and Forecast financial fields and renders optional custom questions within each workflow. [Agreement financial submissions](portal-forms.md#agreement-financial-submissions)
 - The sibling `gcs-ssc` is a future extension or API integration point. See [App boundaries](app-boundaries.md).

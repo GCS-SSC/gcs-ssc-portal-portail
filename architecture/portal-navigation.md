@@ -1,17 +1,39 @@
 # Portal navigation
 
+## Choose an organization
+
+The requested Stakeholder Portal reference places one bordered panel per organization on the signed-in landing page. Portal Home (`/home`) uses that composition with the membership name, role, management link and an Open organization action. The current membership list provides identity and role. The organization overview (`/organization-overview?organization=<id>`) provides Agreements, Funding, People and profile, drafts and recent activity using the existing scoped APIs.
+
+| Actor and starting state | Entry and transitions | Result and exits |
+| --- | --- | --- |
+| Signed-in member with one or more memberships | Sign in or follow Home from an internal page. Open an organization by mouse or keyboard, or follow its management link. | The overview or profile carries the selected organization in the URL. Reload and language changes keep it. Home clears the selection and allows choosing another organization. No records are written. |
+| Signed-in applicant with no memberships or creating another organization | Follow Create an organization from Home. Submit the existing name form or cancel. | Success creates a membership and opens its overview. Cancel returns to the directory without a write. Validation or a failed save stays on the form for retry. |
+| Signed-in member opening an unavailable overview or unable to load memberships | Open an invalid or inaccessible organization URL, or retry after a directory load failure. | Unavailable links return to Home. A failed list read offers retry. The server retains authorization for every organization read and write. |
+
+The desktop Home header centers Sign out in the navigation bar. GC Design System Top Navigation 1.7.0 aligns its menu containers to the bottom and exposes no alignment part for that row. Home supplies the bottom spacing for its account-only menu. The browser check compares the rendered button and bar centers.
+
+Run `bun run test:e2e portal-layouts.spec.ts -g "switches organizations"` against the built Portal with multiple memberships, in English and French, at desktop and 320px widths. Run `applicant-journeys.spec.ts` with the same harness for empty, cancel and create. Check direct entry, reload, keyboard focus and Home from a scoped page. Existing PostgreSQL-backed tests cover membership scope and organization creation. The selection is a link to an existing authorized resource and introduces no independent unit logic.
+
+## Public Portal landing
+
+The requested Stakeholder Portal design is the reference for the public root. Visitors can start registration, sign in, or read how to join an existing organization. The three onboarding steps appear in a row on desktop and stack on narrow screens. Signed-in applicants can open their organization directory from the primary action. The signed-in directory remains at `/home`.
+
+The registration and sign-in links open the existing access shell at `/?mode=signup` and `/?mode=signin`. The language toggle retains the mode. Back returns to the landing page. Invitation links retain their existing destination and sign-out opens the sign-in mode. The landing page performs no writes. The built browser journey exercises keyboard registration entry, Back, sign-in, both languages, and the desktop and narrow layouts.
+
 ## Production UI reference
 
 - Commit `4dcf84b5bd0419f3671000bcf1c530208ca9fadf` owns the approved Portal presentation. Use its route layouts and reusable SFCs with authorized Portal data. The static mock data and simulated mutations are examples for verification.
 - Keep the Nuxt layout as the shared shell. Keep catalogue result and filter components presentation-only. Agreement and opportunity screens supply records, labels, filters, and actions from the live organization context.
-- A signed-in applicant enters Home and opens Agreements or Funding opportunities. Search updates the results while typing, clear restores the list, and opening a result carries organization, agency and catalogue context. The Funding menu also links to Your applications, where applicants can search their saved drafts and submitted records.
-- The organization activity endpoint returns record summaries only after checking the matching subject access. It includes drafts for users with edit access and submitted history for users with view access. Home shows up to three from each group. Your applications searches and filters the application summaries independently of the opportunity catalogue.
-- People and profile uses the reference sidebar. Owners can edit one subject grant at a time below the People table, open the invitation form, or open the ownership transfer confirmation. Members see their own access. Explicit application and agreement grants remain separate from organization membership.
+- A signed-in applicant enters Home, opens an organization, and then opens Agreements or Funding opportunities. Search updates the results while typing, clear restores the list, and opening a result carries organization, agency and catalogue context. The Funding menu includes Your agreements and Your applications. Applicants can search saved drafts and submitted records under Your applications.
+- The organization activity endpoint returns record summaries only after checking the matching subject access. It includes drafts for users with edit access and submitted history for users with view access. The organization overview shows up to three from each group. Your applications searches and filters the application summaries independently of the opportunity catalogue.
+- The top navigation is ordered Home, Notifications, Funding, and Profile. The Profile dropdown opens Profile, People, Invitations, Transfer ownership, and Create an organization. The pages use the main content width. Only owners see Invitations and Transfer ownership. Direct links retain the selected organization. Opening a destination closes the mobile drawer and returns scrolling to the page. Owners can edit one subject grant at a time below the People table, open the invitation form, or open the ownership transfer confirmation. Members see their own access. Explicit application and agreement grants remain separate from organization membership.
 - Verify keyboard entry, English and French, direct links, empty results, and the 320px layout against the built app. Verify invitation, scoped activity, grant readback and dismissal of the transfer dialog with real accounts.
 
 The design instructions came from [Implement Portal](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/c338de3f-3133-42b3-9d0d-98665e07114d) and [Build Funding Application Journey](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/6e6efcb1-ef41-420c-b0a2-43e49dea9b7c). The cutover in `f4a7c65` removed the UI SFCs when it retired static entry points. The visual tuning request in [Choose Audit Log Architecture](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/2bd129d9-4047-4082-8ce8-e62231507704) applied to Administration with Portal as its reference.
 
-Remaining differences from the reference include the combined agreement Communications and Revisions views.
+The agreement sidebar follows the static reference order. Signed-in applicants enter through an agreement profile or a direct section URL using their authorized organization and agency. Claims and Forecasts remain visible on every accessible agreement. Where a financial workflow is unavailable, the section explains that it is unconfigured. Existing authorized submission links open their receipts. Communications opens a live conversation table, and Revisions opens a live list of returned submissions. Budget Submissions opens a localized placeholder page. The GC Design System side navigation groups published categories and links under Other forms. The group opens on direct category entry. On narrow screens the component exposes the agreement links through its Menu button. The Portal closes the mobile drawer before leaving an agreement view so GC Design System 1.7.0 releases the page scroll lock. Verify keyboard expansion, category navigation and reload. This navigation writes no stored records.
+
+Verify this journey from the owner’s agreement profile by moving to Claims, Forecasts, each placeholder, and back to Profile. Verify direct entry, reload, keyboard activation, both languages, narrow layout, and an agreement without financial forms. An unknown or inaccessible agreement shows the existing unavailable state. Navigation changes no persisted records. Existing subject API authorization applies to every read and write. Starting or resuming a Claim or Forecast opens the full-width draft workspace. Its breadcrumb and identity link return to the scoped agreement, and its back link returns to the corresponding financial history.
 
 - A signed-in applicant opens Funding, selects any of the four reference filter groups, opens a result and navigates the six opportunity tabs. Search and filters persist when returning to the list and on reload. Options within a group match any selection, while active groups narrow results together. Clearing restores the full authorized list. Browsing changes no stored records.
 - Opportunity publications may include bilingual summary, applicant categories, locations, funding organization, objectives, supporting information and maximum funding in CAD cents. The Portal shows unavailable information when a publisher omits it. No fictional metadata is inferred for published records.
@@ -24,13 +46,13 @@ The reference and runtime builds use the same source for `DemoAccountButton`, `D
 | Surface | Assembly and remaining differences |
 | --- | --- |
 | Sign-in and account creation | Shared sign-in shell and existing GCDS credential controls. Runtime credentials and account creation replace the simulated sign-in controls. |
-| Home | Reference task panel and record rows in the original order. Runtime organization selection appears above the page when multiple memberships are available. |
+| Home and organization overview | Home lists authorized memberships. The organization overview places the task panel directly beneath the organization name and retains the record rows. |
 | Agreement catalogue, opportunity catalogue, application history | One `CatalogueBrowse` SFC assembles the search, sidebar, sort and result regions. The owning views supply their filters, sorting controls, and links. Funding metadata and certain sort options depend on published data. |
-| Agreement details and Other forms | Reference heading, sidebar and profile grid. Other forms use the published disclosure and a direct category route. Communications and Revisions still need their combined views. |
+| Agreement details and Other forms | Reference heading, sidebar and profile grid. Other forms use the published disclosure and a direct category route. Communications and Revisions show financial follow-ups. Budget Submissions shows a placeholder. |
 | Opportunity details | Reference back link, summary layout and tab panel. Eligibility, objectives and supporting-information tabs lack published content. |
 | Claim, Forecast, Other forms and funding application | Shared form renderer and currency control. Claim and Forecast reuse the column filter and table/editor composition. Runtime list, draft and receipt headers and the step sequence still differ from the reference on some routes. |
 | Notifications | Reference request row and action placement. The header does not yet display the reference pending-count badge. |
-| People, Profile, Invitations and Transfer ownership | Reference sidebar and profile placement, owner-only actions and inline permission editor. The editor saves one subject at a time. |
+| People, Profile, Invitations and Transfer ownership | Top navigation dropdown and full-width views, owner-only actions and inline permission editor. The editor saves one subject at a time. |
 
 Run `bun run test:e2e portal-layouts.spec.ts` against both builds and disposable PostgreSQL. It exercises the route inventory in 1280px English and 320px French Chromium, including populated and closed opportunities, saved drafts, a submitted claim, and an incoming request.
 
@@ -38,17 +60,17 @@ For local verification, run `bun run dev --app portal --seed` once and select **
 
 ## Seeded development sign-in
 
-- The requested local persona journey starts signed out at `/` or a protected Portal route on a dev listener backed by the local seed database. The existing sign-in shell keeps its heading and actions. A labelled bilingual GC Design Select stages a fictional owner, contributor, or read-only member. The standard Sign in action creates a Better Auth session and opens Home or resumes the requested route. Sign out returns to the picker.
+- The requested local persona journey starts signed out at `/?mode=signin` or a protected Portal route on a dev listener backed by the local seed database. The existing sign-in shell keeps its heading and actions. An initially open Choose a demo person disclosure below the sign-in form lists each fictional owner, contributor, and read-only member by name and email. Changing the selection stages the matching sign-in fields. The disclosure can be collapsed without clearing the selection. The standard Sign in action creates a Better Auth session and opens Home or resumes the requested route. Sign out returns to the picker.
 - The owner manages the organization. Both member personas can read the seeded agreement and opportunity. The contributor can edit drafts and the read-only member cannot. Application and agreement submission authority stays with the owner.
 - Manual sign-in and account creation remain available. The selector is hidden in account creation. Bad credentials keep the user at sign-in with its existing retry message. Reload while signed out restores owner prefill. Production sign-in uses manual credentials.
-- Verify keyboard selection, French at narrow width, sign-in retry, sign-out and role-scoped reads and writes against the seeded dev server. Verify picker absence against the production build. No new unit policy cases are needed because the roles use the existing authorization policy.
+- Verify keyboard persona selection, French at narrow width, sign-in retry, sign-out and role-scoped reads and writes against the seeded dev server. Verify picker absence against the production build. No new unit policy cases are needed because the roles use the existing authorization policy.
 
 Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
 
 The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-profile`, `/funding`, and seeded agreement, claim, and forecast pages as static files. Sign-in opens Home, and direct entry uses the default fictional identity. The following table describes the approved routes for the full Portal and the mock application route.
 
 
-- The GCDS Funding submenu links to **Funding opportunities** at `/funding` and **Your applications** at `/funding/applications`. The former `?view=applications` link redirects to the applications page.
+- The GCDS Funding submenu links to **Funding opportunities** at `/funding`, **Your applications** at `/funding/applications`, and **Your agreements** at `/agreements`. The former `?view=applications` link redirects to the applications page.
 - The catalogue page owns search, filter and URL state. `CatalogueSearchSidebar.vue` renders the filter controls and count, and `CatalogueResult.vue` renders each opportunity. The catalogue filters opportunities as you type. Keyword, applicant, location, funding organization, maximum award band and sort selections live in the query. Detail sections also use the query and preserve the catalogue selections for the return link.
 - Seeded detail and application URLs are generated as static files. Closed opportunities show their deadlines and link to existing applications when available. The simulated designer-authored examples use the same Funding detail and application routes. Opportunity details show the active fictional applicant organization and the demo date used for eligibility.
 
@@ -64,7 +86,7 @@ The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-p
 
 ## Agreement communications
 
-- The agreement sidebar opens Communications for the selected agreement. The searchable table lists the subject, topic, status, and last message date. Pending conversations come first, with newest activity first within each status. Contributor previews can prepare replies, and Viewer previews can read conversation history. The separate Revisions sidebar view gives Managers a table of returned submissions with links to the revision workflow.
+- The agreement sidebar opens Communications for the selected agreement. The searchable table lists the subject, topic, status, and last message date. Pending conversations come first, with newest activity first within each status. Contributor previews can prepare replies, and Viewer previews can read conversation history. The separate Revisions sidebar view gives Managers a list of returned submissions with links to the revision workflow.
 - Links opened from Communications or Revisions offer a return link to the originating view on the same agreement. Communications stays available after a reply clears an item from Notifications.
 
 ## Notifications
@@ -138,3 +160,7 @@ The rebuild serves `/`, `/home`, `/agreements`, `/notifications`, `/people-and-p
 Nuxt serves Portal at its own origin root. Direct links and reloads resolve records through the organization-scoped API. A missing or inaccessible record shows an unavailable state. Verify direct entry and reload with records persisted in PostgreSQL. [Runtime setup](production-runtime.md)
 
 Production agreement navigation uses a GCDS Details disclosure for **Other forms**. Its links lead to category lists and uncategorized workspaces. Category routes use stable category IDs, and form routes use the existing Portal form ID codec. Authorization and run limits follow the [Other forms journey](admin-forms.md#other-forms-distribution-journey).
+
+### Live agreement follow-ups
+
+The approved Communications screen and the Forecast history list are the presentation references. An agreement member opens either section from the agreement sidebar or a scoped URL. Communications shows authorized financial conversation threads, including resolved ones, with pending threads first. Revisions shows open returns for financial subjects the applicant can submit. Search and filters narrow both views by keyword, topic, status, or date. Revisions reuses the Forecast history record component. Each entry opens the matching receipt revision and follow-up by keyboard or pointer. The receipt links back to the originating agreement section. Reload reads the current projection. Empty, denied and failed reads use localized feedback. Existing receipt commands own replies, pickup and correction, and retain their revision, link and role checks. The extension relays queued financial commands when the host exposes the matching operation.

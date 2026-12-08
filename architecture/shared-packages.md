@@ -4,6 +4,10 @@ The public [GCS-SSC/gcs-packages repository](https://github.com/GCS-SSC/gcs-pack
 
 The extraction includes every workspace found under `packages/` at Portal commit `0cb12ba`. Portal has no repository-wide license. The shared repository retains the forms vendor's MIT notice and provenance. [Shared workspace inventory](../packages/README.md)
 
+## Publication versioning workspace
+
+The [publication package](../workspaces/publication/README.md) lives in the Portal repository and builds without a GCS-SSC checkout. It extracts the host's canonical JSON hashing and its decision to reuse or append a version. Host and Portal adapters own authorization, transactions, referenced versions, and storage. The package is ready for a host adapter and has no runtime caller yet.
+
 ## Build from a pinned checkout
 
 Build jobs need Git access to Portal. Git fetches the public submodule anonymously. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)

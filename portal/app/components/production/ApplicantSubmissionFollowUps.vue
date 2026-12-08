@@ -4,7 +4,7 @@ import { allocatedDraftId, applicantEndpoint, applicantStatus, answersByForm, dr
 import type { ApplicantFollowUpAction, ApplicantReceipt, ApplicantTarget } from '~/domain/applicant-business'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
-const props = defineProps<{ target: ApplicantTarget; workspacePath: string; receipt: ApplicantReceipt }>()
+const props = defineProps<{ target: ApplicantTarget; workspacePath: string; receipt: ApplicantReceipt; followUpId?: string; from?: 'communications' | 'revisions' }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t, locale, portalPath } = usePortalLocale()
 const endpoint = applicantEndpoint(props.target, `submissions/${encodeURIComponent(props.receipt.submissionId)}/follow-ups`)
@@ -14,8 +14,10 @@ const failure = ref<'stale' | 'denied' | 'request'>()
 const feedback = ref<'pickup' | 'reply'>()
 const messages = ref<Record<string, string>>({})
 const command = shallowRef<{ key: string; id: string }>()
-const entries = computed(() => data.value?.entries.filter(entry => entry.revision === props.receipt.revision) ?? [])
-const current = computed(() => !props.receipt.terminal && data.value?.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
+const entries = computed(() => data.value?.entries.filter(entry => entry.revision === props.receipt.revision && (!props.followUpId
+  || (props.from === 'communications' && 'threadId' in entry.payload && entry.payload.threadId === props.followUpId)
+  || (props.from === 'revisions' && 'returnId' in entry.payload && entry.payload.returnId === props.followUpId))) ?? [])
+const current = computed(() => !props.receipt.terminal && data.value?.canRespond && data.value.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
 const latestReturns = computed(() => {
   const records = new Map<string, number>()
   for (const entry of entries.value) if ('returnId' in entry.payload) records.set(entry.payload.returnId, entry.sequence)
@@ -86,9 +88,10 @@ function openCorrection(sequence: number) {
     } catch (error) {
       if (applicantStatus(error) !== 404) throw error
       const answers = answersByForm(props.receipt.items)
+      const financial = props.target.subject === 'claim' || props.target.subject === 'forecast'
       await $fetch<unknown>(draftEndpoint, { method: 'PUT', body: {
-        expectedRevision: 0, publicationId: publication.publicationId,
-        forms: bundle.forms.map(({ formId }) => ({ formId, answers: answers[formId] ?? {} })),
+        expectedRevision: 0, publicationId: financial ? props.receipt.publicationId : publication.publicationId,
+        forms: (financial ? props.receipt.items : bundle.forms).map(({ formId }) => ({ formId, answers: answers[formId] ?? {} })),
         correction,
       } }).then(draftSchema.parse)
     }
@@ -101,7 +104,7 @@ function openCorrection(sequence: number) {
   <section class="funding-application">
     <gcds-heading tag="h2">{{ t('Follow-ups', 'Suivis') }}</gcds-heading>
     <p v-if="feedback" role="status">
-      {{ feedback === 'reply' ? t('Reply sent.', 'Réponse envoyée.') : t('Pickup requested. The draft opens after the return is confirmed.', 'La reprise a été demandée. Le brouillon sera accessible après la confirmation du retour.') }}
+      {{ feedback === 'reply' ? t('Reply recorded for delivery.', 'Réponse enregistrée pour envoi.') : t('Pickup requested. The draft opens after the return is confirmed.', 'La reprise a été demandée. Le brouillon sera accessible après la confirmation du retour.') }}
     </p>
     <gcds-error-message v-if="failure" message-id="follow-up-error" role="alert">
       <template v-if="failure === 'stale'">{{ t('The follow-up changed. Check its current status before trying again.', 'Le suivi a changé. Vérifiez son état actuel avant de réessayer.') }}</template>
@@ -127,7 +130,7 @@ function openCorrection(sequence: number) {
             </form>
           </template>
           <template v-else-if="payload.action === 'information-reply'">
-            <gcds-heading tag="h3">{{ t('Reply sent', 'Réponse envoyée') }}</gcds-heading>
+            <gcds-heading tag="h3">{{ t('Reply recorded', 'Réponse enregistrée') }}</gcds-heading>
             <p class="follow-up-message">{{ payload.message }}</p>
           </template>
           <template v-else-if="payload.action === 'return-offered'">

@@ -2,6 +2,7 @@ export type PageLocale = 'en' | 'fr'
 
 const frenchSegments = {
   home: 'accueil',
+  'organization-overview': 'apercu-organisation',
   workspace: 'espace-de-travail',
   access: 'acces',
   audit: 'journal-audit',
@@ -9,6 +10,9 @@ const frenchSegments = {
   agreements: 'ententes',
   claims: 'reclamations',
   forecasts: 'previsions',
+  communications: 'communications',
+  revisions: 'revisions',
+  'budget-submissions': 'soumissions-budgetaires',
   forms: 'formulaires',
   'form-categories': 'categories-de-formulaires',
   funding: 'financement',

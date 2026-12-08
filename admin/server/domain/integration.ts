@@ -13,7 +13,7 @@ import { portalPublisher } from '../database/portal'
 import { lock, transaction } from '../database/transaction'
 import { body, cursor, exact, fail, id, param, parse, revision, sequence } from './http'
 import { latestLink } from './authoring'
-import { nativeId, reason, receiptSchema } from './integration-receipt'
+import { nativeId, receiptSchema } from './integration-receipt'
 
 type IntegrationScope = { agencyId: string; connectionId: string }
 type Submission = {
@@ -47,10 +47,10 @@ const fence = { revision, sequence, linkId: id, linkRevision: revision, nativeId
 const followUp = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('record-linked') }),
   z.strictObject({ ...fence, action: z.literal('status-changed'), status: submissionStatus }),
-  z.strictObject({ ...fence, action: z.literal('return-offered'), returnId: id, nativeRevision: revision, message: reason }),
+  z.strictObject({ ...fence, action: z.literal('return-offered'), returnId: id, nativeRevision: revision, message: z.string().trim().min(1).max(500) }),
   z.strictObject({ ...fence, action: z.literal('return-withdrawn'), returnId: id, nativeRevision: revision }),
   z.strictObject({ ...fence, action: z.literal('return-confirmed'), returnId: id, nativeRevision: revision }),
-  z.strictObject({ ...fence, action: z.literal('information-requested'), threadId: id.optional(), requestId: id, message: z.string().trim().min(1).max(5000) }),
+  z.strictObject({ ...fence, action: z.literal('information-requested'), threadId: id.optional(), requestId: id, message: z.string().trim().min(1).max(20000) }),
   z.strictObject({ ...fence, action: z.literal('information-closed'), threadId: id.optional(), requestId: id }),
 ]).transform(command => 'requestId' in command
   ? { ...command, threadId: command.threadId ?? command.requestId }
@@ -194,6 +194,29 @@ async function getScopedSubmission(db: PoolClient, scope: IntegrationScope, subm
   )).rows[0]
   if (!row) fail(404, 'Submission not found')
   return row
+}
+
+export async function readFollowUpFence(event: H3Event, external: IntegrationScope) {
+  const submissionId = param(event, 'id')
+  return transaction(getAuthDb(), async db => {
+    const scope = await requireIntegrationAccess(event, 'submissions:ack', db)
+    if (scope.agencyId !== external.agencyId || scope.connectionId !== external.connectionId) fail(409, 'Connection scope changed')
+    return transaction(portalPublisher(), async portal => {
+      const submission = await getScopedSubmission(portal, scope, submissionId)
+      if (!['claim', 'forecast'].includes(submission.subject) || submission.submission_state !== 'submitted'
+        || !submission.native_id || !submission.native_submission_id) fail(404, 'Active financial submission not found')
+      if (!await liveLink(db, scope, submission.link_id, submission.link_revision)) fail(409, 'Follow-up link changed')
+      const { rows } = await portal.query<{ commandId: string }>(
+        `SELECT payload->>'commandId' AS "commandId" FROM business.follow_ups
+          WHERE submission_id=$1 AND revision=$2 AND actor_id=$3 AND payload ? 'commandId'
+          ORDER BY sequence`,
+        [submission.id, submission.revision, 'gcs:' + scope.connectionId],
+      )
+      return { revision: submission.revision, sequence: submission.sequence, linkId: submission.link_id,
+        linkRevision: submission.link_revision, nativeId: submission.native_id, nativeSubmissionId: submission.native_submission_id,
+        commandIds: rows.map(row => row.commandId) }
+    })
+  })
 }
 
 const statusBadgeIdentity = z.strictObject({ revision, linkId: id, linkRevision: revision, nativeId, nativeSubmissionId: nativeId })

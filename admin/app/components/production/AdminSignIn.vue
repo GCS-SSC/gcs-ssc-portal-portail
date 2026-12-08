@@ -62,7 +62,7 @@ async function submit() {
     try {
       if (await auth.signIn(address, credential)) {
         password.value = ''
-        await navigateTo(localePath('/workspace'), { replace: true })
+        await navigateTo(localePath('/home'), { replace: true })
         return
       }
       error.value = 'unavailable'

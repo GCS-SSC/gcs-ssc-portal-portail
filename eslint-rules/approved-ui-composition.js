@@ -1,19 +1,31 @@
 const requiredComponents = new Map([
   ['admin/app/layouts/production.vue', ['DemoBreadcrumbs']],
   ['portal/app/layouts/default.vue', ['DemoBreadcrumbs']],
+  ['portal/app/components/production/ApplicantPage.vue', ['ApplicantOrganizationDirectory']],
   ['admin/app/components/production/AdminSignIn.vue', ['DemoSignIn']],
   ['portal/app/components/production/ApplicantAccess.vue', ['DemoSignIn']],
   ['admin/app/components/production/AdminFundingFolders.vue', ['CatalogueBrowse', 'CatalogueResult']],
+  ['admin/app/components/production/AdminWorkspace.vue', ['WorkspaceSectionNav']],
   ['admin/app/components/production/AdminAgencyWorkspace.vue', ['CatalogueBrowse', 'CatalogueResult']],
   ['admin/app/components/funding/FundingEditor.vue', ['CatalogueBrowse', 'CatalogueResult']],
   ['portal/app/components/production/ApplicantCatalogueList.vue', ['CatalogueBrowse', 'CatalogueResult']],
   ['portal/app/components/production/ApplicantApplicationHistory.vue', ['CatalogueBrowse', 'CatalogueResult']],
+  ['admin/app/components/production/AdminProvisioning.vue', ['WorkspaceSectionNav']],
+  ['admin/app/components/production/AdminAudit.vue', ['WorkspaceSectionNav']],
+  ['portal/app/components/production/ApplicantCatalogue.vue', ['gcds-side-nav', 'gcds-nav-group']],
   ['shared/components/CatalogueBrowse.vue', ['CatalogueSearchSidebar']],
 ])
-const sharedNames = /\/(?:CatalogueBrowse|CatalogueResult|CatalogueSearchSidebar|DemoBreadcrumbs|DemoSignIn)\.vue$/
+const sharedNames = /\/(?:CatalogueBrowse|CatalogueResult|CatalogueSearchSidebar|DemoBreadcrumbs|DemoSignIn|WorkspaceSectionNav)\.vue$/
 
 function attribute(node, name) {
   return node.startTag.attributes.find(attr => !attr.directive && attr.key.name === name)
+}
+
+function inBreadcrumbSlot(node) {
+  for (let child = node; child?.type === 'VElement'; child = child.parent) {
+    if (child.parent?.rawName === 'gcds-header') return attribute(child, 'slot')?.value?.value === 'breadcrumb'
+  }
+  return false
 }
 
 function within(node, name) {
@@ -38,12 +50,12 @@ export default {
     type: 'problem',
     schema: [],
     messages: {
-      shared: 'Render {{component}} from shared/components in this view.',
+      shared: 'Render {{component}} in this view.',
       duplicate: 'Use the existing shared SFC instead of defining or importing an app-local copy.',
       breadcrumbs: 'Render DemoBreadcrumbs in the GCDS header breadcrumb slot.',
       devOnly: 'Fetch seeded persona credentials inside an if (import.meta.dev) branch.',
       persona: 'Render the development persona selector inside DemoSignIn.',
-      organization: 'Place the Portal organization selector within ApplicantOrganizationHome.',
+      organization: 'Switch organizations using the Home directory.',
       labels: 'Keep option labels visible on gcds-checkboxes. Use hide-legend to hide the group heading.',
       searchForm: 'Wrap catalogue gcds-input in a native form so GCDS can submit on Enter.',
     }
@@ -82,11 +94,10 @@ export default {
         if (node.rawName === 'gcds-breadcrumbs' && !path.endsWith('/shared/components/DemoBreadcrumbs.vue')) {
           context.report({ node, messageId: 'breadcrumbs' })
         }
-        if (node.rawName === 'DemoBreadcrumbs' &&
-          (!within(node, 'gcds-header') || attribute(node, 'slot')?.value?.value !== 'breadcrumb')) {
+        if (node.rawName === 'DemoBreadcrumbs' && !inBreadcrumbSlot(node)) {
           context.report({ node, messageId: 'breadcrumbs' })
         }
-        if (attribute(node, 'select-id')?.value?.value === 'selected-organization' && !within(node, 'ApplicantOrganizationHome')) {
+        if (attribute(node, 'select-id')?.value?.value === 'selected-organization') {
           context.report({ node, messageId: 'organization' })
         }
         if (node.rawName === 'gcds-checkboxes') {

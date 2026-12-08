@@ -16,14 +16,10 @@ const error = ref(false)
 const seedLoginSchema = z.object({
   email: z.email(),
   password: z.string(),
-  personas: z.array(z.object({ email: z.email(), role: z.enum(['owner', 'contributor', 'viewer']) })),
+  personas: z.array(z.object({ email: z.email(), name: z.string().min(1) })),
 })
 const seedLogin = ref<z.infer<typeof seedLoginSchema>>()
-const personaLabels = computed(() => ({
-  owner: t('Organization owner', 'Propriétaire de l’organisation'),
-  contributor: t('Contributor', 'Membre collaborateur'),
-  viewer: t('Read-only member', 'Membre en lecture seule'),
-}))
+const isDev = import.meta.dev
 const selectedPersona = computed(() => {
   const credentials = seedLogin.value
   return credentials && credentials.password === password.value
@@ -36,7 +32,7 @@ const destination = computed(() => route.hash.startsWith('#invitation=')
   : portalPath('/home'))
 const alternateMode = computed(() => ({
   path: route.path,
-  query: { ...route.query, mode: signup.value ? undefined : 'signup' },
+  query: { ...route.query, mode: signup.value ? 'signin' : 'signup' },
   hash: route.hash
 }))
 
@@ -104,17 +100,20 @@ async function submit() {
       <gcds-error-message v-if="error" message-id="applicant-access-error" role="alert">
         {{ signup ? t('Account creation could not be completed. Check your information and try again.', 'La création du compte a échoué. Vérifiez vos renseignements et réessayez.') : t('Sign-in failed. Check your credentials and try again.', 'La connexion a échoué. Vérifiez vos identifiants et réessayez.') }}
       </gcds-error-message>
-      <gcds-select v-if="!signup && seedLogin" select-id="applicant-persona" name="persona" :lang="locale"
-        :label="t('Demo persona', 'Profil de démonstration')" :value="selectedPersona" :disabled="pending"
-        :default-value="t('Select a demo persona', 'Sélectionner un profil de démonstration')" @gcdsChange="selectPersona">
-        <option v-for="persona in seedLogin.personas" :key="persona.email" :value="persona.email">{{ personaLabels[persona.role] }}</option>
-      </gcds-select>
       <gcds-input v-if="signup" input-id="applicant-name" name="name" :label="t('Full name', 'Nom complet')" autocomplete="name" required :value="name" :lang="locale" @gcdsInput="name = $event.detail" />
       <gcds-input input-id="applicant-email" name="email" :label="t('Email address', 'Adresse courriel')" type="email" autocomplete="username" required :value="email" :lang="locale" @gcdsInput="email = $event.detail" />
       <gcds-input input-id="applicant-password" name="password" :label="t('Password', 'Mot de passe')" type="password" :autocomplete="signup ? 'new-password' : 'current-password'" :minlength="signup ? 12 : undefined" :maxlength="128" :hint="signup ? t('Use at least 12 characters.', 'Utilisez au moins 12 caractères.') : undefined" required :value="password" :lang="locale" @gcdsInput="password = $event.detail" />
       <div><gcds-button type="submit" :disabled="pending" :lang="locale">{{ title }}</gcds-button></div>
     </form>
     <NuxtLink :to="alternateMode">{{ signup ? t('Sign in', 'Se connecter') : t('Create an account', 'Créer un compte') }}</NuxtLink>
+    <gcds-details v-if="isDev && !signup && seedLogin" class="login-demo-options" open
+      :details-title="t('Choose a demo person', 'Choisir une personne fictive')" :lang="locale">
+      <gcds-select select-id="applicant-persona" name="persona" :lang="locale"
+        :label="t('Demo person', 'Personne fictive')" :value="selectedPersona" :disabled="pending"
+        :default-value="t('Select a demo person', 'Sélectionner une personne fictive')" @gcdsChange="selectPersona">
+        <option v-for="persona in seedLogin.personas" :key="persona.email" :value="persona.email">{{ persona.name }} · {{ persona.email }}</option>
+      </gcds-select>
+    </gcds-details>
   </DemoSignIn>
 </template>
 
@@ -125,4 +124,5 @@ async function submit() {
   gap: var(--gcds-spacing-300);
   margin-block: var(--gcds-spacing-400);
 }
+.login-demo-options { display: block; margin-top: var(--gcds-spacing-400); }
 </style>

@@ -35,7 +35,7 @@ if (process.env.DEMO_VERIFY_ONLY === '1') {
     forms: [{ formId: '1308', answers: { update: 'The community event took place.' } }]
   }) })
   const review = await portal(draftPath + '/review', { method: 'POST', body: JSON.stringify({ expectedRevision: draft.revision }) })
-  const receipt = await portal(draftPath + '/submit', { method: 'POST', body: JSON.stringify({
+  const receipt = await portal('/v1/business/organizations/1305/submissions/1309?contextId=1304&subject=agreement', { method: 'POST', body: JSON.stringify({
     expectedRevision: draft.revision, reviewToken: review.reviewToken
   }) })
   assert.ok(receipt.submissionId)

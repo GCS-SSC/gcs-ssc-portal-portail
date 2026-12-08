@@ -68,6 +68,9 @@ async function save(input: SaveFunding) {
   return data.id
 }
 
+async function loadFundingRecords() {
+  return (await adminRequest(path.value, fundingCatalogue)).records
+}
 function contextFor(id: string) {
   return props.contexts?.find(item => item.contextId === id && item.connectionId === null)
 }
@@ -86,10 +89,12 @@ onBeforeUnmount(() => { loadNumber += 1 })
       <template v-if="(record.kind === 'agreement' || record.kind === 'opportunity') && parent?.kind === 'stream'">
         <div v-if="contextFor(record.id)" class="production-actions">
           <p><NuxtLink :to="contextPath('organizations', record.id)">{{ copy.openLinks }}</NuxtLink></p>
-          <p><NuxtLink :to="contextPath('forms', record.id)">{{ copy.openForms }}</NuxtLink></p>
+          <p><NuxtLink :to="contextPath('forms', record.id)">{{ record.kind === 'agreement' ? copy.openAgreementSetup : copy.openForms }}</NuxtLink></p>
         </div>
         <AdminManualContext v-if="writable && contexts" :key="record.id" :agency-id="agency.id"
-          :record="record" :stream="parent" :current="contextFor(record.id)" @saved="emit('saved', $event)" />
+          :record="record" :stream="parent" :current="contextFor(record.id)"
+          :budgets="catalogue.records.filter(item => item.kind === 'budget' && item.parentId === record.id)"
+          :load-funding-records="loadFundingRecords" @saved="emit('saved', $event)" />
       </template>
     </template>
     <template #save-error>

@@ -62,7 +62,7 @@ Move the Claims Additional Vue component into Common and migrate its callers. Re
 
 Submitted and terminal states are read-only for working answers. Staff edits require a writable state and existing Intake authorization and assignment. Staff with the relevant authority may issue requests or return a Submitted application through explicit workflow actions. A Portal revision updates the same Intake and returns it to Submitted. The original export and prior versions remain readable.
 
-Reuse the shared Requests and History facilities across Claims, Forecasts, applications, and other forms. Scope Intake threads, individual replies, and file access to the exact Intake and linked applicant. Keep internal notes and files private. Record submissions, requests and replies, returns, revisions, and status changes in History. The extension relays that exchange through Admin. Financial returns and the general agreement form staff view are follow-up work.
+Reuse the shared Requests and History facilities across Claims, Forecasts, applications, and other forms. Scope Intake threads, individual replies, and file access to the exact Intake and linked applicant. Keep internal notes and files private. Record submissions, requests and replies, returns, revisions, and status changes in History. The extension relays that exchange through Admin. The general agreement form staff view remains follow-up work.
 
 ## Acceptance and verification
 
@@ -103,3 +103,14 @@ The December 3 default-private visibility authorization adds GET and PUT at `/v1
 | Applicant with Application view access opens an opportunity with an agency-shared Intake | A shared record with null status still shows its reference, sharing date and shared state. Record sharing and status visibility have independent controls. |
 
 PUT returns the same snapshot shape as GET. Both native IDs must be present. Replacing a submission revision hides its previous badge and keeps the badge counter monotonic. Changing an active verified link clears its former badge values in Portal before the Admin link change commits. If Portal cannot clear the badge, the link change rolls back and can be retried. Portal also checks its current publication for the exact active link before projecting a badge. The submission audit tracks badge values and revision changes under the existing organization audience.
+
+
+### Financial Requests and Revisions
+
+An assigned GCS reviewer creates an external question on a Portal-linked Claim or Forecast or returns the financial submission. The connector reads the exact current native receipt and publishes scoped text events to the existing Portal Communications and Revisions views. Private threads, notes and file contents stay in GCS. An applicant Manager can reply or accept an open return. The connector applies a reply in the existing native thread with a stable command identity. Pickup locks the return and moves it to Proponent Editing. The connector confirms pickup only after that reservation commits, and Portal opens the correction draft against the same source submission. A racing staff withdrawal or a revoked link prevents pickup. Repeated delivery preserves a single reply or reservation, and a corrected receipt updates the same financial target with earlier evidence retained.
+
+### Connected Claim and Forecast fields
+
+The GCS projection carries active financial Stream assignments with the agreement context. Admin publishes each target separately and places sections flagged before the financial form ahead of that form. Admin rejects publication when a mapped definition exceeds the shared form controls’ supported limits, such as precision above 20 decimal places. The Portal uses the pinned publication for draft resume and corrections. The financial delivery carries the pinned native field definitions and answers keyed by Agency field ID. Table and repeat cells retain their native keys and row IDs.
+
+The connector submits the delivery through its authorized receipt capability. GCS checks the payload shape and preserves the Portal definitions and answers. It trusts the Portal’s publication-time validation for additional answers, including omissions. GCS continues enforcing linked scope, budget, currency and receipt revision rules. The ordinary GCS submission API still validates required fields against the host definitions.

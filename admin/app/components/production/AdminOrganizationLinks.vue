@@ -17,6 +17,9 @@ const editLink = shallowRef<LinkRevision>()
 const unlinkLink = shallowRef<LinkRevision>()
 const unlinkDialog = useTemplateRef<HTMLDialogElement>('unlinkDialog')
 const form = useTemplateRef<HTMLFormElement>('form')
+const showEditor = ref(false)
+const editorHeading = useTemplateRef<HTMLHeadingElement>('editorHeading')
+const newLinkButton = useTemplateRef<HTMLElement>('newLinkButton')
 const status = ref<'linkSaved' | 'unlinked'>()
 let newLinkId: string | undefined
 const sourceHasProponents = computed(() => props.record.context.proponentIds.length > 0)
@@ -37,7 +40,7 @@ async function loadCandidates() {
   const data = await lookup.run(() => adminRequest(
     agencyBusinessPath(props.agencyId) + '/organization-candidates?' + query, candidatePage,
   ))
-  if (data) {
+  if (data && showEditor.value) {
     lookupResults.value = data
     if (!editLink.value && !data.items.some(item => item.id === organizationId.value)) organizationId.value = ''
   }
@@ -54,8 +57,7 @@ function moveOrganizationPage(next: number) {
   void loadCandidates()
 }
 
-onMounted(() => { if (props.writable) void loadCandidates() })
-watch(() => props.links, () => { if (props.writable) void loadCandidates() })
+
 const organizationNames = computed(() => new Map(props.organizations.map(organization => [organization.id, organization.name])))
 function organizationName(id: string) {
   return organizationNames.value.get(id) ?? displayRecordId('organization', id)
@@ -84,10 +86,21 @@ function filterLinkedOrganizations(event: Event) {
 
 let editTrigger: HTMLElement | undefined
 
+async function openNewLink() {
+  editTrigger = newLinkButton.value ?? undefined
+  status.value = undefined
+  failure.value = undefined
+  showEditor.value = true
+  await nextTick()
+  editorHeading.value?.focus()
+  await loadCandidates()
+}
+
 async function edit(link: LinkRevision, event: Event) {
   editTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
   status.value = undefined
   failure.value = undefined
+  showEditor.value = true
   editLink.value = link
   organizationId.value = link.organizationId
   proponentId.value = sourceHasProponents.value ? link.proponentId : displayRecordId('proponent', link.proponentId)
@@ -99,6 +112,11 @@ function reset() {
   organizationId.value = ''
   proponentId.value = ''
   editLink.value = undefined
+  showEditor.value = false
+  organizationSearch.value = ''
+  appliedSearch.value = ''
+  organizationPage.value = 1
+  lookupResults.value = undefined
   newLinkId = undefined
 }
 
@@ -131,7 +149,7 @@ async function persist(link: LinkRevision | undefined, active: boolean) {
   })
   if (!result) return
   status.value = active ? 'linkSaved' : 'unlinked'
-  reset()
+  if (active) await cancelEdit()
   emit('saved')
 }
 
@@ -147,7 +165,8 @@ function confirmUnlink() {
 </script>
 
 <template>
-  <p v-if="writable"><a href="#organization-link-editor">{{ copy.newLink }}</a></p>
+  <gcds-button v-if="writable" v-show="!showEditor" ref="newLinkButton" :lang="locale" :disabled="busy || lookup.busy.value"
+    @gcdsClick="openNewLink">{{ copy.newLink }}</gcds-button>
   <gcds-input v-if="links.length > linkedPageSize" input-id="linked-organization-search" name="linked-organization-search"
     :label="copy.searchLinkedOrganizations" :lang="locale" :value="linkedSearch" maxlength="120"
     validate-on="other" @gcdsInput="filterLinkedOrganizations" />
@@ -158,10 +177,10 @@ function confirmUnlink() {
       <h3>{{ organizationName(link.organizationId) }}</h3>
       <p class="link-meta">{{ copy[link.active ? 'active' : 'inactive'] }} · {{ copy.proponent }} · {{ displayRecordId('proponent', link.proponentId) }} · {{ copy.revision }} {{ link.revision }}</p>
       <div v-if="writable" class="production-actions">
-        <gcds-button button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="edit(link, $event)">
+        <gcds-button button-role="secondary" :lang="locale" :disabled="busy || showEditor" @gcdsClick="edit(link, $event)">
           {{ copy.edit }} · {{ organizationName(link.organizationId) }}
         </gcds-button>
-        <gcds-button v-if="link.active" button-role="danger" :lang="locale" :disabled="busy" @gcdsClick="askUnlink(link)">
+        <gcds-button v-if="link.active" button-role="danger" :lang="locale" :disabled="busy || showEditor" @gcdsClick="askUnlink(link)">
           {{ copy.unlink }} · {{ organizationName(link.organizationId) }}
         </gcds-button>
       </div>
@@ -175,8 +194,8 @@ function confirmUnlink() {
   </nav>
   <AdminRequestError :code="failure" />
   <p v-if="status" role="status">{{ copy[status] }}</p>
-  <template v-if="writable">
-    <h2 id="organization-link-editor" tabindex="-1">{{ editLink ? `${copy.edit} · ${organizationName(editLink.organizationId)}` : copy.newLink }}</h2>
+  <template v-if="writable && showEditor">
+    <h3 id="organization-link-editor" ref="editorHeading" tabindex="-1">{{ editLink ? `${copy.edit} · ${organizationName(editLink.organizationId)}` : copy.newLink }}</h3>
     <form v-if="!editLink" class="production-actions organization-search" @submit.prevent="searchOrganizations">
       <gcds-input input-id="organization-search" name="organization-search" :label="copy.searchOrganizations" :lang="locale"
         :value="organizationSearch" maxlength="120" validate-on="other" @gcdsInput="organizationSearch = adminInput($event)" />
@@ -200,9 +219,11 @@ function confirmUnlink() {
         validate-on="other" :lang="locale" :value="proponentId" :disabled="busy" @gcdsInput="proponentId = adminInput($event)" />
       <div class="production-actions">
         <gcds-button type="submit" :lang="locale" :disabled="busy || !candidates.length">{{ copy.confirmLink }}</gcds-button>
-        <gcds-button v-if="editLink" type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="cancelEdit">{{ t('cancel') }}</gcds-button>
+        <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="cancelEdit">{{ t('cancel') }}</gcds-button>
       </div>
     </form>
+    <gcds-button v-if="!candidates.length" type="button" button-role="secondary" :lang="locale"
+      @gcdsClick="cancelEdit">{{ t('cancel') }}</gcds-button>
     <nav v-if="!editLink && (organizationPage > 1 || lookupResults?.hasMore)" class="production-actions" :aria-label="copy.organizationPages">
       <gcds-button v-if="organizationPage > 1" :lang="locale" button-role="secondary" :disabled="lookup.busy.value"
         @gcdsClick="moveOrganizationPage(organizationPage - 1)">{{ copy.previousPage }}</gcds-button>

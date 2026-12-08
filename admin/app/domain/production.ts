@@ -60,7 +60,7 @@ export const adminAccess = z.object({
   grants: z.array(z.object({ agencyId: productionId, userId: z.string(), role: agencyRole })),
   keys: z.array(keyMetadata.extend({ revokedAt: z.string().nullable() })),
 })
-export const agencyEntry = z.object({ id: productionId, name: bilingualName, source: z.enum(['manual', 'extension']), role: agencyRole.nullable() })
+export const agencyEntry = z.object({ id: productionId, acronym: z.string().trim().min(1).max(24), name: bilingualName, source: z.enum(['manual', 'extension']), role: agencyRole.nullable() })
 export const adminProfile = z.object({ isRoot: z.boolean(), agencies: z.array(agencyEntry) })
 export type AgencyEntry = z.infer<typeof agencyEntry>
 export type StaffAccess = z.infer<typeof adminAccess>
@@ -73,7 +73,11 @@ export type PublicationSubject = z.infer<typeof publicationSubject>
 export type PublicationStatus = z.infer<typeof publicationStatus>
 export type PublicationCommand = {
   publicationId: string; linkId: string; linkRevision: number; contextRevision: number
-  bundles: { subject: PublicationSubject; forms: Pick<FormRevision, 'formId' | 'revision'>[] }[]
+  bundles: { subject: 'agreement' | 'application'; forms: Pick<FormRevision, 'formId' | 'revision'>[] }[]
+  financialWorkflows?: {
+    subject: 'claim' | 'forecast'; fiscalYearId: string; cadence: 'monthly' | 'quarterly'
+    questions: (Pick<FormRevision, 'formId' | 'revision'> & { beforeAmounts?: boolean })[]
+  }[]
 }
 
 export const publicationEntry = z.object({

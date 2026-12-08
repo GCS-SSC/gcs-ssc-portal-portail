@@ -92,8 +92,15 @@ assert.equal(ownedView.members.length, 2)
 process.stdout.write('Runtime identity, root account provisioning, organization registration, scoped invitation and owner checks passed.\n')
 
 const { id: agencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  name: { en: 'Test Agency', fr: 'Agence de test' }, source: 'extension'
+  acronym: 'TA', name: { en: 'Test Agency', fr: 'Agence de test' }, source: 'extension'
 } })
+const agencyAccessPath = '/v1/access/agencies/' + agencyId
+const agencyName = { en: 'Test Agency', fr: 'Agence de test' }
+await admin.request(agencyAccessPath, { method: 'PUT', status: 400, body: { acronym: '   ', name: agencyName } })
+const editedAgency = await admin.request(agencyAccessPath, { method: 'PUT', body: { acronym: 'TSTA', name: agencyName } })
+assert.equal(editedAgency.acronym, 'TSTA')
+const adminProfile = await admin.request('/v1/access/me')
+assert.equal(adminProfile.agencies.find((agency: { id: string }) => agency.id === agencyId).acronym, 'TSTA')
 const connectionId = 'connection-' + fixture
 const contextId = '301'
 const linkId = 'link-' + fixture
@@ -177,12 +184,19 @@ assert.equal(received.publicationId, publicationId)
 
 const { id: draftId } = await applicant.request(subjectPath + '/drafts', { method: 'POST', body: {} })
 assert.match(draftId, /^[0-9]+$/)
+function submissionPath(draftId: string, target: {
+  subject: 'agreement' | 'claim' | 'forecast' | 'application'; formId?: string; contextId?: string
+}) {
+  const query = new URLSearchParams({ contextId, ...target })
+  return `/v1/business/organizations/${organization.id}/submissions/${draftId}?${query}`
+}
+const agreementSubmit = submissionPath(draftId, { subject: 'agreement' })
 const draftPath = subjectPath + '/drafts/' + draftId
 const draft = await applicant.request(draftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId, forms: [{ formId, answers: { update: 'A fictional delivery update.' } }]
 } })
 assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [{ id: draftId, revision: draft.revision }])
-await applicant.request(draftPath + '/submit', { method: 'POST', status: 409, body: {
+await applicant.request(agreementSubmit, { method: 'POST', status: 409, body: {
   expectedRevision: draft.revision, reviewToken: '0'.repeat(64)
 } })
 const invalidDraftReview = await applicant.request(draftPath + '/review', {
@@ -193,9 +207,13 @@ assert.equal(invalidDraftReview.data.details[0]?.path, 'expectedRevision')
 const review = await applicant.request(draftPath + '/review', { method: 'POST', body: { expectedRevision: draft.revision } })
 assert.equal(typeof review.reviewToken, 'string')
 const submitCommand = { expectedRevision: draft.revision, reviewToken: review.reviewToken }
-const submitted = await applicant.request(draftPath + '/submit', { method: 'POST', body: submitCommand })
+await owner.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
+await applicant.request(submissionPath(draftId + '-missing', { subject: 'agreement' }), {
+  method: 'POST', body: submitCommand, status: 404,
+})
+const submitted = await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand })
 assert.match(submitted.submissionId, /^[0-9]+$/)
-const submittedAgain = await applicant.request(draftPath + '/submit', { method: 'POST', body: submitCommand })
+const submittedAgain = await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand })
 assert.equal(submittedAgain.submissionId, submitted.submissionId)
 assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [])
 
@@ -239,25 +257,18 @@ await extension.request(receiptPath, { method: 'POST', status: 409, body: {
   ...receipt, outcome: { ...receipt.outcome, reason: 'Changed delivery evidence' }
 } })
 assert.deepEqual(await extension.request(receiptPath, { method: 'POST', body: receipt }), receipt)
-const forecastForm = 'forecast-' + fixture
+const forecastForm = 'agreement-forecast'
 const forecastPath = subjectPath.replace(/agreement$/, 'forecast')
-const forecastTitle = { en: 'Quarterly forecast', fr: 'Prévisions trimestrielles' }
-await admin.request(agencyPath + '/forms/' + forecastForm, { method: 'PUT', body: {
-  expectedRevision: 0,
-  definition: {
-    schemaVersion: 6,
-    title: forecastTitle,
-    attachments: { enabled: false },
-    questions: [{ id: 'amounts', type: 'forecast', label: forecastTitle, required: true, config: budget }],
-    pages: [{ id: 'forecast', title: forecastTitle, questionIds: ['amounts'], groups: [], branches: [] }]
-  }
-} })
 const forecastPublicationId = publicationId + '-forecast'
-const forecastBundle = { subject: 'forecast', forms: [{ formId: forecastForm, revision: 1 }] }
+const forecastWorkflow = { subject: 'forecast', fiscalYearId: budgetYear.fiscalYearId, cadence: 'quarterly', questions: [] }
 const forecastPublication = {
   ...publicationCommand, publicationId: forecastPublicationId,
-  bundles: [...publicationCommand.bundles, forecastBundle]
+  financialWorkflows: [forecastWorkflow]
 }
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 422, body: {
+  ...forecastPublication, publicationId: forecastPublicationId + '-invalid',
+  financialWorkflows: [{ ...forecastWorkflow, fiscalYearId: '999' }]
+} })
 const forecastPublished = await admin.request(agencyPath + '/publications', { method: 'POST', body: forecastPublication })
 assert.equal(forecastPublished.status, 'published')
 assert.ok(BigInt(forecastPublished.sequence) > BigInt(published.sequence))
@@ -277,9 +288,20 @@ const forecast = await applicant.request(forecastDraftPath, { method: 'PUT', bod
 const initialFinancialReview = await applicant.request(forecastDraftPath + '/review', { method: 'POST', body: {
   expectedRevision: forecast.revision
 } })
+const supportingDetailTitle = { en: 'Supporting detail', fr: 'Détail justificatif' }
+const supportingDetailNative = {
+  id: '91', assignmentId: '92', egcs_tp_section: null, egcs_tp_required: true, egcs_tp_active: true, egcs_tp_displayorder: 0,
+  egcs_ay_name_en: supportingDetailTitle.en, egcs_ay_name_fr: supportingDetailTitle.fr, egcs_ay_kind: 'text',
+  egcs_ay_multiple: false, egcs_ay_discriminator: false, egcs_ay_presentation: 'single_line', options: [],
+}
+const supportingDetail = {
+  target: 'claim', title: supportingDetailTitle, nativeDefinition: supportingDetailNative,
+  definition: { fieldId: '91', kind: 'text', required: true, order: 0, multiple: false, presentation: 'single_line',
+    discriminator: false, minimum: null, maximum: null, decimalPlaces: null, section: null, structure: null, options: [] },
+}
 await extension.request(integrationPath + '/context-batches', { method: 'POST', body: {
   batchId: contextBatch.batchId + '-balance', sourceRevision: 2, contexts: [{ id: contextId, context: {
-    ...agreement, financial: [{ ...budgetYear, balance: { ...budget, alreadyClaimed: '15.00' } }]
+    ...agreement, financialFields: [supportingDetail], financial: [{ ...budgetYear, balance: { ...budget, alreadyClaimed: '15.00' } }]
   } }]
 } })
 let contextRefreshed = false
@@ -293,13 +315,13 @@ for (let poll = 0; poll < 40; poll += 1) {
   await Bun.sleep(500)
 }
 assert.ok(contextRefreshed, 'Connected source updates should refresh the already published context')
-await applicant.request(forecastDraftPath + '/submit', { method: 'POST', status: 409, body: {
+await applicant.request(submissionPath(forecast.id, { subject: 'forecast' }), { method: 'POST', status: 409, body: {
   expectedRevision: forecast.revision, reviewToken: initialFinancialReview.reviewToken
 } })
 const updatedFinancialReview = await applicant.request(forecastDraftPath + '/review', { method: 'POST', body: {
   expectedRevision: forecast.revision
 } })
-const financialReceipt = await applicant.request(forecastDraftPath + '/submit', { method: 'POST', body: {
+const financialReceipt = await applicant.request(submissionPath(forecast.id, { subject: 'forecast' }), { method: 'POST', body: {
   expectedRevision: forecast.revision, reviewToken: updatedFinancialReview.reviewToken
 } })
 const monthly = financialReceipt.items[0].delivery
@@ -328,11 +350,21 @@ await extension.request(hostFollowUp, { method: 'POST', body: {
   ...fence(1), action: 'information-requested', requestId, message: 'What is the anticipated delivery date?'
 } })
 const notificationsPath = '/v1/business/organizations/' + organization.id + '/notifications'
+const projectionFence = await extension.request(hostFollowUp)
+assert.equal(projectionFence.sequence, 2)
+assert.equal(projectionFence.revision, 1)
+assert.equal(projectionFence.nativeId, nativeId)
+assert.equal(projectionFence.nativeSubmissionId, nativeSubmissionId)
+assert.equal(projectionFence.commandIds.length, 2)
 const pendingQuestion = await applicant.request(notificationsPath)
 assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, true)
 assert.equal(pendingQuestion[0]?.action, 'information-requested')
 assert.equal(pendingQuestion[0]?.submissionId, financialReceipt.submissionId)
 assert.deepEqual(await owner.request(notificationsPath), [])
+const agreementFollowUpsPath = subjectPath.replace('/subjects/agreement', '/follow-ups?agency=' + encodeURIComponent(agencyId))
+const pendingThreads = await applicant.request(agreementFollowUpsPath)
+assert.deepEqual(pendingThreads.map((row: { kind: string; status: string }) => [row.kind, row.status]), [['communications', 'pending']])
+await owner.request(agreementFollowUpsPath, { status: 403 })
 const reply = { ...fence(2), action: 'information-reply', requestId, message: 'The plan assumes a spring delivery.' }
 await owner.request(applicantFollowUp, { method: 'POST', status: 403, body: reply })
 const acceptedReply = await applicant.request(applicantFollowUp, { method: 'POST', body: reply })
@@ -340,6 +372,10 @@ await applicant.request(applicantFollowUp, { method: 'POST', status: 409, body: 
 assert.deepEqual(await applicant.request(applicantFollowUp, { method: 'POST', body: reply }), acceptedReply)
 assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, false)
 assert.deepEqual(await applicant.request(notificationsPath), [])
+const afterReplyFence = await extension.request(hostFollowUp)
+assert.equal(afterReplyFence.sequence, 3)
+assert.deepEqual(afterReplyFence.commandIds, projectionFence.commandIds)
+assert.equal((await applicant.request(agreementFollowUpsPath))[0]?.status, 'resolved')
 const returnId = 'return-' + fixture
 const withdrawnReturnId = returnId + '-withdrawn'
 await extension.request(hostFollowUp, { method: 'POST', body: {
@@ -356,6 +392,8 @@ await applicant.request(applicantFollowUp, { method: 'POST', status: 409, body: 
 await extension.request(hostFollowUp, { method: 'POST', body: {
   ...fence(5), action: 'return-offered', returnId, nativeRevision: 3, message: 'Review the first quarter.'
 } })
+const openReturns = (await applicant.request(agreementFollowUpsPath)).filter((row: { kind: string }) => row.kind === 'revisions')
+assert.deepEqual(openReturns.map((row: { followUpId: string; status: string }) => [row.followUpId, row.status]), [[returnId, 'offered']])
 const pickup = { ...fence(6), action: 'return-pickup', returnId }
 assert.equal((await applicant.request(notificationsPath))[0]?.action, 'return-offered')
 await applicant.request(applicantFollowUp, { method: 'POST', body: pickup })
@@ -384,10 +422,10 @@ const correctionReview = await applicant.request(correctionPath + '/review', { m
   expectedRevision: correction.revision
 } })
 const correctionSubmit = { expectedRevision: correction.revision, reviewToken: correctionReview.reviewToken }
-const corrected = await applicant.request(correctionPath + '/submit', { method: 'POST', body: correctionSubmit })
+const corrected = await applicant.request(submissionPath(correction.id, { subject: 'forecast' }), { method: 'POST', body: correctionSubmit })
 assert.equal(corrected.submissionId, financialReceipt.submissionId)
 assert.equal(corrected.revision, 2)
-assert.deepEqual(await applicant.request(correctionPath + '/submit', { method: 'POST', body: correctionSubmit }), corrected)
+assert.deepEqual(await applicant.request(submissionPath(correction.id, { subject: 'forecast' }), { method: 'POST', body: correctionSubmit }), corrected)
 assert.deepEqual(await applicant.request(forecastSubmissionPath + '?revision=1'), financialReceipt)
 assert.deepEqual(await applicant.request(forecastSubmissionPath), corrected)
 const following = await extension.request(integrationPath + '/submissions?after=' + financialEntry.sequence)
@@ -411,22 +449,11 @@ assert.equal(withdrawnForecast.submissionState, 'withdrawn')
 assert.deepEqual(withdrawnForecast.status, hostStatus)
 assert.deepEqual(await extension.request(correctedExportPath), { ...correctedExport, linkCurrent: false })
 
-const claimForm = 'claim-' + fixture
-const claimTitle = { en: 'Claim', fr: 'Demande de remboursement' }
-await admin.request(agencyPath + '/forms/' + claimForm, { method: 'PUT', body: {
-  expectedRevision: 0,
-  definition: {
-    schemaVersion: 6,
-    title: claimTitle,
-    attachments: { enabled: false },
-    questions: [{ id: 'expenses', type: 'claim', label: claimTitle, required: true, config: { ...budget, cadence: 'monthly' } }],
-    pages: [{ id: 'claim', title: claimTitle, questionIds: ['expenses'], groups: [], branches: [] }]
-  }
-} })
+const claimForm = 'agreement-claim'
 const claimPublicationId = publicationId + '-claim'
 await admin.request(agencyPath + '/publications', { method: 'POST', body: {
   ...forecastPublication, publicationId: claimPublicationId, contextRevision: 2,
-  bundles: [...forecastPublication.bundles, { subject: 'claim', forms: [{ formId: claimForm, revision: 1 }] }]
+  financialWorkflows: [forecastWorkflow, { subject: 'claim', fiscalYearId: budgetYear.fiscalYearId, cadence: 'monthly', questions: [{ formId, revision: 1 }] }]
 } })
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
   userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: contextId, subject: 'claim', role: 'manager'
@@ -439,16 +466,21 @@ const claim = await applicant.request(claimDraftPath, { method: 'PUT', body: {
       { id: 'r_first', categoryId: 'delivery', subsectionId: 'staff', description: 'First expense', amount: '10.25' },
       { id: 'r_second', categoryId: 'delivery', subsectionId: 'staff', description: 'Second expense', amount: '2.05' }
     ]
-  }) } }]
+  }) } }, { formId: 'gcs-section-additional', answers: { 'gcs-field-91': 'Supplies for three workshops.' } },
+    { formId, answers: { update: 'Expenses supported three community workshops.' } }]
 } })
 const claimReview = await applicant.request(claimDraftPath + '/review', { method: 'POST', body: {
   expectedRevision: claim.revision
 } })
-const claimReceipt = await applicant.request(claimDraftPath + '/submit', { method: 'POST', body: {
+const claimReceipt = await applicant.request(submissionPath(claim.id, { subject: 'claim' }), { method: 'POST', body: {
   expectedRevision: claim.revision, reviewToken: claimReview.reviewToken
 } })
+assert.equal(claimReceipt.subject, 'claim')
+assert.equal(claimReceipt.items[2].answers.update, 'Expenses supported three community workshops.')
 const claimDelivery = claimReceipt.items[0].delivery
 assert.equal(claimDelivery.kind, 'claim')
+assert.deepEqual(claimDelivery.payload.customFields, { '91': 'Supplies for three workshops.' })
+assert.deepEqual(claimDelivery.payload.customFieldDefinitions, [supportingDetailNative])
 assert.deepEqual(claimDelivery.payload.lineItems.map((line: {
   sourceLineId: string, budgetLineItemId: string, amount: { amount: string }
 }) => [line.sourceLineId, line.budgetLineItemId, line.amount.amount]), [
@@ -457,6 +489,7 @@ assert.deepEqual(claimDelivery.payload.lineItems.map((line: {
 const claimFeed = await extension.request(integrationPath + '/submissions?after=' + following.nextCursor)
 assert.equal(claimFeed.entries.length, 1)
 assert.equal(claimFeed.entries[0].submissionId, claimReceipt.submissionId)
+assert.deepEqual(claimFeed.entries[0].payload.items[0].delivery, claimDelivery)
 
 const opportunityId = '701'
 const opportunityLinkId = linkId + '-opportunity'
@@ -520,7 +553,7 @@ const applicationDraft = await applicant.request(applicationPath, { method: 'PUT
 const applicationReview = await applicant.request(applicationPath + '/review', { method: 'POST', body: {
   expectedRevision: applicationDraft.revision
 } })
-const applicationReceipt = await applicant.request(applicationPath + '/submit', { method: 'POST', body: {
+const applicationReceipt = await applicant.request(submissionPath(applicationDraft.id, { subject: 'application', contextId: opportunityId }), { method: 'POST', body: {
   expectedRevision: applicationDraft.revision, reviewToken: applicationReview.reviewToken
 } })
 const applicationFeed = await extension.request(integrationPath + '/submissions?after=' + claimFeed.nextCursor)
@@ -552,7 +585,7 @@ await owner.request(applicantApplication, { status: 403 })
 await ackApplication(importedApplication, 403, readOnlyExtension)
 await ackApplication(importedApplication, 404, otherConnection)
 const { id: otherAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
+  acronym: 'ATA', name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
 } })
 await admin.request('/v1/access/keys', { method: 'POST', status: 409, body: {
   agencyId: otherAgencyId, connectionId, operations,
@@ -662,7 +695,7 @@ const revisedApplication = await applicant.request(revisedApplicationPath, { met
 const revisedApplicationReview = await applicant.request(revisedApplicationPath + '/review', { method: 'POST', body: {
   expectedRevision: revisedApplication.revision,
 } })
-const revisedApplicationReceipt = await applicant.request(revisedApplicationPath + '/submit', { method: 'POST', body: {
+const revisedApplicationReceipt = await applicant.request(submissionPath(revisedApplication.id, { subject: 'application', contextId: opportunityId }), { method: 'POST', body: {
   expectedRevision: revisedApplication.revision, reviewToken: revisedApplicationReview.reviewToken,
 } })
 assert.equal(revisedApplicationReceipt.submissionId, applicationReceipt.submissionId)
@@ -692,7 +725,7 @@ const pendingApplication = await applicant.request(pendingApplicationPath, { met
 const pendingReview = await applicant.request(pendingApplicationPath + '/review', { method: 'POST', body: {
   expectedRevision: pendingApplication.revision,
 } })
-const pendingReceipt = await applicant.request(pendingApplicationPath + '/submit', { method: 'POST', body: {
+const pendingReceipt = await applicant.request(submissionPath(pendingApplication.id, { subject: 'application', contextId: opportunityId }), { method: 'POST', body: {
   expectedRevision: pendingApplication.revision, reviewToken: pendingReview.reviewToken,
 } })
 const pendingFeed = await extension.request(exportsPath + '?after=' + revisedFeed.nextCursor)
@@ -839,8 +872,8 @@ const submitOtherForm = async (formId: string) => {
   const saved = await applicant.request(url + query, { method: 'PUT', body: input })
   const review = await applicant.request(url + '/review' + query, { method: 'POST', body: { expectedRevision: saved.revision } })
   const body = { expectedRevision: saved.revision, reviewToken: review.reviewToken }
-  const receipt = await applicant.request(url + '/submit' + query, { method: 'POST', body })
-  assert.deepEqual(await applicant.request(url + '/submit' + query, { method: 'POST', body }), receipt)
+  const receipt = await applicant.request(submissionPath(saved.id, { subject: 'agreement', formId }), { method: 'POST', body })
+  assert.deepEqual(await applicant.request(submissionPath(saved.id, { subject: 'agreement', formId }), { method: 'POST', body }), receipt)
   return { receipt, input, query }
 }
 const limited = await submitOtherForm(limitedForm)
@@ -854,7 +887,7 @@ await applicant.request(newDraft + limited.query, { method: 'PUT', body: limited
 const openReview = await applicant.request(openLimitedDraft + '/review' + limited.query, {
   method: 'POST', body: { expectedRevision: openDraft.revision },
 })
-const secondRun = await applicant.request(openLimitedDraft + '/submit' + limited.query, {
+const secondRun = await applicant.request(submissionPath(openDraft.id, { subject: 'agreement', formId: limitedForm }), {
   method: 'POST', body: { expectedRevision: openDraft.revision, reviewToken: openReview.reviewToken },
 })
 assert.equal(secondRun.submissionState, 'submitted')
@@ -896,7 +929,7 @@ const pushOpportunity = (sourceRevision: number, contexts: unknown[], status = 2
     batchId: contextBatch.batchId + '-shared-' + sourceRevision, sourceRevision, contexts: [...otherAgreements, ...contexts],
   } })
 const { id: manualIntakeAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  name: { en: 'Manual Test Agency', fr: 'Agence de test manuelle' }, source: 'manual',
+  acronym: 'MTA', name: { en: 'Manual Test Agency', fr: 'Agence de test manuelle' }, source: 'manual',
 } })
 await admin.request('/v1/business/agencies/' + manualIntakeAgencyId + '/contexts/' + opportunityId, {
   method: 'PUT', status: 400, body: { expectedRevision: 0, context: opportunity },

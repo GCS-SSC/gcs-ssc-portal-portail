@@ -6,3 +6,7 @@ defineProps<{ title: string; description?: string }>()
   <gcds-heading tag="h1">{{ title }}</gcds-heading>
   <gcds-text v-if="description">{{ description }}</gcds-text>
 </template>
+
+<style scoped>
+gcds-heading { overflow-wrap: anywhere; }
+</style>

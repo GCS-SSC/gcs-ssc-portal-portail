@@ -7,7 +7,7 @@ import requireAuthorizationGuard from './eslint-rules/require-authorization-guar
 import approvedUiComposition from './eslint-rules/approved-ui-composition.js'
 import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
 
-const source = '{admin,portal,shared,packages,extensions,scripts,tests}/**/*'
+const source = '{admin,portal,shared,packages,workspaces,extensions,scripts,tests}/**/*'
 const browser = '{admin,portal}/{app,shared}/**/*'
 const extensions = '{js,mjs,cjs,jsx,ts,mts,cts,tsx,vue}'
 const typescript = '{ts,mts,cts,tsx}'
@@ -91,7 +91,7 @@ export default [
     files: [
       `{admin,portal}/server/**/*.${typescript}`,
       `{admin,portal}/app/components/production/**/*.vue`,
-      `{packages,extensions,scripts,tests}/**/*.${typescript}`
+      `{packages,workspaces,extensions,scripts,tests}/**/*.${typescript}`
     ],
     plugins: { '@typescript-eslint': typescriptPlugin },
     rules: {

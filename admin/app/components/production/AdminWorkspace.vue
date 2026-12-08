@@ -1,51 +1,75 @@
 <script setup lang="ts">
-import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
 import AdminAudit from './AdminAudit.vue'
 import AdminProvisioning from './AdminProvisioning.vue'
 import AdminAgencyWorkspace from './AdminAgencyWorkspace.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ section: 'workspace' | 'access-log' | 'audit' | 'access' | 'funding' | 'organizations' | 'forms' | 'unavailable' }>()
+const props = defineProps<{ section: 'home' | 'access-log' | 'audit' | 'access' | 'funding' | 'organizations' | 'forms' | 'unavailable' }>()
 const { locale, t, localePath } = useLocale()
 const route = useRoute()
-const router = useRouter()
-const { session, profile } = useAdminProduction()
+const { profile } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const agencies = computed(() => profile.value?.agencies ?? [])
-const agency = computed(() => typeof route.query.agency === 'string'
-  ? agencies.value.find(item => item.id === readRouteId('agency', route.query.agency)) : agencies.value[0])
+const agency = useFundingAgency()
+const fundingTasks = ['funding', 'organizations', 'forms'] as const
+const fundingLabels = computed(() => ({
+  funding: copy.value.fundingCatalogueTitle,
+  organizations: copy.value.organizationLinks,
+  forms: t('forms'),
+}))
+const fundingLinks = computed(() => fundingTasks.map(task => ({
+  label: fundingLabels.value[task],
+  current: props.section === task,
+  to: agency.value ? localePath(`/${task}?agency=${encodeURIComponent(agency.value.id)}`) : localePath(`/${task}`),
+})))
+const formView = computed(() => {
+  if (route.query.view === 'other') return 'other'
+  if (route.query.view === 'publish' || route.query.context !== undefined) return 'publish'
+  return 'library'
+})
+const writable = computed(() => Boolean(profile.value?.isRoot) || agency.value?.role === 'administrator' || agency.value?.role === 'editor')
+const formLinks = computed(() => {
+  const query = new URLSearchParams({ agency: agency.value?.id ?? '' })
+  const library = localePath('/forms?' + query)
+  const other = localePath('/forms?' + query + '&view=other')
+  for (const key of ['context', 'source']) {
+    const value = route.query[key]
+    if (typeof value === 'string') query.set(key, value)
+  }
+  query.set('view', 'publish')
+  return [
+    { label: copy.value.formLibrary, current: formView.value === 'library', to: library },
+    { label: copy.value.publishToContext, current: formView.value === 'publish', to: localePath('/forms?' + query) },
+    ...(writable.value ? [{ label: copy.value.otherFormsWork, current: formView.value === 'other', to: other }] : []),
+  ]
+})
+const fundingTitle = computed(() => fundingLinks.value.find(item => item.current)?.label ?? '')
+const fundingDescription = computed(() => {
+  if (props.section === 'funding' && !route.query.record && !route.query.group) return copy.value.fundingStart
+  if (props.section === 'organizations' && !route.query.context) return copy.value.organizationStart
+  if (props.section === 'forms' && !route.query.context && !route.query.view) return copy.value.formsStart
+  return undefined
+})
 const recordDetail = computed(() => (props.section === 'forms' && Boolean(route.params.id))
   || (props.section === 'funding' && route.query.record !== undefined && agency.value?.source === 'manual'))
-function selectAgency(event: Event) {
-  const id = adminInput(event)
-  void router.push(localePath(`/${props.section}?agency=${encodeURIComponent(id)}`))
-}
 </script>
 
 <template>
-  <template v-if="section === 'workspace'">
-    <DemoPageHeading :title="t('workspace')" />
-    <p v-if="session">{{ copy.signedIn }} <strong>{{ session.user.name }}</strong></p>
-    <h2>{{ copy.agency }}</h2>
+  <template v-if="section === 'home'">
+    <DemoPageHeading :title="copy.selectFundingAgency" />
     <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
-    <ul v-else class="workspace-agencies">
-      <li v-for="item in agencies" :key="item.id">
-        <h3 :lang="locale">{{ item.name[locale] }}</h3>
-        <p>{{ copy[item.source] }}<span v-if="item.role"> · {{ copy[item.role] }}</span></p>
-        <ul class="workspace-links">
-          <li v-for="task in ['funding', 'organizations', 'forms'] as const" :key="task">
-            <NuxtLink :to="localePath(`/${task}?agency=${encodeURIComponent(item.id)}`)">{{ t(task) }}</NuxtLink>
-          </li>
-        </ul>
-      </li>
-    </ul>
-    <section v-if="profile?.isRoot" aria-labelledby="workspace-administration">
-      <h2 id="workspace-administration">{{ t('navigation') }}</h2>
-      <ul class="workspace-links">
-        <li><NuxtLink :to="localePath('/access')">{{ t('access') }}</NuxtLink></li>
-        <li><NuxtLink :to="localePath('/audit')">{{ t('audit') }}</NuxtLink></li>
-        <li><NuxtLink :to="localePath('/access-log')">{{ t('accessLog') }}</NuxtLink></li>
+    <section v-else aria-labelledby="funding-agencies">
+      <h2 id="funding-agencies">{{ copy.agencies }}</h2>
+      <ul class="agency-cards">
+        <li v-for="item in agencies" :key="item.id">
+          <gcds-card :lang="locale" :card-title="item.acronym" card-title-tag="h3"
+            :badge="copy[item.source]" :data-source="item.source"
+            :href="localePath('/funding?agency=' + encodeURIComponent(item.id))">
+            <span class="agency-card-name">{{ item.name[locale] }}</span>
+            <span v-if="item.role">{{ copy[item.role] }}</span>
+          </gcds-card>
+        </li>
       </ul>
     </section>
   </template>
@@ -59,37 +83,46 @@ function selectAgency(event: Event) {
   </template>
   <template v-else-if="section === 'unavailable'">
     <DemoPageHeading :title="copy.unavailableRoute" />
-    <p><NuxtLink :to="localePath('/workspace')">{{ t('workspace') }}</NuxtLink></p>
+    <p><NuxtLink :to="localePath('/home')">{{ t('home') }}</NuxtLink></p>
   </template>
   <template v-else>
-    <DemoPageHeading v-if="!recordDetail || !agency" :title="t(section)" />
-    <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
-    <template v-else>
-      <gcds-select v-if="!recordDetail" select-id="production-agency" name="production-agency" :label="copy.selectAgency" :lang="locale"
-        :value="agency?.id ?? ''" validate-on="other" @gcdsChange="selectAgency">
-        <option v-if="!agency" value="">{{ copy.choose }}</option>
-        <option v-for="item in agencies" :key="item.id" :value="item.id">{{ item.name[locale] }} · {{ displayRecordId('agency', item.id) }}</option>
-      </gcds-select>
-      <AdminAgencyWorkspace v-if="agency" :key="agency.id" :agency="agency" :root="Boolean(profile?.isRoot)" :section="section" />
-      <AdminRequestError v-else code="forbidden" />
-    </template>
+    <DemoPageHeading v-if="!recordDetail || !agency" :title="fundingTitle" :description="fundingDescription" />
+    <div class="funding-workspace">
+      <div v-if="agency" class="funding-sidebar">
+        <WorkspaceSectionNav :label="copy.fundingWorkspace" :items="fundingLinks" />
+        <WorkspaceSectionNav v-if="section === 'forms'" :label="t('forms')" :items="formLinks" />
+      </div>
+      <div class="funding-content">
+        <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
+        <template v-else>
+          <AdminAgencyWorkspace v-if="agency" :key="section + agency.id" :agency="agency" :writable="writable" :section="section" :form-view="formView" />
+          <template v-else>
+            <AdminRequestError v-if="route.query.agency !== undefined" code="forbidden" />
+            <NuxtLink :to="localePath('/home')">{{ copy.chooseAgencyOnHome }}</NuxtLink>
+          </template>
+        </template>
+      </div>
+    </div>
   </template>
 </template>
 
 
 <style scoped>
-.workspace-agencies,.workspace-links { list-style: none; padding: 0; margin: 0; }
-.workspace-agencies > li {
-  border-block-start: 1px solid var(--gcds-border-default);
-  padding-block: var(--gcds-spacing-250);
+.funding-workspace { display: grid; gap: var(--gcds-spacing-400); }
+.funding-content { min-inline-size: 0; }
+.funding-sidebar > nav + nav { margin-block-start: var(--gcds-spacing-300); }
+@media (min-width: 64rem) {
+  .funding-workspace:has(.funding-sidebar) { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
 }
-.workspace-agencies h3 { margin: 0; }
-.workspace-agencies p { margin-block: var(--gcds-spacing-75) 0; }
-.workspace-links {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--gcds-spacing-400);
-  margin-block-start: var(--gcds-spacing-75);
+.agency-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 22rem));
+  gap: var(--gcds-spacing-300);
+  grid-auto-rows: 1fr;
+  list-style: none;
+  padding: 0;
 }
-.workspace-links a { display: inline-flex; min-block-size: 44px; align-items: center; }
+.agency-cards gcds-card { height: 100%; overflow-wrap: anywhere; }
+.agency-card-name { display: block; margin-block-end: var(--gcds-spacing-100); }
+.agency-cards gcds-card[data-source='extension'] { --gcds-card-badge-background-color: #25643c; }
 </style>

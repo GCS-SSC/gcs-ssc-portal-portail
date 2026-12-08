@@ -2,7 +2,7 @@
 
 ## Seeded development sign-in
 
-- A signed-out developer opens Administration at `/` and uses the bilingual GC Design Select above the existing credentials. The picker stages the root administrator, agency administrator, editor, or viewer. Sign in creates a Better Auth session and opens Workspace. Sign out returns to sign-in.
+- A signed-out developer opens Administration at `/` and uses the bilingual GC Design Select above the existing credentials. The picker stages the root administrator, agency administrator, editor, or viewer. Sign in creates a Better Auth session and opens the Home agency picker. Sign out returns to sign-in.
 - The three staff accounts have grants on Community Access Agency. The viewer can read the catalogue. Both the editor and agency administrator can change agency records under the current server policy. Staff provisioning and grant management require root access.
 - Editing credentials returns to manual entry. A failed sign-in keeps the form and focuses the error. Selecting a persona again restores the seeded credentials. Reload restores the root prefill. Production sign-in uses manual credentials.
 - Verify role-scoped reads and denials, retry, sign-out, and French keyboard selection on a narrow viewport. Existing authorization unit tests own the underlying policy.
@@ -29,7 +29,7 @@ Build the Admin journey using the Portal's demo pattern: a simulated persona ent
 | Route | Task |
 | --- | --- |
 | `/` | Choose a demo person and sign in to Administration. |
-| `/workspace` | Enter the Admin journey and see the active persona, agency, and available tasks. |
+| `/home` | Choose an authorized funding agency. |
 | `/access` | Inspect and manage simulated delegation at the appropriate tenant or agency scope. |
 | `/funding` | Set up manual funding and agreement context, or inspect the read-only upstream catalogue, opportunities, and agreements. |
 | `/portal-setup` | Edit a manual agency's bilingual Portal profile or review the extension-provided profile. |
@@ -51,7 +51,7 @@ The static Admin app implements the routes and demo journeys above. [Delivery ev
 ### Workspace
 
 - The Admin shell displays the signed-in demo person in the footer demo strip. Sign-out follows the discard guard before clearing the persona. Signed-out workspace entries lead to the person picker. Direct workspace links work within the signed-in tab.
-- Root navigation offers Workspace and Access. Agency navigation also offers Portal setup, Funding, and Forms. Organizations appears only for the seeded manual agency. The [workspace](../admin/app/pages/workspace.vue) names the active role and, at agency scope, the agency and its source. Reset returns to the workspace and restores the starting context through the shared demo reset.
+- Root navigation offers Workspace and Access. Agency navigation also offers Portal setup, Funding, and Forms. Organizations appears only for the seeded manual agency. The [Home page](../admin/app/pages/home.vue) names the active role and, at agency scope, the agency and its source. Reset returns to the workspace and restores the starting context through the shared demo reset.
 - [Prerender configuration](../admin/nuxt.config.ts) registers the new top-level Admin paths, including Portal setup and seeded extension form details. The shell is available in English and French.
 
 ### Prior Admin evidence
@@ -75,3 +75,21 @@ The following describes the earlier Admin build and its source contracts.
 ## Verification
 
 [Verification](verification.md) owns the commands and browser checks for this scope. [Delivery status](delivery-status.md) records results and their limits.
+
+## Production Access workspace
+
+The request to combine current Portal conventions with the old back office establishes a record list and focused task views for root administrators.
+
+- Enter at Access with an authenticated root session. The default Agencies view lists records and links to Create funding agency. Accounts, Agency roles, and Extension API keys are separate selections in the shared Portal work navigation.
+- Section links encode the selection in the URL. Direct entry, reload, and browser history recover that selection. Unknown selections show Agencies. The current section is announced and navigation moves focus to its heading.
+- Enter Create funding agency from the list, submit bilingual names and source, then see the saved agency and confirmation on the list. Invalid input or a failed write stays in the form for correction and retry. Cancel discards the draft and returns to the list. A reload starts a fresh draft.
+- Accounts, role changes, and key issuance and revocation retain their existing inputs, persistence, feedback, and authorization. An extension agency’s key link opens its named workspace and preselects that agency for issuance. An invalid, raw, wrong-kind, or unavailable agency reference shows an error and a return link. A staff account created in this visit is preselected when moving to Agency roles. Non-root sessions cannot enter the workspace.
+- Audit and Access Log expose local links to both existing views using the same navigation component. Existing server journeys cover persistence and authorization. Browser coverage exercises section links, direct entry, cancellation, and return from successful creation. This presentation change adds no server decisions or data contracts.
+
+## Production agency selection
+
+The requested Admin home replaces Workspace. After sign-in, staff land on Home and see cards for their authorized funding agencies. Opening a card takes them to that agency's Funding catalogue and sets its reference in the URL. A user with no agencies sees an empty state. Root administration stays available from the Administration menu.
+
+Funding pages require an explicit authorized agency reference. Direct entry with a valid reference restores that agency, while missing or invalid references offer a path back to Home. The header search slot displays the selected agency’s full name on desktop and acronym on mobile in a bordered label beside a Change link to Home. Choosing a different card starts a separate agency context. The picker and header change no business data.
+
+Each agency has a shared acronym of 1 to 24 characters and a full name in each interface language. Root administrators provide the acronym when creating an agency. The Admin profile returns it to authorized users. A migration initializes existing acronyms from the English name. The cards link on the acronym, show the localized full name below it, and label the source Manual or Extension. Cards share a height and wrap long names at narrow widths. Extension identifies the integration mode and can represent sources other than GCS.

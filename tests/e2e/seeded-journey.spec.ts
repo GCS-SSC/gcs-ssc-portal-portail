@@ -8,25 +8,42 @@ const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_P
 if (!adminOrigin || !portalOrigin || !password) throw new Error('Run this suite with bun run test:e2e')
 
 async function signIn(page: Page, origin: string, email: string, language: 'en' | 'fr', password: string) {
-  await page.goto(pageUrl(origin + '/?lang=' + language))
+  await page.goto(pageUrl(origin + '/?lang=' + language + (origin === portalOrigin ? '&mode=signin' : '')))
   await page.locator('gcds-input input[type=email]').fill(email)
   await page.locator('gcds-input input[type=password]').fill(password)
   await page.getByRole('button', { name: language === 'fr' ? 'Se connecter' : 'Sign in', exact: true }).click()
 }
 
-test('Admin root enters its agency workspace', async ({ page }) => {
+test('Admin chooses an agency and returns to the picker', async ({ page }) => {
   await page.goto(adminOrigin + '/')
   await expect(page).toHaveURL(adminOrigin + '/en')
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Demo persona' })).toHaveCount(0)
   await signIn(page, adminOrigin, 'demo-admin@example.test', 'en', password)
-  await expect(page.getByRole('heading', { level: 1, name: /workspace/i })).toBeVisible()
-  await expect(page.getByText('Community Access Agency', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Select a funding agency' })).toBeVisible()
+  const agency = page.getByRole('link', { name: 'CAA', exact: true })
+  await agency.press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === '/en/funding' && url.searchParams.get('agency') === routeRecordId('agency', '1301'))
+  const switchAgency = page.getByRole('link', { name: 'Change agency', exact: true })
+  await expect(switchAgency).toBeVisible()
+  await expect(switchAgency).toHaveText('Change')
+  await page.reload()
+  await expect(switchAgency).toBeVisible()
+  const agencyLabel = page.locator('gcds-header [slot="search"] > span')
+  await expect(agencyLabel).toHaveText('Community Access Agency')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(agencyLabel).toHaveText('CAA')
+  await expect(page.locator('gcds-header [slot="search"] > span')).toHaveCSS('border-right-width', '1px')
+  await expect(page.locator('gcds-header [slot="search"] > span')).toHaveCSS('padding-left', '12px')
+  await expect(page.locator('gcds-header [slot="search"] > span')).toHaveCSS('padding-right', '12px')
+  await switchAgency.press('Enter')
+  await expect(agency).toBeVisible()
+  await expect(switchAgency).toHaveCount(0)
 })
 
 test('Admin cancels and confirms publication of an exact revision', async ({ page, browser }) => {
   await signIn(page, adminOrigin, 'demo-admin@example.test', 'en', password)
-  await expect(page).toHaveURL(/workspace/)
+  await expect(page).toHaveURL(/home/)
   await page.goto(pageUrl(adminOrigin + '/forms?' + new URLSearchParams({ agency: routeRecordId('agency', '1301'), context: routeRecordId('context', '1304') })))
   await expect(page).toHaveURL(url => ['agency', 'context'].every(key =>
     /^[GX]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get(key) ?? '')))
@@ -61,13 +78,16 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
 
 test('Portal rejects bad credentials and permits a retry', async ({ page }) => {
   await signIn(page, portalOrigin, 'demo-applicant@example.test', 'en', 'incorrect-password')
-  await expect(page.getByRole('combobox', { name: 'Demo persona' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Choose a demo person' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Demo person' })).toHaveCount(0)
+  const developmentEndpoint = await page.request.get(portalOrigin + '/v1/__dev/seed-login')
+  expect(developmentEndpoint.headers()['content-type']).toContain('text/html')
   await expect(page.getByRole('alert').filter({ hasText: 'Sign-in failed' })).toBeVisible()
   const field = page.locator('gcds-input input[type=password]')
   await field.fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/(?:home|accueil)/)
-  await expect(page.getByRole('heading', { name: 'What would you like to do?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your organizations' })).toBeVisible()
   expect(await (await page.request.get(portalOrigin + '/v1/organizations')).json()).toContainEqual(
     expect.objectContaining({ name: 'Community Access Society', role: 'owner' }),
   )
@@ -78,7 +98,10 @@ test('Owner invitation gives the new applicant organization membership only', as
   await signIn(page, portalOrigin, 'demo-applicant@example.test', 'en', password)
   await expect(page).toHaveURL(/\/(?:home|accueil)/)
   await page.goto(pageUrl(portalOrigin + '/people-and-profile?lang=en&organization=' + routeRecordId('organization', '1305')))
+  const peopleMenu = page.getByRole('button', { name: 'Profile', exact: true })
+  await peopleMenu.press('Enter')
   await page.getByRole('link', { name: 'Invitations', exact: true }).click()
+  await expect(page.getByRole('main').locator('gcds-side-nav')).toHaveCount(0)
   await page.locator('gcds-input #invite-email').fill(email)
   await page.getByRole('button', { name: 'Create invitation link', exact: true }).click()
   const invitation = page.locator('gcds-input #invite-link')
@@ -102,6 +125,10 @@ test('Owner invitation gives the new applicant organization membership only', as
     expect(response.status()).toBe(403)
     expect(await (await member.request.get(portalOrigin + '/v1/business/organizations/1305/activity')).json()).toEqual([])
 
+    await member.getByRole('button', { name: 'Profile', exact: true }).click()
+    await expect(member.getByRole('link', { name: 'People', exact: true })).toBeVisible()
+    await expect(member.locator('gcds-nav-group gcds-nav-link').filter({ hasText: /Invitations|Transfer ownership/ })).toHaveCount(0)
+    await peopleMenu.click()
     await page.getByRole('link', { name: 'People', exact: true }).click()
     await page.getByRole('button', { name: 'Edit · Fictional Invitee', exact: true }).click()
     const editor = page.getByRole('region', { name: 'Edit permissions' })
@@ -111,6 +138,7 @@ test('Owner invitation gives the new applicant organization membership only', as
     expect((await member.request.get(portalOrigin +
       '/v1/business/organizations/1305/agreements/1304/subjects/agreement/publication')).status()).toBe(200)
 
+    await peopleMenu.click()
     await page.getByRole('link', { name: 'Transfer ownership', exact: true }).click()
     await page.getByRole('combobox', { name: 'New owner' }).selectOption({ label: 'Fictional Invitee' })
     await page.getByRole('button', { name: 'Transfer ownership', exact: true }).click()
@@ -129,10 +157,13 @@ test('French applicant saves, resumes, reviews and reads back a submitted report
   page.on('pageerror', error => errors.push(error.message))
   await signIn(page, portalOrigin, 'demo-applicant@example.test', 'fr', password)
   await expect(page).toHaveURL(/\/(?:home|accueil)/)
-  await page.getByRole('link', { name: 'Ententes', exact: true }).last().click()
+  await page.getByRole('link', { name: 'Ouvrir l’organisation — Community Access Society', exact: true }).press('Enter')
+  await page.getByRole('main').getByRole('link', { name: 'Ententes', exact: true }).click()
   await page.getByRole('link', { name: 'Entente d’accès communautaire', exact: true }).click()
-  await page.getByRole('button', { name: 'Autres formulaires', exact: true }).click()
-  await page.locator('nav').getByRole('link', { name: 'Rapport d’avancement du projet', exact: true }).click()
+  const navigation = page.locator('gcds-side-nav')
+  await navigation.getByRole('button', { name: 'Menu', exact: true }).press('Enter')
+  await navigation.getByRole('button', { name: 'Autres formulaires', exact: true }).press('Enter')
+  await navigation.getByRole('link', { name: 'Rapport d’avancement du projet', exact: true }).press('Enter')
   await expect(page).toHaveURL(url => /^\/fr\/ententes\/A-[ACDEFHJKMNPQRTUVWXY34679]{4}\/formulaires\/M-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.pathname))
   await page.getByRole('button', { name: 'Commencer un brouillon', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Brouillon', exact: true })).toBeVisible()

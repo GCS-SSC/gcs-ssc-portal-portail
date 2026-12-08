@@ -58,6 +58,10 @@ The [Administration scope](admin-scope.md) approves local form development and r
 - Built-static proof must exercise every exposed field, Save/Cancel/Publish/history, invalid configuration, conditional/repeated fields, both forecast cadences, blank/invalid/zero, both Preview languages, header-language retention, storage recovery, keyboard/focus, and narrow layouts.
 - The editor implements the simulated designer scope. [Form designer proposals](admin-form-designer-proposals.md) retains the decisions and deferred backlog.
 
+## Claim and Forecast questionnaires
+
+Create and save a bilingual form using the Forms designer. On the agreement’s Publish view, choose a linked organization and a fiscal year for Claim or Forecast, then add the saved questionnaire to that subject. Choose Before amounts or After amounts on each questionnaire. Use the order controls to arrange questionnaires within their position. The publication pins the selected revisions and placement, and reopening it restores the configuration. Connected Stream assignments follow the placement supplied by GCS. The Portal uses the same ordered publication for both sources.
+
 ## Other forms distribution journey
 
 The requested Other forms workflow starts in the agency Forms library. Agency editors create reusable bilingual categories, select a saved form revision and either unlimited runs or a positive whole-number run limit, then publish to all linked agreements, a program or stream, or a list of agreement numbers. Publishing queues one immutable publication for each matching organization link. Unknown or ambiguous agreement numbers and empty audiences return an error before any jobs are recorded. Retry the same command after a lost response. Leaving the library before publishing discards the selections.
@@ -65,3 +69,7 @@ The requested Other forms workflow starts in the agency Forms library. Agency ed
 Portal members open Other forms from the agreement sidebar and enter a form's draft and submission history. Each saved draft or submitted record occupies one slot, including when its business status is terminal. Reaching the limit blocks starting a new draft. Existing drafts can be resumed and submitted, and receipts remain reachable. Cancelling a draft or withdrawing a submission frees its slot. See [production submission lifecycle](portal-state.md#production-submission-lifecycle) for the shared status and verification contract.
 
 Distribution uses linked agreements at publication time. Manual agreement contexts can store a business agreement number. Contexts without one use their source agreement ID. Imported context can supply the agreement number in its projection. When several organization links share an agreement, each receives the form and active runs count across those links.
+
+The production Forms workspace separates the library, publication to a selected funding record, and Other forms and submissions. The [funding workspace task contract](admin-funding.md#production-funding-workspace-tasks) owns entry, navigation, and exits.
+
+- In the live Admin form editor, Claim and Forecast appear in the field picker when the selected agreement has a published fiscal-year budget. An author opening the editor without that budget sees the prerequisite and a link to choose a funding record. The link uses the existing unsaved-edit confirmation. The hint creates no saved state or API changes.

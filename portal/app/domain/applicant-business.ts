@@ -1,5 +1,7 @@
+import { subjectGrantRole } from './applicant-organization'
 import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
 import { z } from 'zod'
+import type { InjectionKey, ShallowRef } from 'vue'
 import { answersSchema, financialConfigSchema, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyAnswers } from '@gcs-ssc-portal-portail/forms'
 
@@ -54,11 +56,13 @@ export const publicationSchema = z.object({
   context,
   bundles: z.array(bundle),
   atCapacity: z.boolean().optional(),
+  subjectRole: subjectGrantRole.optional(),
   hasSharedApplications: z.boolean().optional(),
   nativeApplications: z.array(z.object({ id, sharedAt: z.iso.datetime(), status: businessStatus.nullable() })).optional(),
   otherFormCategories: z.array(formCategory).optional(),
 })
 export type ApplicantPublication = z.infer<typeof publicationSchema>
+export const financialAgreementBreadcrumb: InjectionKey<ShallowRef<ApplicantPublication | undefined>> = Symbol('Financial agreement breadcrumb')
 export const publicationsSchema = z.array(publicationSchema)
 export type ApplicantBundle = z.infer<typeof bundle>
 
@@ -89,10 +93,18 @@ export function activityPath(item: ApplicantActivity) {
     case 'agreement': return item.formId ? `/agreements/${id}/forms/${encodeURIComponent(item.formId)}` : undefined
   }
 }
+export const draftSummariesSchema = z.array(z.object({
+  id, revision, financial: z.object({
+    fiscalStart: z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/), version: revision, savedAt: z.iso.datetime().nullable(),
+    reporting: z.object({ start: z.number().int().min(0).max(11), end: z.number().int().min(0).max(11) }).optional(),
+  }).optional(),
+}))
+export type DraftSummary = z.infer<typeof draftSummariesSchema>[number]
+
 export const draftSchema = z.object({
   ...lifecycle, submissionState: z.enum(['draft', 'submitted', 'cancelled']),
   id, revision, publicationId: id,
-  forms: z.array(formAnswer),
+  forms: z.array(formAnswer), bundle: bundle.optional(),
   reviewToken: z.string().nullable(),
   submissionId: id.nullable(),
 })
@@ -106,7 +118,7 @@ export const reviewSchema = z.object({
 })
 export const receiptSchema = z.object({
   ...lifecycle, submissionState: z.enum(['submitted', 'withdrawn', 'cancelled']),
-  submissionId: id, revision, context, submittedAt: z.iso.datetime(),
+  submissionId: id, revision, context, publicationId: id, submittedAt: z.iso.datetime(),
   statusBadge: businessStatus.optional(),
   nativeId: z.string().regex(/^[1-9][0-9]{0,18}$/).nullable().optional(),
   items: z.array(formAnswer.extend({
@@ -144,6 +156,13 @@ export function applicantEndpoint(target: ApplicantTarget, suffix: string, query
   if (target.agencyId) parameters.set('agencyId', target.agencyId)
   const search = parameters.toString()
   return `${subjectApi(target)}/${suffix}${search ? `?${search}` : ''}`
+}
+
+export function applicantSubmissionEndpoint(target: ApplicantTarget, draftId: string) {
+  const parameters = new URLSearchParams({ contextId: target.contextId, subject: target.subject })
+  if (target.formId) parameters.set('formId', target.formId)
+  if (target.agencyId) parameters.set('agencyId', target.agencyId)
+  return `/v1/business/organizations/${encodeURIComponent(target.organizationId)}/submissions/${encodeURIComponent(draftId)}?${parameters}`
 }
 
 export function applicantStatus(error: unknown) {
@@ -202,7 +221,14 @@ const followUpPayload = z.discriminatedUnion('action', [
 export const followUpsSchema = z.object({
   revision, sequence: z.number().int().nonnegative(), linkId: id, linkRevision: revision,
   nativeId: id.nullable(), nativeSubmissionId: id.nullable(),
+  canRespond: z.boolean(),
   entries: z.array(z.object({ revision, sequence: revision, payload: followUpPayload, createdAt: z.iso.datetime() })),
 })
 export type ApplicantFollowUpAction = Extract<z.infer<typeof followUpPayload>, { action: 'return-pickup' | 'information-reply' }>
 export type ApplicantReceipt = z.infer<typeof receiptSchema>
+
+export const agreementFollowUpsSchema = z.array(z.object({
+  kind: z.enum(['communications', 'revisions']), submissionId: id, subject: z.enum(['claim', 'forecast']),
+  revision, followUpId: id, date: z.iso.datetime(), message,
+  status: z.enum(['pending', 'resolved', 'offered', 'confirmed', 'pickup']),
+}))

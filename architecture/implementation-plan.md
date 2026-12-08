@@ -58,7 +58,7 @@ Agree on a machine-readable API contract before wiring the UI. The first contrac
 | `GET /v1/integration/submissions/:id/attachments/:attachmentId` | Authorize access to an attachment in the exact returned snapshot. Supply a bounded download and integrity metadata under the agreed retention policy. |
 | `POST /v1/integration/submissions/:id/receipts` | Record the item revision, delivery or import outcome, and native reference when one exists. Return the stored receipt on exact retry. |
 
-The first implementation uses app-owned `server/api/v1/`, `server/domain/` and `server/database/` modules. Keep scope resolution and transport at the boundary. Place publication orchestration in Admin and final applicant submission in Portal. Use a small versioned schema module where both apps genuinely consume the same publication shape. The extension consumes the published API contract and the public GCS SDK from its own package. Each runtime validates on entry.
+The first implementation uses app-owned `server/api/v1/`, `server/domain/` and `server/database/` modules. Keep scope resolution and transport at the boundary. Place publication orchestration in Admin and final applicant submission in Portal. Every final applicant submission uses the [shared Portal endpoint](adr-0005-unified-portal-submission.md). Use a small versioned schema module where both apps genuinely consume the same publication shape. The extension consumes the published API contract and the public GCS SDK from its own package. Each runtime validates on entry.
 
 ### Claim and Forecast contracts
 
@@ -69,7 +69,7 @@ The first implementation uses app-owned `server/api/v1/`, `server/domain/` and `
 | Claim | Freeze reporting dates, final-for-year selection, category and line references, expense rows, and attachments. Preserve a stable source row ID through corrections, including rows sharing a budget line. One proponent submits. Eligible lines can belong to other proponents on the same agreement. GCS owns review, adjustments, approvals and payments. |
 | Forecast | Preserve stable budget year, proponent, line identity and applicant cadence. Offer monthly and quarterly entry. Keep quarterly answers in the evidence and place each quarterly total in the last month of that quarter in the GCS monthly payload. The host assigns versions and consumes native monthly lines from April through March. |
 | Connected definitions | Publish GCS Stream Claim and Forecast assignments independently, with stable field/section IDs, bilingual content, requiredness, options and order. Place sections with `egcs_tp_beforeentity` before Amounts and the remaining sections after. Map answers to Agency field IDs in `payload.customFields` and preserve stable table and repeat row IDs. Admin separately owns designer-authored forms and their versions. |
-| Compatibility | Demo form schema v6, legacy financial export schema v2, and current GCS receipt `formatVersion: 1` have independent versions. Commit representative fixtures and explicit mappings. Resolve Stream definition changes between Portal draft start and first GCS receipt, when GCS pins the active definitions. Preserve unsupported or stale payloads in a recoverable review state. |
+| Compatibility | Demo form schema v6, legacy financial export schema v2, and current GCS receipt `formatVersion: 1` have independent versions. Commit representative fixtures and explicit mappings. Pin the published Stream definitions at Portal draft start and retain them on first GCS receipt. The scoped connector receipt trusts Portal validation and accepts omitted additional answers even after Stream definitions change. Native financial and authorization checks still apply. Preserve unsupported or stale payloads in a recoverable review state. |
 
 For designer-authored forms, carry forward the approved bilingual authoring, JSON definition import/export, pages and sections, branching and early exits, nested conditions, author-written validation errors, typed fields, uploads inside existing repeats, save/resume, audience and time windows, and one active editor. Preview and respondent entry use the same rule engine. Validate the pinned definition again at persistence boundaries. Nested repeat authoring, dynamic prompts/choices, rating and ranking, quotas, templates and retention policy remain separately scoped.
 
@@ -129,3 +129,9 @@ Add a root `check:docs` for local links, heading fragments and current commands.
 ## Evidence
 
 The [research evidence](implementation-evidence.md) records conversation links, sibling contracts and differences that need an explicit decision.
+
+### Connected financial field acceptance
+
+- The requester approved Stream field placement and trusted connector receipt. An applicant opens a connected agreement’s Claim or Forecast draft. Each workflow uses its own assignments, and its sections and fields follow GCS order around Amounts.
+- The applicant can save and resume, review, submit, cancel, or correct a returned submission. Validation uses the draft publication. Submission preserves the definitions, Agency field IDs, and structured row IDs. Unknown or invalid values in Portal inputs prevent submission.
+- An authorized connector can retry a receipt or deliver a correction after a Stream edit. Missing additional answers do not block receipt. GCS persists the reviewed evidence and continues enforcing agreement, proponent, budget, monetary, and receipt identity checks.

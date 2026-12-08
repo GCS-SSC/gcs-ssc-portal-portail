@@ -16,7 +16,7 @@
 }
 .portal-submission p { margin: 0 0 1rem; }
 .portal-submission .claim-prose { max-inline-size: 65ch; }
-.claim-identity { margin-bottom: 2rem; }
+.claim-identity { margin-bottom: 2rem; overflow-wrap: anywhere; }
 .claim-identity p { margin-bottom: .35rem; }
 .claim-identity p span { margin-inline-start: .75rem; color: var(--gcds-text-secondary); }
 .claim-status-line, .claim-actions, .claim-row-actions {
@@ -106,3 +106,59 @@
   white-space: nowrap;
 }
 .claim-change-heading { display: flex; justify-content: space-between; gap: .5rem; }
+
+.claim-editor .claim-expense-renderer .survey-field {
+  margin-block: 1.5rem;
+}
+.claim-editor .claim-expense-renderer .survey-page > .survey-field:first-of-type {
+  margin-block-start: 1.75rem;
+}
+.claim-editor .claim-fields gcds-select {
+  margin: 0;
+}
+.claim-editor .claim-expenses-heading {
+  margin-block-start: 2.5rem;
+}
+.claim-editor .claim-editor-total {
+  margin-block-start: .75rem;
+}
+.claim-editor .claim-expense-renderer gcds-file-uploader {
+  display: block;
+  margin-block-end: 0;
+}
+:is(.claim-editor, .forecast-editor) .claim-previous {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--gcds-link-default);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  min-height: 44px;
+  cursor: pointer;
+}
+.claim-editor .survey-financial,
+.claim-editor .claim-expense-editor {
+  margin-inline: 0;
+}
+.claim-editor .survey-financial .claim-empty {
+  max-inline-size: none;
+}
+.claim-editor .claim-expense-editor {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+:is(.claim-editor, .forecast-editor) .claim-draft-exits {
+  flex-basis: 100%;
+  margin-block-start: .75rem;
+}
+.draft-exits { display: contents; }
+
+.forecast-editor .forecast-amount-renderer .survey-page > .survey-field { margin-block: 1.75rem; }
+.forecast-editor .survey-financial { margin-inline: 0; }
+.forecast-editor .forecast-breakdown { margin-block-start: 2.5rem; }
+.forecast-editor .forecast-period-summary, .forecast-editor .forecast-total { margin-block-start: .75rem; }
+.forecast-editor .survey-forecast-row { border-width: 0 0 0 3px; padding: 1rem; margin-inline: 0; }
+.forecast-editor .forecast-period-fields { max-inline-size: 46.5rem; }
+.forecast-editor .forecast-period-fields > div { margin-block: .5rem; }

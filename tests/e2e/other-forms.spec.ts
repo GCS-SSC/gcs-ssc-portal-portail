@@ -7,11 +7,11 @@ const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_P
 if (!adminOrigin || !portalOrigin || !password) throw new Error('Run this suite with bun run test:e2e')
 
 async function login(page: Page, origin: string, email: string, secret: string, language: 'en' | 'fr') {
-  await page.goto(pageUrl(origin + '/?lang=' + language))
+  await page.goto(pageUrl(origin + '/?mode=signin&lang=' + language))
   await page.locator('gcds-input input[type=email]').fill(email)
   await page.locator('gcds-input input[type=password]').fill(secret)
   await page.getByRole('button', { name: language === 'en' ? 'Sign in' : 'Se connecter', exact: true }).click()
-  await expect(page).toHaveURL(/\/(?:workspace|espace-de-travail|home|accueil)/)
+  await expect(page).toHaveURL(/\/(?:home|accueil)/)
 }
 
 test('drafts reserve capacity and staff status appears on the bilingual receipt', async ({ page, browser }) => {
@@ -37,6 +37,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
 
     const library = adminOrigin + '/forms?agency=' + routeRecordId('agency', '1301')
     await page.goto(pageUrl(library))
+    await page.getByRole('link', { name: 'Other forms and submissions', exact: true }).click()
     await page.getByRole('button', { name: 'Create a form category', exact: true }).click()
     await page.locator('#other-category-en').fill('Quarterly Submissions')
     await page.locator('#other-category-fr').fill('Soumissions trimestrielles')
@@ -64,7 +65,9 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     const catalogue = portalOrigin + '/v1/business/organizations/1305/agreements'
     await expect.poll(async () => (await (await portal.request.get(catalogue)).text()).includes('quarter-two-browser'), { timeout: 20_000 }).toBe(true)
     await portal.goto(pageUrl(portalOrigin + '/agreements/' + routeRecordId('agreement', '1304') + '?lang=fr'))
-    const navigation = portal.getByRole('navigation', { name: 'Navigation de l’entente' })
+    const navigation = portal.locator('gcds-side-nav')
+    const menu = navigation.getByRole('button', { name: 'Menu', exact: true })
+    await menu.press('Enter')
     const disclosure = navigation.getByRole('button', { name: 'Autres formulaires', exact: true })
     await disclosure.press('Enter')
     await expect(navigation.getByRole('link', { name: 'Rapport du T2' })).toBeVisible()
@@ -92,6 +95,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(portal.getByRole('link', { name: 'Rapport du T1' })).toBeVisible()
 
     await page.goto(pageUrl(library))
+    await page.getByRole('link', { name: 'Other forms and submissions', exact: true }).click()
     await page.getByRole('listitem').filter({ hasText: 'Q1 Report' }).getByRole('button', { name: 'Review submission' }).click()
     const review = page.getByRole('dialog', { name: 'Q1 Report' })
     await expect(review.getByText('Le premier trimestre est terminé.')).toBeVisible()
@@ -141,6 +145,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(portal.getByText('Brouillon annulé', { exact: true })).toBeVisible()
 
     await portal.goto(pageUrl(categoryPage))
+    await menu.press('Enter')
     await expect(navigation.getByRole('link', { name: 'Rapport du T2' })).toBeVisible()
     await expect(portal.getByRole('link', { name: 'Rapport du T1' })).toBeVisible()
     await portal.goto(pageUrl(receipt))
@@ -149,8 +154,10 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(portal.getByText('Final', { exact: true })).toBeVisible()
 
     await portal.goto(pageUrl(categoryPage))
+    await menu.press('Enter')
     await navigation.getByRole('link', { name: 'Rapport du T2' }).click()
     await expect(portal.getByRole('heading', { level: 1, name: 'Rapport du T2' })).toBeVisible()
+    await expect.poll(() => portal.evaluate(() => document.body.style.position)).not.toBe('fixed')
     const unlimitedPage = portal.url()
     await portal.getByRole('button', { name: 'Commencer un brouillon' }).click()
     await portal.locator('gcds-input input').first().fill('Le deuxième trimestre est terminé.')

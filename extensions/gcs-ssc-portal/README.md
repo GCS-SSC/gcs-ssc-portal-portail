@@ -18,6 +18,8 @@ Claim, Forecast, pickup, and reply evidence stay eligible for retry when the SDK
 
 The pinned host can project one funding opportunity through scoped dispatch. Full Agency context export, the general agreement form view, and native Intake creation are deferred.
 
+When the host exposes financial follow-up projection, the queue reads external Requests and return history for acknowledged Claim and Forecast receipts. It publishes events through the current Admin link and revision fence. Stable command IDs make retries safe after an acknowledgment is lost.
+
 ## Verify the package
 
 Obtain a package archive from the installed public SDK build. From this package directory, run `bash tests/package-contract.sh /path/to/gcs-ssc-extensions-0.4.0.tgz`. The script installs dependencies in a temporary directory, checks types, and runs package tests against the supplied SDK.

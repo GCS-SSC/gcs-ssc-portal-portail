@@ -10,10 +10,11 @@ GCS publishes complete Opportunity and Agreement snapshots and imports Claim, Fo
 | --- | --- |
 | Paged context publication and recovery | Accept larger complete snapshots and additional host record types. Add a recovery contract if the durable submission cursor expires. |
 | Verified Proponent links | Add scoped GCS candidate search and link commands with agency-wide uniqueness and audited correction. |
-| Financial status and return pickup | Expose the Portal-visible submission state and revision. Atomically reserve a return for a proponent before enabling edits. A racing staff withdrawal or stale revision resolves to an explicit conflict. Publishing a correction keeps the earlier evidence and targets the same source submission. |
-| Information requests and attachments | Project external threads and eligible attachments for the exact agreement record and linked proponent. Accept a reply to a specific question with replay protection. Keep internal notes and files private. Define native record attachment transfer separately from replies and upload-question answers. |
+| Financial attachments | Define native record attachment transfer for authorized requests, replies and upload-question answers. Keep private files inside GCS. |
 | General agreement forms | Keep submitted evidence in GCS extension-owned storage. Add a GCS view for this evidence in a later release. |
 | Funding Intake | Complete the Portal exchange for applicant Requests, attachments, returns, and resubmissions. [Intake lifecycle](architecture/gcs-integration-flow.md#review-and-revise-a-funding-application). |
+
+The updated host and SDK expose financial request projection, reply delivery and return pickup. Live pickup rechecks the exact current return and moves it to Proponent Editing before the connector confirms it in Portal. Hosts without the follow-up operations keep exchanges queued for retry.
 
 ## Form designer parity
 

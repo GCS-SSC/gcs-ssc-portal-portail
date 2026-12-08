@@ -6,7 +6,7 @@ import AdminWorkspace from '~/components/production/AdminWorkspace.vue'
 
 function workspaceSection(path: string) {
   switch (path.split('/')[1]) {
-    case 'workspace': return 'workspace'
+    case 'home': return 'home'
     case 'access-log': return 'access-log'
     case 'audit': return 'audit'
     case 'access': return 'access'

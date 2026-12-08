@@ -13,7 +13,7 @@ const request = z.discriminatedUnion('action', [
   ? { ...command, threadId: command.threadId ?? command.requestId }
   : command)
 
-export const readFollowUps = defineEventHandler(event => applicant(event, 'view', async (db, scope) => {
+export const readFollowUps = defineEventHandler(event => applicant(event, 'view', async (db, scope, _user, _publication, subjectRole) => {
   const submission = await getSubmission(db, scope, param(event, 'submissionId'))
   const entries = (await db.query(
     'SELECT sequence, revision, payload, created_at AS "createdAt" FROM business.follow_ups WHERE submission_id=$1 ORDER BY sequence',
@@ -21,7 +21,7 @@ export const readFollowUps = defineEventHandler(event => applicant(event, 'view'
   )).rows
   return {
     sequence: submission.sequence, revision: submission.revision, linkId: submission.link_id, linkRevision: submission.link_revision,
-    nativeId: submission.native_id, nativeSubmissionId: submission.native_submission_id, entries,
+    nativeId: submission.native_id, nativeSubmissionId: submission.native_submission_id, entries, canRespond: subjectRole === 'manager',
   }
 }, true))
 

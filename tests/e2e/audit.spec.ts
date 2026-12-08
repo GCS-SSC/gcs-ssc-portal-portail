@@ -16,7 +16,7 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   await page.locator('gcds-input input[type=email]').fill('demo-admin@example.test')
   await page.locator('gcds-input input[type=password]').fill(DEMO_PASSWORD ?? '')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).toHaveURL(/\/(?:workspace|espace-de-travail)/)
+  await expect(page).toHaveURL(/\/(?:home|accueil)/)
 
   await page.setViewportSize({ width: 874, height: 930 })
   await page.getByRole('button', { name: 'Administration', exact: true }).click()
@@ -67,8 +67,9 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   await expect(details).toBeFocused()
 
   await page.setViewportSize({ width: 360, height: 800 })
-  await page.getByRole('button', { name: 'Menu', exact: true }).click()
-  await page.locator('gcds-header').getByRole('link', { name: 'Access Log', exact: true }).click()
+  const logNavigation = page.locator('main').getByRole('navigation').filter({ has: page.getByRole('link', { name: 'Access Log', exact: true }) })
+  await logNavigation.getByRole('link', { name: 'Access Log', exact: true }).click()
+  await expect(logNavigation.getByRole('link', { name: 'Access Log', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')

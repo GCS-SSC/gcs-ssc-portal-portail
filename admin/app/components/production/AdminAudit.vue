@@ -22,7 +22,7 @@ type Entry = z.infer<typeof entry> | z.infer<typeof accessEntry>
 const props = defineProps<{ kind: 'change' | 'access' }>()
 const title = computed(() => props.kind === 'change' ? t('audit') : t('accessLog'))
 
-const { locale, t } = useLocale()
+const { locale, localePath, t } = useLocale()
 const copy = computed(() => locale.value === 'fr' ? {
   search: 'Rechercher dans le journal', submitSearch: 'Rechercher', clearSearch: 'Effacer la recherche',
   from: 'Du (UTC)', to: 'Au (UTC)', dateHint: 'AAAA-MM-JJ', invalidFilters: 'Vérifiez les dates, les identifiants et la longueur des champs.',
@@ -193,6 +193,10 @@ onBeforeUnmount(() => { requestNumber += 1 })
 
 <template>
   <DemoPageHeading :title="title" />
+  <WorkspaceSectionNav :label="t('navigation')" :items="[
+    { label: t('audit'), current: kind === 'change', to: localePath('/audit') },
+    { label: t('accessLog'), current: kind === 'access', to: localePath('/access-log') },
+  ]" />
   <form class="audit-toolbar" @submit.prevent="runSearch">
     <gcds-input input-id="audit-search" name="audit-search" :label="copy.search" :lang="locale"
       :value="search" maxlength="120" validate-on="other" @gcdsInput="search = adminInput($event)" />

@@ -8,7 +8,7 @@ import {
   defineCustomElementGcdsErrorMessage, defineCustomElementGcdsNotice,
   defineCustomElementGcdsHeading, defineCustomElementGcdsText, defineCustomElementGcdsDetails,
   defineCustomElementGcdsBreadcrumbs, defineCustomElementGcdsBreadcrumbsItem, defineCustomElementGcdsRadios, defineCustomElementGcdsCheckboxes, defineCustomElementGcdsDateInput,
-  defineCustomElementGcdsFileUploader, defineCustomElementGcdsTable
+  defineCustomElementGcdsFileUploader, defineCustomElementGcdsTable, defineCustomElementGcdsCard
 } from '@gcds-core/components/dist/components/index.js'
 
 export default defineNuxtPlugin(() => {
@@ -22,6 +22,6 @@ export default defineNuxtPlugin(() => {
     defineCustomElementGcdsErrorMessage, defineCustomElementGcdsNotice,
     defineCustomElementGcdsHeading, defineCustomElementGcdsText, defineCustomElementGcdsDetails,
     defineCustomElementGcdsBreadcrumbs, defineCustomElementGcdsBreadcrumbsItem, defineCustomElementGcdsRadios, defineCustomElementGcdsCheckboxes, defineCustomElementGcdsDateInput,
-    defineCustomElementGcdsFileUploader, defineCustomElementGcdsTable
+    defineCustomElementGcdsFileUploader, defineCustomElementGcdsTable, defineCustomElementGcdsCard
   ]) register()
 })

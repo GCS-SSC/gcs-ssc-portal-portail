@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../../shared/page-locales'
 import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
-import { submissionRecordKind } from '~/domain/applicant-business'
+import { submissionRecordKind, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantSubject } from '~/domain/applicant-business'
-import { organizationsApi, organizationsSchema } from '~/domain/applicant-organization'
+import { applicantOrganizations } from '~/domain/applicant-organization'
 import ApplicantApplicationHistory from './ApplicantApplicationHistory.vue'
+import ApplicantAgreementFollowUps from './ApplicantAgreementFollowUps.vue'
 import ApplicantCatalogue from './ApplicantCatalogue.vue'
 import ApplicantAccess from './ApplicantAccess.vue'
 import ApplicantPeople from './ApplicantPeople.vue'
 import ApplicantNotifications from './ApplicantNotifications.vue'
+import ApplicantOrganizationDirectory from './ApplicantOrganizationDirectory.vue'
 import ApplicantOrganizationEntry from './ApplicantOrganizationEntry.vue'
 import ApplicantOrganizationHome from './ApplicantOrganizationHome.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 import ApplicantSubmissionReceipt from './ApplicantSubmissionReceipt.vue'
 import ApplicantSubmissionWorkspace from './ApplicantSubmissionWorkspace.vue'
 
-const props = defineProps<{ view: ApplicantSubject | 'entry' | 'home' | 'profile' | 'notifications' | 'agreements' | 'opportunities' | 'application-history' }>()
+const props = defineProps<{ view: ApplicantSubject | 'entry' | 'home' | 'organization-overview' | 'profile' | 'notifications' | 'agreements' | 'opportunities' | 'application-history' | 'communications' | 'revisions' | 'budget-submissions' }>()
 const route = useRoute()
 const { t, locale, portalPath } = usePortalLocale()
+const subjectLabel = useApplicantSubjectLabels()
 const { user, status, refresh } = useApplicantSession()
-const { data: organizations, status: organizationStatus, load } = useApplicantResource(
-  () => user.value ? organizationsApi : undefined, organizationsSchema
-)
+const organizationResource = inject(applicantOrganizations)
+if (!organizationResource) throw new Error('Applicant pages require the Portal layout')
+const { data: organizations, status: organizationStatus, load } = organizationResource
 const organization = computed(() => {
   const selected = readRouteId('organization', route.query.organization)
-  return selected === undefined
+  return selected === undefined && props.view !== 'organization-overview'
     ? organizations.value?.[0]
     : organizations.value?.find(item => item.id === selected)
 })
@@ -36,6 +39,15 @@ const catalogueKind = computed(() => {
 })
 const subject = computed<ApplicantSubject | undefined>(() => {
   if (props.view === 'agreement' || props.view === 'claim' || props.view === 'forecast' || props.view === 'application') return props.view
+})
+const agreementSection = computed(() => {
+  switch (props.view) {
+    case 'claim': return 'claims'
+    case 'forecast': return 'forecasts'
+    case 'communications':
+    case 'revisions':
+    case 'budget-submissions': return props.view
+  }
 })
 const formId = computed(() => typeof route.params.formId === 'string' ? readRouteId('form', route.params.formId) : undefined)
 const categoryId = computed(() => typeof route.params.categoryId === 'string' ? readRouteId('category', route.params.categoryId) : undefined)
@@ -50,6 +62,7 @@ const invalidRecordId = computed(() =>
     .some(value => value !== undefined && typeof value !== 'string'))
 const revision = computed(() => typeof route.query.revision === 'string' ? route.query.revision : undefined)
 const workspaceKey = computed(() => JSON.stringify([target.value, canonicalPagePath(route.path), draftId.value, submissionId.value, revision.value]))
+const creatingOrganization = computed(() => props.view === 'home' && route.query.create === '1')
 const profile = computed(() => props.view === 'profile')
 const invitation = computed(() => {
   if (!profile.value || !route.hash.startsWith('#invitation=')) return undefined
@@ -57,15 +70,8 @@ const invitation = computed(() => {
 })
 
 async function organizationSelected(id: string) {
-  await navigateTo(portalPath(profile.value ? '/people-and-profile' : '/home', { organization: id }))
   await load()
-}
-
-function switchOrganization(event: Event) {
-  if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') return
-  const id = event.detail
-  if (!organizations.value?.some(item => item.id === id)) return
-  void navigateTo(portalPath('/home', { organization: id }))
+  await navigateTo(portalPath(profile.value ? '/people-and-profile' : '/organization-overview', { organization: id }))
 }
 </script>
 
@@ -84,12 +90,42 @@ function switchOrganization(event: Event) {
     </template>
     <ApplicantOrganizationEntry v-if="invitation" :key="invitation" :invitation="invitation" @selected="organizationSelected" />
     <ApplicantResourceNotice v-else-if="organizationStatus !== 'ready'" :state="organizationStatus" @retry="load" />
+    <template v-else-if="creatingOrganization">
+      <DemoPageHeading :title="t('Your organizations', 'Vos organisations')" />
+      <ApplicantOrganizationEntry @selected="organizationSelected" />
+      <NuxtLink :to="portalPath('/home')">{{ t('Cancel', 'Annuler') }}</NuxtLink>
+    </template>
+    <ApplicantOrganizationDirectory v-else-if="view === 'home'" :organizations="organizations ?? []" />
     <ApplicantResourceNotice v-else-if="invalidRecordId" state="unavailable" />
     <ApplicantPeople v-else-if="profile && organization" :key="organization.id" :organization="organization"
       :name="user.name" :email="user.email" @selected="organizationSelected" @transferred="load" />
     <ApplicantOrganizationEntry v-else-if="profile" @selected="organizationSelected" />
     <ApplicantNotifications v-else-if="organization && view === 'notifications'" :key="organization.id"
       :organization-id="organization.id" :organization-name="organization.name" />
+    <ApplicantCatalogue v-else-if="organization && routeId && agreementSection" kind="agreement" :section="agreementSection"
+      :key="JSON.stringify([organization.id, routeId, agencyId, (view === 'claim' || view === 'forecast') && Boolean(draftId)])"
+      :standalone="(view === 'claim' || view === 'forecast') && Boolean(draftId)"
+      :organization-id="organization.id" :context-id="routeId" :agency-id="agencyId">
+      <template #default="{ record }">
+        <ApplicantAgreementFollowUps v-if="view === 'communications' || view === 'revisions'" :key="view" :publication="record" :section="view" />
+        <template v-else-if="target">
+          <ApplicantSubmissionReceipt v-if="submissionId" :key="workspaceKey" :target="target"
+            :submission-id="submissionId" :revision="revision" :workspace-path="route.path" />
+          <ApplicantSubmissionWorkspace v-else-if="draftId || record.bundles.some(bundle => bundle.subject === target?.subject)"
+            :key="workspaceKey" :target="target" :workspace-path="route.path" :draft-id="draftId" />
+          <template v-else>
+            <DemoPageHeading :title="subjectLabel(target.subject)" :description="record.context.title[locale]" />
+            <p>{{ target.subject === 'claim'
+              ? t('Claims are not configured for this agreement.', 'Les demandes de remboursement ne sont pas configurées pour cette entente.')
+              : t('Forecasts are not configured for this agreement.', 'Les prévisions ne sont pas configurées pour cette entente.') }}</p>
+          </template>
+        </template>
+        <template v-else>
+          <DemoPageHeading :title="t('Budget submissions', 'Soumissions budgétaires')" :description="record.context.title[locale]" />
+          <p>{{ t('Not implemented.', 'Non implémenté.') }}</p>
+        </template>
+      </template>
+    </ApplicantCatalogue>
     <ApplicantCatalogue v-else-if="organization && catalogueKind"
       :key="JSON.stringify([organization.id, catalogueKind, routeId, agencyId, categoryId])" :kind="catalogueKind"
       :organization-id="organization.id" :context-id="routeId" :agency-id="agencyId" :category-id="categoryId" />
@@ -99,25 +135,11 @@ function switchOrganization(event: Event) {
       :workspace-path="route.path" :draft-id="draftId" :form-id="formId" />
     <ApplicantApplicationHistory v-else-if="organization && view === 'application-history'"
       :key="organization.id" :organization-id="organization.id" />
-    <ApplicantOrganizationHome v-else-if="organization" :key="organization.id" :organization="organization">
-      <gcds-select v-if="view === 'home' && organizations && organizations.length > 1"
-        class="applicant-organization-select" select-id="selected-organization" name="organization" :lang="locale"
-        :label="t('Organization', 'Organisation')" :value="organization?.id ?? ''"
-        :default-value="t('Select an organization', 'Sélectionner une organisation')" @gcdsChange="switchOrganization">
-        <option v-for="item in organizations" :key="item.id" :value="item.id">{{ item.name }}</option>
-      </gcds-select>
-    </ApplicantOrganizationHome>
+    <ApplicantOrganizationHome v-else-if="organization && view === 'organization-overview'"
+      :key="organization.id" :organization="organization" />
     <template v-else>
-      <DemoPageHeading :title="t('Home', 'Accueil')" />
-      <template v-if="organizations?.length">
-        <ApplicantResourceNotice state="unavailable" />
-        <NuxtLink :to="portalPath('/home')">{{ t('Return to Home', 'Retour à l’accueil') }}</NuxtLink>
-      </template>
-      <ApplicantOrganizationEntry v-else @selected="organizationSelected" />
+      <ApplicantResourceNotice state="unavailable" />
+      <NuxtLink :to="portalPath('/home')">{{ t('Return to Home', 'Retour à l’accueil') }}</NuxtLink>
     </template>
   </template>
 </template>
-
-<style scoped>
-.applicant-organization-select { display: block; max-width: 26rem; }
-</style>

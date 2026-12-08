@@ -4,6 +4,7 @@ import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { demoMigration, seedManualCatalogue } from './browser-fixture'
 import { seedPortalLayouts } from './portal-layout-fixture'
+import { seedManualFinancialFollowUps } from './manual-financial-follow-up-fixture'
 
 const local = process.argv[2] === '--local'
 const password = local ? devFixturePassword : process.env.DEMO_PASSWORD
@@ -63,7 +64,10 @@ for (const app of ['admin', 'portal'] as const) {
             AND "user".id = ${id} AND "user".email = ${email}`.execute(db)
         }
       }
-      if (app === 'portal') await seedPortalLayouts(db)
+      if (app === 'portal') {
+        await seedPortalLayouts(db)
+        if (local) await seedManualFinancialFollowUps(db)
+      }
     })
   } finally {
     await database.destroy()
