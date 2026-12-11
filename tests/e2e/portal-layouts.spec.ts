@@ -61,10 +61,19 @@ for (const lang of ['en', 'fr'] as const) {
       { path: '/people-and-profile', en: 'Create an organization', fr: 'Créer une organisation', extra: { section: 'register' } },
     ]
     const main = page.getByRole('main')
+    const agreementBreadcrumb = page.locator('gcds-breadcrumbs').getByRole('link').last()
+    async function expectAgreementBreadcrumb() {
+      await expect(agreementBreadcrumb).toHaveAttribute('href', new RegExp(
+        agreement.split('/').at(-1) + '\\?organization=' + query.organization + '&agency=' + query.agency + '$',
+      ))
+    }
     for (const route of routes) {
       await test.step(route.path + ' · ' + route[lang], async () => {
         await page.goto(pageUrl(origin + route.path + '?' + new URLSearchParams({ ...query, ...route.extra })))
         await expect(main.getByRole('heading', { name: route[lang], exact: !('submission' in (route.extra ?? {})) })).toBeVisible()
+        if (route.path.startsWith(agreement + '/forms/') || route.path.startsWith(agreement + '/form-categories/')) {
+          await expectAgreementBreadcrumb()
+        }
         if (route.path === '/people-and-profile') {
           await expect(main.getByRole('navigation', { name: french ? 'Personnes et profil' : 'People and profile', exact: true })).toHaveCount(0)
         }
@@ -136,6 +145,7 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(draftTitle).toBeVisible()
       await expect(draftCard.getByText(french ? 'Brouillon' : 'Draft', { exact: true })).toBeVisible()
       await expect(draftCard.getByText(french ? 'Votre organisation doit agir' : 'Your organization has the next action')).toBeVisible()
+      await expectAgreementBreadcrumb()
       if (name === sections[2]) await expect(draftTitle).toContainText('Version 1')
     }
     for (const name of sections.slice(3)) {
@@ -145,6 +155,7 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(main.locator('gcds-side-nav > gcds-nav-link[current]').filter({ hasText: name })).toHaveCount(1)
       if (name === sections[3] || name === sections[4]) {
         const communications = name === sections[3]
+        await expectAgreementBreadcrumb()
         await expect(main.locator('gcds-table')).toHaveCount(0)
         const heading = communications ? french ? 'Conversation sur une demande de remboursement' : 'Claim conversation' : /Version/
         const card = main.getByRole('listitem').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).first()
@@ -171,6 +182,43 @@ for (const lang of ['en', 'fr'] as const) {
           ? french ? 'Retour aux communications' : 'Back to communications'
           : french ? 'Retour aux révisions' : 'Back to revisions', exact: true })
         await expect(back).toBeVisible()
+        await expect(main.locator('gcds-side-nav')).toHaveCount(0)
+        await expectAgreementBreadcrumb()
+        if (communications) {
+          const conversation = main.getByRole('heading', { name: 'Conversation', exact: true })
+          await expect(conversation).toBeVisible()
+          await expect(main.getByText(fixture.conversationSubject, { exact: true })).toBeVisible()
+          const submittedAnswers = main.getByRole('heading', { name: french ? 'Réponses soumises' : 'Submitted answers' })
+          await expect(submittedAnswers).toHaveCount(0)
+          const response = main.getByRole('textbox', { name: french ? 'Réponse' : 'Response', exact: true })
+          await expect(response).toBeVisible()
+          const thread = main.getByRole('list').filter({ hasText: fixture.conversationSubject })
+          await expect(thread.getByText(french ? 'Demande de ' + fixture.informationReviewer : 'Request from ' + fixture.informationReviewer, { exact: true })).toBeVisible()
+          await expect(thread.getByRole('heading')).toHaveCount(0)
+          const field = main.locator('gcds-textarea').filter({ has: page.getByRole('textbox', { name: french ? 'Réponse' : 'Response', exact: true }) })
+          await expect(main.getByRole('heading', { name: french ? 'Répondre à la demande' : 'Respond to request', exact: true }))
+            .toHaveCSS('font-size', french ? '26.4px' : '32px')
+          await expect(thread).toHaveCSS('width', french ? '288px' : '1140px')
+          await expect(thread).toHaveCSS('gap', '16px')
+          await expect(field).toHaveCSS('width', french ? '288px' : '744px')
+          await main.getByRole('link', { name: french ? 'Voir la soumission' : 'View submission', exact: true }).press('Enter')
+          await expect(submittedAnswers).toBeVisible()
+          await page.goBack()
+          await expect(conversation).toBeVisible()
+          await page.reload()
+          await expect(conversation).toBeVisible()
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        } else {
+          const returned = main.getByRole('heading', { name: french ? 'Retournée pour modification' : 'Returned for changes', exact: true })
+          await expect(returned).toBeVisible()
+          await expect(returned).toHaveCSS('font-size', french ? '26.4px' : '32px')
+          await expect(main.getByText('Please update the workshop expenses.', { exact: true })).toBeVisible()
+          await expect(main.getByText((french ? 'Demande de ' : 'Requested by ') + fixture.revisionReviewer, { exact: true })).toBeVisible()
+          await expect(main.getByRole('button', { name: french ? 'Vérifier les modifications et réviser' : 'Review changes and revise' })).toBeVisible()
+          await page.reload()
+          await expect(returned).toBeVisible()
+          await expectAgreementBreadcrumb()
+        }
         await back.click()
         await expect(row).toBeVisible()
         await page.reload()

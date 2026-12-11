@@ -2,6 +2,7 @@
 import { nanoid } from 'nanoid'
 import { allocatedDraftId, applicantEndpoint, applicantStatus, answersByForm, draftSchema, followUpsSchema, publicationSchema } from '~/domain/applicant-business'
 import type { ApplicantFollowUpAction, ApplicantReceipt, ApplicantTarget } from '~/domain/applicant-business'
+import PortalSubmissionConversation from './PortalSubmissionConversation.vue'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'
 
 const props = defineProps<{ target: ApplicantTarget; workspacePath: string; receipt: ApplicantReceipt; followUpId?: string; from?: 'communications' | 'revisions' }>()
@@ -9,6 +10,10 @@ const emit = defineEmits<{ changed: [] }>()
 const { t, locale, portalPath } = usePortalLocale()
 const endpoint = applicantEndpoint(props.target, `submissions/${encodeURIComponent(props.receipt.submissionId)}/follow-ups`)
 const { data, status, load } = useApplicantResource(endpoint, followUpsSchema)
+const conversation = computed(() => props.from === 'communications' && Boolean(props.followUpId))
+const revision = computed(() => props.from === 'revisions' && Boolean(props.followUpId))
+const returnOffer = computed(() => entries.value.findLast(entry => entry.payload.action === 'return-offered'))
+const returnState = computed(() => entries.value.at(-1))
 const pending = ref(false)
 const failure = ref<'stale' | 'denied' | 'request'>()
 const feedback = ref<'pickup' | 'reply'>()
@@ -28,6 +33,20 @@ const latestQuestions = computed(() => {
   for (const entry of entries.value) if ('requestId' in entry.payload) records.set(entry.payload.requestId, entry.sequence)
   return records
 })
+
+const thread = computed(() => entries.value
+  .filter(({ payload }) => payload.action === 'information-requested' || payload.action === 'information-reply' || payload.action === 'information-closed')
+  .map(({ payload, sequence, createdAt }) => ({
+    kind: payload.action === 'information-reply' ? 'reply' : payload.action === 'information-closed' ? 'closed' : 'request',
+    body: 'message' in payload ? payload.message : '',
+    reviewerName: payload.action === 'information-requested' ? payload.reviewerName : undefined,
+    date: createdAt,
+    sequence,
+  } as const)))
+
+const openRequests = computed(() => entries.value.flatMap(({ payload, sequence }) =>
+  payload.action === 'information-requested' && current.value && latestQuestions.value.get(payload.requestId) === sequence
+    ? [{ requestId: payload.requestId, threadId: payload.threadId, message: payload.message, sequence }] : []))
 
 function writeMessage(id: string, event: Event) {
   if (event instanceof CustomEvent && typeof event.detail === 'string') messages.value = { ...messages.value, [id]: event.detail }
@@ -71,6 +90,11 @@ function reply(requestId: string, threadId: string) {
   if (message) send({ action: 'information-reply', threadId, requestId, message })
 }
 
+function pickUpReturn() {
+  const offer = returnState.value?.payload
+  if (offer?.action === 'return-offered') send({ action: 'return-pickup', returnId: offer.returnId })
+}
+
 function openCorrection(sequence: number) {
   const fence = data.value
   if (!fence || !current.value) return
@@ -101,8 +125,8 @@ function openCorrection(sequence: number) {
 </script>
 
 <template>
-  <section class="funding-application">
-    <gcds-heading tag="h2">{{ t('Follow-ups', 'Suivis') }}</gcds-heading>
+  <section :class="{ 'funding-application': !conversation && !revision }">
+    <gcds-heading v-if="!conversation && !revision" tag="h2">{{ t('Follow-ups', 'Suivis') }}</gcds-heading>
     <p v-if="feedback" role="status">
       {{ feedback === 'reply' ? t('Reply recorded for delivery.', 'Réponse enregistrée pour envoi.') : t('Pickup requested. The draft opens after the return is confirmed.', 'La reprise a été demandée. Le brouillon sera accessible après la confirmation du retour.') }}
     </p>
@@ -114,10 +138,37 @@ function openCorrection(sequence: number) {
     <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
     <template v-else>
       <p v-if="!entries.length">{{ t('There are no follow-ups for this revision.', 'Cette version ne contient aucun suivi.') }}</p>
+      <PortalSubmissionConversation v-else-if="conversation" :thread="thread" :requests="openRequests"
+        :responses="messages" :pending="pending" @input="writeMessage" @reply="reply" />
+      <section v-else-if="revision" class="claim-section">
+        <h2>{{ t('Returned for changes', 'Retournée pour modification') }}</h2>
+        <gcds-notice :lang="locale" notice-role="warning" notice-title-tag="h3"
+          :notice-title="t('Changes requested', 'Modifications demandées')">
+          <gcds-text v-if="returnOffer?.payload.action === 'return-offered'" margin-bottom="0" class="follow-up-message">
+            {{ returnOffer.payload.message }}
+          </gcds-text>
+          <gcds-text v-if="returnOffer?.payload.action === 'return-offered' && returnOffer.payload.reviewerName" margin-bottom="0">
+            {{ t(`Requested by ${returnOffer.payload.reviewerName}`, `Demande de ${returnOffer.payload.reviewerName}`) }}
+          </gcds-text>
+        </gcds-notice>
+        <div v-if="returnState" class="claim-actions">
+          <gcds-button v-if="current && returnState.payload.action === 'return-offered'" size="small"
+            :lang="locale" :disabled="pending" @gcdsClick="pickUpReturn()">
+            {{ t('Review changes and revise', 'Vérifier les modifications et réviser') }}
+          </gcds-button>
+          <gcds-button v-else-if="current && returnState.payload.action === 'return-confirmed'" size="small"
+            :lang="locale" :disabled="pending" @gcdsClick="openCorrection(returnState.sequence)">
+            {{ t('Open correction draft', 'Ouvrir le brouillon de correction') }}
+          </gcds-button>
+          <p v-else-if="returnState.payload.action === 'return-pickup'">{{ t('Pickup requested', 'Reprise demandée') }}</p>
+          <p v-else-if="returnState.payload.action === 'return-withdrawn'">{{ t('Return withdrawn', 'Retour retiré') }}</p>
+        </div>
+      </section>
       <ol v-else class="follow-up-history">
         <li v-for="{ payload, sequence, createdAt } in entries" :key="sequence">
           <template v-if="payload.action === 'information-requested'">
             <gcds-heading tag="h3">{{ t('Information requested', 'Demande de renseignements') }}</gcds-heading>
+            <p v-if="payload.reviewerName">{{ t(`Requested by ${payload.reviewerName}`, `Demande de ${payload.reviewerName}`) }}</p>
             <p class="follow-up-message">{{ payload.message }}</p>
             <form v-if="current && latestQuestions.get(payload.requestId) === sequence" novalidate
               @submit.prevent.stop="reply(payload.requestId, payload.threadId)">
@@ -135,6 +186,7 @@ function openCorrection(sequence: number) {
           </template>
           <template v-else-if="payload.action === 'return-offered'">
             <gcds-heading tag="h3">{{ t('Returned for correction', 'Retourné pour correction') }}</gcds-heading>
+            <p v-if="payload.reviewerName">{{ t(`Requested by ${payload.reviewerName}`, `Demande de ${payload.reviewerName}`) }}</p>
             <p class="follow-up-message">{{ payload.message }}</p>
             <gcds-button v-if="current && latestReturns.get(payload.returnId) === sequence" :lang="locale" :disabled="pending"
               @gcdsClick="send({ action: 'return-pickup', returnId: payload.returnId })">{{ t('Accept return', 'Accepter le retour') }}</gcds-button>

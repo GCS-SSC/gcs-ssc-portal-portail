@@ -62,7 +62,7 @@ export const publicationSchema = z.object({
   otherFormCategories: z.array(formCategory).optional(),
 })
 export type ApplicantPublication = z.infer<typeof publicationSchema>
-export const financialAgreementBreadcrumb: InjectionKey<ShallowRef<ApplicantPublication | undefined>> = Symbol('Financial agreement breadcrumb')
+export const agreementParentBreadcrumb: InjectionKey<ShallowRef<ApplicantPublication | undefined>> = Symbol('Agreement parent breadcrumb')
 export const publicationsSchema = z.array(publicationSchema)
 export type ApplicantBundle = z.infer<typeof bundle>
 
@@ -207,14 +207,15 @@ export function useApplicantSubjectLabels() {
 const returnId = { returnId: id }
 const questionId = { threadId: id, requestId: id }
 const message = z.string()
+const reviewerName = z.string().trim().min(1).max(200).optional()
 const followUpPayload = z.discriminatedUnion('action', [
   z.object({ action: z.literal('record-linked') }),
   z.object({ action: z.literal('status-changed'), status: businessStatus }),
-  z.object({ action: z.literal('return-offered'), ...returnId, message }),
+  z.object({ action: z.literal('return-offered'), ...returnId, message, reviewerName }),
   z.object({ action: z.literal('return-withdrawn'), ...returnId }),
   z.object({ action: z.literal('return-confirmed'), ...returnId }),
   z.object({ action: z.literal('return-pickup'), ...returnId }),
-  z.object({ action: z.literal('information-requested'), ...questionId, message }),
+  z.object({ action: z.literal('information-requested'), ...questionId, message, reviewerName }),
   z.object({ action: z.literal('information-closed'), ...questionId }),
   z.object({ action: z.literal('information-reply'), ...questionId, message }),
 ])

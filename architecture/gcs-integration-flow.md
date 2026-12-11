@@ -62,7 +62,7 @@ Move the Claims Additional Vue component into Common and migrate its callers. Re
 
 Submitted and terminal states are read-only for working answers. Staff edits require a writable state and existing Intake authorization and assignment. Staff with the relevant authority may issue requests or return a Submitted application through explicit workflow actions. A Portal revision updates the same Intake and returns it to Submitted. The original export and prior versions remain readable.
 
-Reuse the shared Requests and History facilities across Claims, Forecasts, applications, and other forms. Scope Intake threads, individual replies, and file access to the exact Intake and linked applicant. Keep internal notes and files private. Record submissions, requests and replies, returns, revisions, and status changes in History. The extension relays that exchange through Admin. The general agreement form staff view remains follow-up work.
+Reuse the shared Requests and History facilities across Claims, Forecasts, applications, and other forms. Scope Intake threads, individual replies, and file access to the exact Intake and linked applicant. Keep internal notes and files private. Record submissions, requests and replies, returns, revisions, and status changes in History. The extension relays that exchange through Admin. When the host supplies an applicant-visible reviewer display name on an information request or return offer, Admin stores it with that event and Portal displays it on the corresponding request. Missing names leave the generic reviewer label. Portal does not read host accounts or expose internal actor identifiers. The general agreement form staff view remains follow-up work.
 
 ## Acceptance and verification
 

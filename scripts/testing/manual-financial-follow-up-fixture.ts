@@ -24,11 +24,11 @@ export async function seedManualFinancialFollowUps(db: Parameters<Migration['up'
       const requestId = 'seed-manual-question-' + row.id
       const returnId = 'seed-manual-return-' + row.id
       const events = [
-        { action: 'information-requested', threadId, requestId,
+        { action: 'information-requested', threadId, requestId, reviewerName: 'Morgan Lee',
           message: row.subject === 'claim' ? agreement.claimQuestion : agreement.forecastQuestion },
         ...(row.subject === 'forecast' || row.terminal ? [{ action: 'information-closed', threadId, requestId }] : []),
         ...(!row.terminal && row.subject === agreement.returnSubject
-          ? [{ action: 'return-offered', returnId, nativeRevision: 1, message: agreement.returnMessage }] : []),
+          ? [{ action: 'return-offered', returnId, nativeRevision: 1, message: agreement.returnMessage, reviewerName: 'Samira Roy' }] : []),
       ]
       let sequence = row.sequence
       for (const event of events) {

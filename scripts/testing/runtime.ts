@@ -347,7 +347,7 @@ const applicantFollowUp = forecastSubmissionPath + '/follow-ups'
 await extension.request(hostFollowUp, { method: 'POST', body: { ...fence(0), action: 'record-linked' } })
 const requestId = 'request-' + fixture
 await extension.request(hostFollowUp, { method: 'POST', body: {
-  ...fence(1), action: 'information-requested', requestId, message: 'What is the anticipated delivery date?'
+  ...fence(1), action: 'information-requested', requestId, message: 'What is the anticipated delivery date?', reviewerName: ' Morgan Lee '
 } })
 const notificationsPath = '/v1/business/organizations/' + organization.id + '/notifications'
 const projectionFence = await extension.request(hostFollowUp)
@@ -356,6 +356,9 @@ assert.equal(projectionFence.revision, 1)
 assert.equal(projectionFence.nativeId, nativeId)
 assert.equal(projectionFence.nativeSubmissionId, nativeSubmissionId)
 assert.equal(projectionFence.commandIds.length, 2)
+assert.equal((await applicant.request(applicantFollowUp)).entries.find(
+  (entry: { payload: { action: string } }) => entry.payload.action === 'information-requested',
+)?.payload.reviewerName, 'Morgan Lee')
 const pendingQuestion = await applicant.request(notificationsPath)
 assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, true)
 assert.equal(pendingQuestion[0]?.action, 'information-requested')
@@ -390,8 +393,11 @@ await applicant.request(applicantFollowUp, { method: 'POST', status: 409, body: 
   ...fence(5), action: 'return-pickup', returnId: withdrawnReturnId
 } })
 await extension.request(hostFollowUp, { method: 'POST', body: {
-  ...fence(5), action: 'return-offered', returnId, nativeRevision: 3, message: 'Review the first quarter.'
+  ...fence(5), action: 'return-offered', returnId, nativeRevision: 3, message: 'Review the first quarter.', reviewerName: 'Samira Roy'
 } })
+assert.equal((await applicant.request(applicantFollowUp)).entries.find(
+  (entry: { payload: { returnId?: string; action: string } }) => entry.payload.action === 'return-offered' && entry.payload.returnId === returnId,
+)?.payload.reviewerName, 'Samira Roy')
 const openReturns = (await applicant.request(agreementFollowUpsPath)).filter((row: { kind: string }) => row.kind === 'revisions')
 assert.deepEqual(openReturns.map((row: { followUpId: string; status: string }) => [row.followUpId, row.status]), [[returnId, 'offered']])
 const pickup = { ...fence(6), action: 'return-pickup', returnId }

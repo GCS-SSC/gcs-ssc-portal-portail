@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../shared/page-locales'
-import { financialAgreementBreadcrumb, recordPath } from '~/domain/applicant-business'
+import { agreementParentBreadcrumb, recordPath } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 import { applicantOrganizations, organizationsApi, organizationsSchema, peopleSection } from '~/domain/applicant-organization'
 import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
@@ -73,15 +73,15 @@ const agreementWorkspace = computed(() => ['agreements-id-claims', 'agreements-i
 const agreementRoute = computed(() => pageName.value === 'agreements-id' || agreementWorkspace.value)
 const fundingRoute = computed(() => currentPath.value === '/funding' || currentPath.value.startsWith('/funding/'))
 const applicationRoute = computed(() => pageName.value === 'funding-applications' || pageName.value === 'funding-id-apply')
-const financialAgreement = shallowRef<ApplicantPublication>()
-provide(financialAgreementBreadcrumb, financialAgreement)
+const agreementParent = shallowRef<ApplicantPublication>()
+provide(agreementParentBreadcrumb, agreementParent)
 const breadcrumbs = computed(() => {
   if (isLogin.value) return []
   if (!agreementRoute.value && pageName.value !== 'organization-overview' && pageName.value !== 'agreements' && pageName.value !== 'notifications' && pageName.value !== 'people-and-profile' && !fundingRoute.value) return []
   const items = [{ label: copy.value.home, to: portalPath('/home') }]
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
-  const parent = financialAgreement.value
-  if (['agreements-id-claims', 'agreements-id-forecasts'].includes(pageName.value) && route.query.draft && parent
+  const parent = agreementParent.value
+  if (agreementWorkspace.value && parent
     && parent.link.contextId === readRouteId('agreement', route.params.id)) {
     items.push({
       label: parent.context.title[locale.value],

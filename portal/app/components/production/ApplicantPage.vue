@@ -56,6 +56,9 @@ const target = computed(() => organization.value && routeId.value && subject.val
 } : undefined)
 const draftId = computed(() => typeof route.query.draft === 'string' ? readRouteId('draft', route.query.draft) : undefined)
 const submissionId = computed(() => typeof route.query.submission === 'string' ? readRouteId(submissionRecordKind(subject.value), route.query.submission) : undefined)
+const standaloneAgreement = computed(() => Boolean(formId.value) || ((props.view === 'claim' || props.view === 'forecast') && Boolean(
+  draftId.value || (submissionId.value && (route.query.from === 'communications' || route.query.from === 'revisions') && typeof route.query.followUp === 'string' && route.query.followUp),
+)))
 const invalidRecordId = computed(() =>
   [routeId.value, agencyId.value, formId.value, categoryId.value, draftId.value, submissionId.value].includes('')
   || [route.query.agency, route.query.draft, route.query.submission]
@@ -102,17 +105,17 @@ async function organizationSelected(id: string) {
     <ApplicantOrganizationEntry v-else-if="profile" @selected="organizationSelected" />
     <ApplicantNotifications v-else-if="organization && view === 'notifications'" :key="organization.id"
       :organization-id="organization.id" :organization-name="organization.name" />
-    <ApplicantCatalogue v-else-if="organization && routeId && agreementSection" kind="agreement" :section="agreementSection"
-      :key="JSON.stringify([organization.id, routeId, agencyId, (view === 'claim' || view === 'forecast') && Boolean(draftId)])"
-      :standalone="(view === 'claim' || view === 'forecast') && Boolean(draftId)"
+    <ApplicantCatalogue v-else-if="organization && routeId && (agreementSection || formId)" kind="agreement" :section="agreementSection"
+      :key="JSON.stringify([organization.id, routeId, agencyId, standaloneAgreement])"
+      :standalone="standaloneAgreement"
       :organization-id="organization.id" :context-id="routeId" :agency-id="agencyId">
       <template #default="{ record }">
         <ApplicantAgreementFollowUps v-if="view === 'communications' || view === 'revisions'" :key="view" :publication="record" :section="view" />
         <template v-else-if="target">
           <ApplicantSubmissionReceipt v-if="submissionId" :key="workspaceKey" :target="target"
             :submission-id="submissionId" :revision="revision" :workspace-path="route.path" />
-          <ApplicantSubmissionWorkspace v-else-if="draftId || record.bundles.some(bundle => bundle.subject === target?.subject)"
-            :key="workspaceKey" :target="target" :workspace-path="route.path" :draft-id="draftId" />
+          <ApplicantSubmissionWorkspace v-else-if="formId || draftId || record.bundles.some(bundle => bundle.subject === target?.subject)"
+            :key="workspaceKey" :target="target" :workspace-path="route.path" :draft-id="draftId" :form-id="formId" />
           <template v-else>
             <DemoPageHeading :title="subjectLabel(target.subject)" :description="record.context.title[locale]" />
             <p>{{ target.subject === 'claim'

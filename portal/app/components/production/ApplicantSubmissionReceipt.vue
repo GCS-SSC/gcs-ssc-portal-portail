@@ -21,6 +21,11 @@ const followUpId = computed(() => from.value && typeof route.query.followUp === 
 const followUpsPath = computed(() => from.value && portalPath('/agreements/' + encodeURIComponent(props.target.contextId) + '/' + from.value, {
   organization: props.target.organizationId, ...(props.target.agencyId ? { agency: props.target.agencyId } : {}),
 }))
+const focusedFollowUp = computed(() => Boolean(followUpId.value))
+const receiptPath = computed(() => portalPath(props.workspacePath, {
+  organization: props.target.organizationId, ...(props.target.agencyId ? { agency: props.target.agencyId } : {}),
+  submission: props.submissionId, ...(props.revision ? { revision: props.revision } : {}),
+}))
 const subjectLabel = useApplicantSubjectLabels()
 const endpoint = applicantEndpoint(props.target, `submissions/${encodeURIComponent(props.submissionId)}`,
   props.revision ? { revision: props.revision } : {})
@@ -59,32 +64,39 @@ const answers = computed(() => answersByForm(receipt.value?.items ?? []))
       :description="receipt ? subjectLabel(target.subject) : undefined" />
     <ApplicantResourceNotice v-if="status !== 'ready'" :state="status" @retry="load" />
     <template v-else-if="receipt">
-      <NuxtLink v-if="followUpsPath" :to="followUpsPath">{{ from === 'communications'
-        ? t('Back to communications', 'Retour aux communications') : t('Back to revisions', 'Retour aux révisions') }}</NuxtLink>
-      <gcds-notice :lang="locale" notice-role="success" notice-title-tag="h2"
-        :notice-title="t('Submission received', 'Soumission reçue')">
-        <p>{{ t('Submission ID', 'Identifiant de soumission') }} <strong class="receipt-id">{{ displayRecordId(submissionRecordKind(target.subject), receipt.submissionId) }}</strong></p>
-        <p v-if="target.subject === 'application' && receipt.nativeId">{{ t('Intake reference', 'Référence de la demande') }} <strong>{{ displayRecordId('intake', receipt.nativeId) }}</strong></p>
-        <p>{{ t('Revision', 'Version') }} {{ receipt.revision }}</p>
-        <p><time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
-      </gcds-notice>
-      <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
-        :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
-        :badge-label="receipt.statusBadge?.label[locale]" :badge-colour="receipt.statusBadge?.colour"
-        :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
-        :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
-        :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />
-      <gcds-button v-if="!receipt.terminal && !revision" :lang="locale" button-role="secondary" :disabled="withdrawing" @gcdsClick="withdraw">
-        {{ t('Withdraw submission', 'Retirer la soumission') }}
-      </gcds-button>
-      <p v-if="withdrawalFailed" role="alert">{{ t('The submission could not be withdrawn.', 'La soumission n’a pas pu être retirée.') }}</p>
+      <template v-if="!focusedFollowUp">
+        <gcds-notice :lang="locale" notice-role="success" notice-title-tag="h2"
+          :notice-title="t('Submission received', 'Soumission reçue')">
+          <p>{{ t('Submission ID', 'Identifiant de soumission') }} <strong class="receipt-id">{{ displayRecordId(submissionRecordKind(target.subject), receipt.submissionId) }}</strong></p>
+          <p v-if="target.subject === 'application' && receipt.nativeId">{{ t('Intake reference', 'Référence de la demande') }} <strong>{{ displayRecordId('intake', receipt.nativeId) }}</strong></p>
+          <p>{{ t('Revision', 'Version') }} {{ receipt.revision }}</p>
+          <p><time :datetime="receipt.submittedAt">{{ new Date(receipt.submittedAt).toLocaleString(locale) }}</time></p>
+        </gcds-notice>
+        <SubmissionIndicators :state-label="submissionStateLabels[receipt.submissionState][locale]"
+          :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
+          :badge-label="receipt.statusBadge?.label[locale]" :badge-colour="receipt.statusBadge?.colour"
+          :status-label="receipt.status?.label[locale]" :colour="receipt.status?.colour"
+          :pending-label="receipt.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
+          :terminal-label="receipt.terminal ? t('Terminal', 'Final') : undefined" />
+        <gcds-button v-if="!receipt.terminal && !revision" :lang="locale" button-role="secondary" :disabled="withdrawing" @gcdsClick="withdraw">
+          {{ t('Withdraw submission', 'Retirer la soumission') }}
+        </gcds-button>
+        <p v-if="withdrawalFailed" role="alert">{{ t('The submission could not be withdrawn.', 'La soumission n’a pas pu être retirée.') }}</p>
+      </template>
       <ApplicantSubmissionFollowUps v-if="target.subject === 'claim' || target.subject === 'forecast'"
-        :target="target" :receipt="receipt" :from="from" :follow-up-id="followUpId" @changed="load" :workspace-path="workspacePath" />
-      <gcds-heading tag="h2">{{ t('Submitted answers', 'Réponses soumises') }}</gcds-heading>
-      <ApplicantFormFields :forms="receipt.items" :model-value="answers" readonly />
-      <NuxtLink :to="portalPath(workspacePath, { organization: target.organizationId, ...(target.agencyId ? { agency: target.agencyId } : {}) })">
-        {{ t('Back to submissions', 'Retour aux dossiers') }}
-      </NuxtLink>
+        :key="followUpId" :target="target" :receipt="receipt" :from="from" :follow-up-id="followUpId" @changed="load" :workspace-path="workspacePath" />
+      <div v-if="focusedFollowUp" class="claim-actions">
+        <NuxtLink :to="receiptPath">{{ t('View submission', 'Voir la soumission') }}</NuxtLink>
+        <NuxtLink v-if="followUpsPath" :to="followUpsPath">{{ from === 'communications'
+          ? t('Back to communications', 'Retour aux communications') : t('Back to revisions', 'Retour aux révisions') }}</NuxtLink>
+      </div>
+      <template v-else>
+        <gcds-heading tag="h2">{{ t('Submitted answers', 'Réponses soumises') }}</gcds-heading>
+        <ApplicantFormFields :forms="receipt.items" :model-value="answers" readonly />
+        <NuxtLink :to="portalPath(workspacePath, { organization: target.organizationId, ...(target.agencyId ? { agency: target.agencyId } : {}) })">
+          {{ t('Back to submissions', 'Retour aux dossiers') }}
+        </NuxtLink>
+      </template>
     </template>
   </article>
 </template>

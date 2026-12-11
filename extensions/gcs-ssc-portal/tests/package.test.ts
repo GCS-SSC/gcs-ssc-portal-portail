@@ -12,6 +12,7 @@ import packageJson from '../package.json' with { type: 'json' }
 import { EXPORT_TABLE, DELIVERY_TABLE, EXTENSION_KEY } from '../server/config.ts'
 import type { Connection } from '../server/config.ts'
 import { adminClient } from '../server/admin-client.ts'
+import { projectedFollowUps } from '../server/host-capabilities.ts'
 import type { PortalAgreementSubmissionsV1 } from '../server/host-capabilities.ts'
 import { extensionDb } from '../server/database.ts'
 import queue, { syncConnection } from '../server/import-queue.ts'
@@ -19,6 +20,15 @@ import migration from '../server/migrations/0001_delivery.ts'
 import publishContext from '../server/api/publish-context.post.ts'
 import publishAgencyContext from '../server/api/publish-agency-context.post.ts'
 import statusRoute from '../server/api/status.get.ts'
+
+test('a host projection preserves applicant-visible reviewer names on requests and returns', () => {
+  const events = [
+    { action: 'information-requested', eventId: 'event-1', threadId: 'thread-1', requestId: 'request-1', message: 'Please confirm costs.', reviewerName: ' Morgan Lee ' },
+    { action: 'return-offered', eventId: 'event-2', returnId: 'return-1', nativeRevision: 1, message: 'Please revise costs.', reviewerName: 'Samira Roy' },
+  ] as const
+  expect(projectedFollowUps.parse(events)).toEqual([{ ...events[0], reviewerName: 'Morgan Lee' }, events[1]])
+  expect(projectedFollowUps.safeParse([{ ...events[0], reviewerName: '  ' }]).success).toBe(false)
+})
 
 test('the public SDK loads the manifest and registers the owning queue', () => {
   expect(GCS_EXTENSION_SDK_VERSION).toBe('0.4.0')

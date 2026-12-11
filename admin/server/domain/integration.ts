@@ -44,13 +44,14 @@ const applicationExport = z.object({
   }),
 })
 const fence = { revision, sequence, linkId: id, linkRevision: revision, nativeId, nativeSubmissionId: nativeId, commandId: id }
+const reviewerName = z.string().trim().min(1).max(200).optional()
 const followUp = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('record-linked') }),
   z.strictObject({ ...fence, action: z.literal('status-changed'), status: submissionStatus }),
-  z.strictObject({ ...fence, action: z.literal('return-offered'), returnId: id, nativeRevision: revision, message: z.string().trim().min(1).max(500) }),
+  z.strictObject({ ...fence, action: z.literal('return-offered'), returnId: id, nativeRevision: revision, message: z.string().trim().min(1).max(500), reviewerName }),
   z.strictObject({ ...fence, action: z.literal('return-withdrawn'), returnId: id, nativeRevision: revision }),
   z.strictObject({ ...fence, action: z.literal('return-confirmed'), returnId: id, nativeRevision: revision }),
-  z.strictObject({ ...fence, action: z.literal('information-requested'), threadId: id.optional(), requestId: id, message: z.string().trim().min(1).max(20000) }),
+  z.strictObject({ ...fence, action: z.literal('information-requested'), threadId: id.optional(), requestId: id, message: z.string().trim().min(1).max(20000), reviewerName }),
   z.strictObject({ ...fence, action: z.literal('information-closed'), threadId: id.optional(), requestId: id }),
 ]).transform(command => 'requestId' in command
   ? { ...command, threadId: command.threadId ?? command.requestId }

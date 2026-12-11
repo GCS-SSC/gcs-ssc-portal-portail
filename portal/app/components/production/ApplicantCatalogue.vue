@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import { agreementCategoryPath, agreementFormPath, catalogueApi, financialAgreementBreadcrumb, publicationsSchema, recordPath, useApplicantSubjectLabels } from '~/domain/applicant-business'
+import { agreementCategoryPath, agreementFormPath, catalogueApi, agreementParentBreadcrumb, publicationsSchema, recordPath, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 import ApplicantCatalogueList from './ApplicantCatalogueList.vue'
 import ApplicantAgreementProfile from './ApplicantAgreementProfile.vue'
@@ -28,8 +28,8 @@ const record = computed(() => {
   const matches = data.value?.filter(item => item.link.contextId === props.contextId && (!props.agencyId || item.agencyId === props.agencyId))
   return matches?.length === 1 ? matches[0] : undefined
 })
-const parentBreadcrumb = inject(financialAgreementBreadcrumb)
-if (props.standalone && parentBreadcrumb) {
+const parentBreadcrumb = inject(agreementParentBreadcrumb)
+if (props.kind === 'agreement' && props.contextId && parentBreadcrumb) {
   watch(record, value => { parentBreadcrumb.value = value }, { immediate: true })
   onScopeDispose(() => { parentBreadcrumb.value = undefined })
 }

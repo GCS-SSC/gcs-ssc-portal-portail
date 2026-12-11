@@ -14,7 +14,7 @@ GCS publishes complete Opportunity and Agreement snapshots and imports Claim, Fo
 | General agreement forms | Keep submitted evidence in GCS extension-owned storage. Add a GCS view for this evidence in a later release. |
 | Funding Intake | Complete the Portal exchange for applicant Requests, attachments, returns, and resubmissions. [Intake lifecycle](architecture/gcs-integration-flow.md#review-and-revise-a-funding-application). |
 
-The updated host and SDK expose financial request projection, reply delivery and return pickup. Live pickup rechecks the exact current return and moves it to Proponent Editing before the connector confirms it in Portal. Hosts without the follow-up operations keep exchanges queued for retry.
+The updated host and SDK expose financial request projection, reply delivery and return pickup. Live pickup rechecks the exact current return and moves it to Proponent Editing before the connector confirms it in Portal. Hosts without the follow-up operations keep exchanges queued for retry. The host still needs to supply the applicant-visible reviewer display name as `reviewerName` in `information-requested` and `return-offered` projections. The extension and Admin accept and preserve that name when supplied. Previously imported events without attribution remain unnamed.
 
 ## Form designer parity
 
