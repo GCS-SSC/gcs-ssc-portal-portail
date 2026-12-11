@@ -42,11 +42,6 @@ export async function localDevDatabase(root: string, seed: boolean) {
     const grants = await Bun.file(resolve(root, 'scripts/testing/grant-access-runtime.sql')).text()
     await docker([...accessPsql, '--single-transaction', '-f', '-'], schema + '\n' + grants)
   }
-  const oldIdentifiers = await docker([...accessPsql, '-Atc', "SELECT data_type <> 'text' FROM information_schema.columns WHERE table_schema='audit' AND table_name='access_event' AND column_name='id'"])
-  if (seed && oldIdentifiers === 't') {
-    const upgrade = await Bun.file(resolve(root, 'packages/audit/access-request-ids.sql')).text()
-    await docker([...accessPsql, '--single-transaction', '-f', '-'], upgrade)
-  }
   const accessPort = (await docker(['port', access, '5432/tcp'])).split(':').at(-1)
   const accessUrl = (user: string, secret: string) => `postgres://${user}:${secret}@127.0.0.1:${accessPort}/postgres`
   const env = {

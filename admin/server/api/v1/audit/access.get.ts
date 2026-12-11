@@ -2,7 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from 'h3'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { z } from 'zod'
-import { auditFilters, validAuditDates, auditTransactionOutcomes } from '../../../../shared/audit-filters'
+import { auditFilters, validAuditDates, auditTransactionOutcomes, auditCursor } from '../../../../shared/audit-filters'
 import { requireAdminAccess } from '../../../auth/access'
 
 interface AccessDatabase {
@@ -21,10 +21,6 @@ interface AccessDatabase {
   }
 }
 
-const cursor = z.object({
-  time: z.iso.datetime(),
-  id: z.string().regex(/^[A-Za-z0-9_-]{21,36}$/),
-})
 const filters = auditFilters.extend({
   outcome: z.enum(['success', 'failed']).optional(),
   target: z.enum(['admin', 'portal']).optional(),
@@ -59,10 +55,9 @@ export default defineEventHandler(async event => {
   if (q) query = query.where(sql<boolean>`strpos(lower(concat_ws(' ', actor_id, request_id::text, source,
     target, operation, outcome, transaction_outcome)), lower(${q})) > 0`)
   if (before) {
-    const [time, id] = before.split(',')
-    const parsedCursor = cursor.safeParse({ time, id })
+    const parsedCursor = auditCursor.safeParse(before)
     if (!parsedCursor.success) throw createError({ statusCode: 400, statusMessage: 'Invalid access cursor' })
-    query = query.where(sql<boolean>`(occurred_at, id) < (${parsedCursor.data.time}::timestamptz, ${parsedCursor.data.id}::text)`)
+    query = query.where(sql<boolean>`(occurred_at, id) < (${parsedCursor.data.time}::timestamptz, ${parsedCursor.data.id}::uuid)`)
   }
   try {
     const rows = await query.orderBy('occurred_at', 'desc').orderBy('id', 'desc').limit(26).execute()

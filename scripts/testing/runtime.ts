@@ -1020,16 +1020,28 @@ await extension.request(integrationPath + '/submissions', { status: 401 })
 await extension.request(integrationPath + '/connection', { status: 401 })
 process.stdout.write('Scoped publication, source refresh, recovery after failure, applicant submission, immutable history, exact Claim and quarterly amounts, balance re-review, return pickup, information replies, linked opportunity delivery and retirement, export, receipt replay and revocation passed.\n')
 
+const auditUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const auditAdmin = new Pool({ connectionString: process.env.ADMIN_MIGRATION_DATABASE_URL })
 const auditPortal = new Pool({ connectionString: process.env.PORTAL_MIGRATION_DATABASE_URL })
+const auditAccess = new Pool({ connectionString: process.env.ADMIN_ACCESS_LOG_READER_DATABASE_URL })
 try {
+  const uuidTypes = `SELECT attname, atttypid::regtype::text AS type
+    FROM pg_attribute WHERE attrelid = $1::regclass AND attname IN ('id', 'request_id') ORDER BY attname`
+  for (const [database, table] of [
+    [auditAdmin, 'audit.change_event'], [auditPortal, 'audit.change_event'], [auditAccess, 'audit.access_event'],
+  ] as const) {
+    const { rows } = await database.query(uuidTypes, [table])
+    assert.deepEqual(rows, [{ attname: 'id', type: 'uuid' }, { attname: 'request_id', type: 'uuid' }])
+  }
+
   const membership = (await auditPortal.query(
-    `SELECT actor_id, request_id, after_key, after_values
+    `SELECT id, actor_id, request_id, after_key, after_values
      FROM audit.change_event WHERE relation = 'public.portal_membership' AND after_scope = $1
        AND after_values = '{"role":"owner"}'::jsonb`,
     [organization.id],
   )).rows[0]
-  assert.ok(membership?.request_id)
+  assert.match(membership.id, auditUuid)
+  assert.match(membership.request_id, auditUuid)
   assert.equal(membership.actor_id, membership.after_key.user_id)
   assert.deepEqual(membership.after_values, { role: 'owner' })
 
@@ -1037,7 +1049,7 @@ try {
     `SELECT before_values, after_values FROM audit.change_event
      WHERE relation='business.submissions' AND operation='UPDATE'
        AND after_scope=$1 AND after_key->>'id'=$2 AND after_values ? 'integration_badge'
-     ORDER BY id`,
+     ORDER BY occurred_at, id`,
     [organization.id, applicationReceipt.submissionId],
   )).rows
   assert.deepEqual(badgeChanges.map(row => row.after_values.integration_badge),
@@ -1057,7 +1069,7 @@ try {
     [organization.id, publicationId],
   )).rows[0]
   assert.ok(adminPublication?.actor_id)
-  assert.ok(adminPublication.request_id)
+  assert.match(adminPublication.request_id, auditUuid)
   assert.equal(portalPublication.actor_id, adminPublication.actor_id)
   assert.equal(portalPublication.request_id, adminPublication.request_id)
   assert.equal(portalPublication.database_actor, 'admin_portal_runtime')
@@ -1068,6 +1080,10 @@ try {
   let queryObserved = false
   for (let attempt = 0; attempt < 20 && !queryObserved; attempt++) {
     const history = await admin.request(accessPath)
+    for (const item of history.items) {
+      assert.match(item.id, auditUuid)
+      assert.equal(item.request_id, adminPublication.request_id)
+    }
     queryObserved = history.items.some((item: { target: string; operation: string; transaction_outcome: string; actor_id: string }) =>
       item.target === 'portal' && item.operation === 'INSERT' && item.transaction_outcome === 'committed'
       && item.actor_id === adminPublication.actor_id)
@@ -1081,6 +1097,19 @@ try {
   const portalAccess = await admin.request('/v1/audit/access?source=portal&requestId=' + membership.request_id)
   assert.ok(portalAccess.items.some((item: { actor_id: string; operation: string }) =>
     item.actor_id === membership.actor_id && item.operation === 'INSERT'))
+
+  for (const path of ['/v1/audit', '/v1/audit/access']) {
+    await admin.request(path + '?requestId=abcdefghijklmnopqrstu', { status: 400 })
+    const first = await admin.request(path)
+    assert.ok(first.next)
+    const second = await admin.request(path + '?before=' + encodeURIComponent(first.next))
+    const firstIds = new Set(first.items.map((item: { id: string }) => item.id))
+    assert.ok(second.items.length > 0)
+    for (const item of second.items) {
+      assert.match(item.id, auditUuid)
+      assert.ok(!firstIds.has(item.id))
+    }
+  }
 
   const client = await auditPortal.connect()
   try {
@@ -1096,6 +1125,8 @@ try {
     client.release()
   }
 } finally {
-  await Promise.all([auditAdmin.end(), auditPortal.end()])
+  await Promise.all([auditAdmin.end(), auditPortal.end(), auditAccess.end()])
 }
 process.stdout.write('Audit membership attribution, cross-database publication correlation, allowed fields and rollback passed.\n')
+
+process.stdout.write('Audit UUID schemas, cross-app attribution, access persistence, pagination and rollback passed.\n')

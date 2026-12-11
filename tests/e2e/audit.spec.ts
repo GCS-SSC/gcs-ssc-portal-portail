@@ -1,5 +1,5 @@
 import { pageUrl } from './helpers/page-url'
-import { nanoid } from 'nanoid'
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 const { TEST_ADMIN_ORIGIN, TEST_PORTAL_ORIGIN, DEMO_PASSWORD } = process.env
@@ -83,7 +83,7 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   expect(matches.items.every(item => item.target === 'admin' && item.outcome === 'success'
     && item.transaction_outcome === 'committed')).toBe(true)
   await page.getByRole('button', { name: 'Filtres', exact: true }).click()
-  await page.locator('gcds-input input#audit-request').fill(nanoid())
+  await page.locator('gcds-input input#audit-request').fill(randomUUID())
   await page.getByRole('button', { name: 'Appliquer les filtres' }).click()
   await expect(page.getByText('Aucune requête ne correspond aux filtres.')).toBeVisible()
   await page.route('**/v1/audit/access?**', route => route.fulfill({ status: 503, json: {} }), { times: 1 })

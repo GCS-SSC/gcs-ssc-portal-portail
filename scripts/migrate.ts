@@ -10,10 +10,8 @@ const migrationUrl = process.env[prefix + '_MIGRATION_DATABASE_URL']
 if (!migrationUrl) throw new Error('Set ' + prefix + '_MIGRATION_DATABASE_URL to the owning migration role URL.')
 
 const directory = new URL('../' + app + '/server/', import.meta.url)
-const files = await Promise.all(['001_row_capture.sql', '002_request_ids.sql'].map(async name => {
-  const contents = await readFile(new URL('../packages/audit/' + name, import.meta.url), 'utf8')
-  return { name: 'audit/' + name, contents, sql: contents }
-}))
+const rowCapture = await readFile(new URL('../packages/audit/001_row_capture.sql', import.meta.url), 'utf8')
+const files = [{ name: 'audit/001_row_capture.sql', contents: rowCapture, sql: rowCapture }]
 for (const owner of ['auth', 'database']) {
   const folder = new URL(owner + '/migrations/', directory)
   const names = (await readdir(folder)).filter(name => /^\d{3}_[a-z_-]+\.sql$/.test(name)).sort()

@@ -2,7 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from 'h3'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { z } from 'zod'
-import { auditFilters, validAuditDates } from '../../../../shared/audit-filters'
+import { auditFilters, validAuditDates, auditCursor } from '../../../../shared/audit-filters'
 import { requireAdminAccess } from '../../../auth/access'
 import { getAuthDb } from '../../../auth/runtime'
 
@@ -25,7 +25,7 @@ interface AuditDatabase {
 const filters = auditFilters.extend({
   operation: z.enum(['INSERT', 'UPDATE', 'DELETE']).optional(),
   relation: z.string().trim().min(1).max(128).optional(),
-  before: z.string().regex(/^[1-9][0-9]{0,18}$/).refine(id => BigInt(id) <= 9223372036854775807n).optional(),
+  before: auditCursor.optional(),
 })
 
 let adminReader: Kysely<AuditDatabase> | undefined
@@ -49,6 +49,7 @@ export default defineEventHandler(async event => {
   let query = reader(source).selectFrom('audit.change_event').select([
     'id', 'occurred_at', 'relation', 'operation', 'database_actor', 'actor_id', 'request_id',
     'before_key', 'after_key', 'before_values', 'after_values',
+    sql<string>`to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as('cursor_time'),
   ])
   if (operation) query = query.where('operation', '=', operation)
   if (requestId) query = query.where('request_id', '=', requestId)
@@ -58,12 +59,16 @@ export default defineEventHandler(async event => {
   if (actor) query = query.where(sql<boolean>`coalesce(actor_id, database_actor) = ${actor}`)
   if (q) query = query.where(sql<boolean>`strpos(lower(concat_ws(' ', relation, operation, actor_id, database_actor,
     request_id::text, before_key::text, after_key::text)), lower(${q})) > 0`)
-  if (before) query = query.where('id', '<', sql<string>`${before}::bigint`)
+  if (before) query = query.where(sql<boolean>`(occurred_at, id) < (${before.time}::timestamptz, ${before.id}::uuid)`)
   let rows
   try {
-    rows = await query.orderBy('id', 'desc').limit(26).execute()
+    rows = await query.orderBy('occurred_at', 'desc').orderBy('id', 'desc').limit(26).execute()
   } catch {
     throw createError({ statusCode: 503, statusMessage: 'Audit history unavailable' })
   }
-  return { items: rows.slice(0, 25), next: rows.length > 25 ? rows[24]?.id ?? null : null }
+  const last = rows[24]
+  return {
+    items: rows.slice(0, 25).map(({ cursor_time: _cursorTime, ...row }) => row),
+    next: rows.length > 25 && last ? last.cursor_time + ',' + last.id : null,
+  }
 })

@@ -8,7 +8,7 @@ The approved UI uses short, prefixed references. UUID-backed records and raw ide
 
 ## Decision
 
-Generate app-owned record IDs with the owning PostgreSQL sequence. Use Nano ID for opaque command, audit correlation, and locally generated schema keys. Use the shared record-ID codec for visible record references and user-facing browser URLs, including path segments and query parameters. Numeric references start with four characters after the entity prefix and grow as needed. Reject URLs with raw identifiers or the wrong prefix at the route boundary.
+Generate app-owned record IDs with the owning PostgreSQL sequence. Use Nano ID for opaque command and locally generated schema keys. Use UUIDs for generated audit event and correlation IDs. Use the shared record-ID codec for visible record references and user-facing browser URLs, including path segments and query parameters. Numeric references start with four characters after the entity prefix and grow as needed. Reject URLs with raw identifiers or the wrong prefix at the route boundary.
 
 Keep imported source keys, immutable submission evidence, foreign keys, and authenticated API contracts in their owning formats. Use explicit labels for authored business references such as agreement numbers. Keep counters and revisions distinct from record identifiers. Existing small numeric references from the previous padding policy may require a new URL.
 

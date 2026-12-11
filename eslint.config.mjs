@@ -71,7 +71,7 @@ export default [
     }
   },
   {
-    files: [`{admin,portal}/{app,server}/**/*.${extensions}`, `packages/audit/**/*.${typescript}`],
+    files: [`{admin,portal}/{app,server}/**/*.${extensions}`],
     rules: {
       'no-restricted-syntax': ['error',
         { selector: 'ImportSpecifier[imported.name="randomUUID"]', message: 'Allocate record IDs in PostgreSQL. Use Nano ID for opaque identifiers.' },
