@@ -2,8 +2,8 @@ import typescriptParser from '@typescript-eslint/parser'
 import typescriptPlugin from '@typescript-eslint/eslint-plugin'
 import vueParser from 'vue-eslint-parser'
 import recordIdPresentation from './eslint-rules/record-id-presentation.js'
-import gcs from '@gcs-ssc-portal-portail/eslint-plugin'
-import requireAuthorizationGuard from './eslint-rules/require-authorization-guard.js'
+import sharedPlugin from '@gcs-ssc-portal-portail/eslint-plugin'
+import requireAuthorizationGuard from './eslint-rules/authorization-policy.js'
 import approvedUiComposition from './eslint-rules/approved-ui-composition.js'
 import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
 
@@ -25,8 +25,7 @@ export default [
           'workspace-boundaries': workspaceBoundaries,
           'approved-ui-composition': approvedUiComposition,
           'record-id-presentation': recordIdPresentation,
-          ...gcs.rules,
-          'require-authorization-guard': requireAuthorizationGuard
+          ...sharedPlugin.rules
         }
       }
     },
@@ -85,7 +84,8 @@ export default [
   },
   {
     files: [`{admin,portal}/server/{api,routes}/**/*.${extensions}`],
-    rules: { 'local/require-authorization-guard': 'error' }
+    plugins: { gcs: { rules: { 'require-authorization-guard': requireAuthorizationGuard } } },
+    rules: { 'gcs/require-authorization-guard': 'error' }
   },
   {
     files: [

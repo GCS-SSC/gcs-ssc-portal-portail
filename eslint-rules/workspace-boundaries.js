@@ -4,7 +4,6 @@ import { staticString } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
 
 const scope = '@gcs-ssc-portal-portail/'
 const serverPackages = ['pg', 'pg-native', 'pg-pool', 'kysely', 'postgres', 'h3', 'nitropack']
-const authorizationConstants = new Set(['adminRoles', 'integrationOperations', 'portalRoles'])
 
 export const isBrowserSource = path => {
   const [owner, directory, surface] = path.split('/')
@@ -22,15 +21,6 @@ const isServerModule = specifier => isWithin(specifier, scope + 'eslint-plugin')
   serverPackages.some(name => isWithin(specifier, name)) ||
   (isWithin(specifier, 'better-auth') && specifier !== 'better-auth/vue' && !isWithin(specifier, 'better-auth/client'))
 
-const isAuthorizationContract = source => {
-  const declaration = source.parent
-  if (declaration.type === 'TSImportType') return true
-  if (declaration.importKind === 'type' || declaration.exportKind === 'type') return true
-  return declaration.type === 'ImportDeclaration' && declaration.specifiers.length > 0 &&
-    declaration.specifiers.every(binding => binding.type === 'ImportSpecifier' &&
-      (binding.importKind === 'type' || authorizationConstants.has(binding.imported.name)))
-}
-
 export default {
   meta: {
     type: 'problem',
@@ -40,7 +30,7 @@ export default {
       workspace: 'Import app code from its owning workspace. Use package exports for packages and app aliases for shared presentation.',
       upstream: 'Use a public GCS-SSC contract for integration. Keep sibling repository internals outside this workspace.',
       server: 'Keep server-only modules and tooling out of browser-capable code.',
-      authorization: 'Use the app access guards. Import authorization policy functions from the owning server/auth/access.ts adapter. Server consumers may import contract types and enum values from the package.'
+      authorization: 'Use the app access guards. Import authorization policy functions from the owning server/auth/access.ts adapter. Import app contract types and enum values from shared/auth.'
     }
   },
   create: context => {
@@ -71,10 +61,7 @@ export default {
         (targetOwner === 'extensions' && (owner !== 'extensions' || directory !== targetDirectory)) ||
         (['packages', 'extensions'].includes(owner) && targetOwner === 'shared')) {
         messageId = 'workspace'
-      } else if (isWithin(specifier, authorizationPackage) && !policy && (
-        !apps.has(owner) || browser ||
-        (specifier === authorizationPackage ? !adapter : specifier !== authorizationPackage + '/portal' || (!adapter && !isAuthorizationContract(node)))
-      )) {
+      } else if (isWithin(specifier, authorizationPackage) && (specifier !== authorizationPackage || (!policy && !adapter))) {
         messageId = 'authorization'
       } else if (browser && (isServerModule(specifier) || (target && !isBrowserSource(target)))) {
         messageId = 'server'

@@ -3,15 +3,15 @@ import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { createAuthorizationService } from 'gcs-common-authorization'
 import type { AuthorizationPolicy, GrantFact, PolicyGrant, PolicyRule, PolicyScope } from 'gcs-common-authorization'
-import { portalActions, scopeForPortalSubject } from 'gcs-common-authorization/portal'
-import type { MembershipRole, PortalAccess, PortalGrantScope, PortalRole } from 'gcs-common-authorization/portal'
+import { portalActions, scopeForPortalSubject } from '../../../shared/auth/portal'
+import type { MembershipRole, PortalAccess, PortalGrantScope, PortalRole } from '../../../shared/auth/portal'
+import { readMembership, readSubjectGrant } from './facts'
 import { requireIdentity } from './request'
 import { getAuthDb } from './runtime'
 
 type PortalPrincipal = { userId: string; name: string; email: string }
 type PortalActor = PortalPrincipal & { organizationId?: string; membershipRole?: MembershipRole; subjectRole?: PortalRole }
 type PortalRequest = { kind: PortalAccess['action']; target: PortalAccess }
-type SubjectGrantRow = PortalGrantScope & { organizationId: string; role: PortalRole }
 type SubjectFact = Omit<GrantFact, 'grants'> & { grants: readonly (PolicyGrant & { role: PortalRole })[] }
 type PortalFacts = { member: boolean; owner: boolean; subjectGrant: SubjectFact }
 
@@ -42,21 +42,13 @@ const policy: AuthorizationPolicy<H3Event, PortalRequest, PoolClient, PortalPrin
 
     const db = source.kind === 'transaction' ? source.transaction : getAuthDb()
     const { organizationId } = target
-    const { rows: [membership] } = await db.query<{ organizationId: string; role: MembershipRole }>(
-      'SELECT organization_id AS "organizationId", role FROM portal_membership WHERE organization_id = $1 AND user_id = $2 FOR SHARE',
-      [organizationId, principal.userId],
-    )
+    const membership = await readMembership(db, { organizationId, userId: principal.userId })
     const member = membership?.organizationId === organizationId
     const owner = member && membership?.role === 'owner'
     if (!member || !('subject' in target)) return { member, owner }
 
     const scope = scopeForPortalSubject(target.subject)
-    const { rows: [grant] } = await db.query<SubjectGrantRow>(
-      `SELECT organization_id AS "organizationId", agency_id AS "agencyId", kind, record_id AS "recordId", subject, role
-       FROM portal_subject_grant WHERE organization_id = $1 AND user_id = $2 AND agency_id = $3
-       AND kind = $4 AND record_id = $5 AND subject = $6 FOR SHARE`,
-      [organizationId, principal.userId, scope.agencyId, scope.kind, scope.recordId, scope.subject],
-    )
+    const grant = await readSubjectGrant(db, { organizationId, userId: principal.userId, ...scope })
     return {
       member,
       owner,

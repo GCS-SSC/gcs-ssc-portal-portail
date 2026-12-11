@@ -1,5 +1,5 @@
 import { createError, defineEventHandler, readValidatedBody } from 'h3'
-import { adminRoles } from 'gcs-common-authorization/portal'
+import { adminRoles } from '../../../../../../shared/auth/admin'
 import { z } from 'zod'
 import { requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'

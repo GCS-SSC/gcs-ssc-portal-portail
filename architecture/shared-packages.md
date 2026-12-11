@@ -10,7 +10,7 @@ The [publication package](../workspaces/publication/README.md) lives in the Port
 
 The audit workspace exports a Kysely dialect wrapper under `/kysely`. The extraction takes its transaction lifecycle, statement instrumentation and evidence queue from GCS-SSC at commit `397623aced811c3b057cdf28205430ea28679c98`. The package generates UUID query and transaction IDs. The wrapper preserves caller-supplied actor and request IDs. The host access schema stores event IDs as UUIDs and its correlation fields as text. The persistence regression uses the host table definition from that revision. [Shared driver adoption](adr-0006-shared-kysely-audit-runtime.md)
 
-The common authorization workspace exports grant evaluation and hierarchical scope coverage from its root entry point. The hierarchy comes from the GCS-SSC authorization package at `ee14d9149b12d81541a44d0c21caee4b0e1060c7`. The declarative service integration restricts the root entry point to the Admin and Portal access adapters. Their other server consumers use approved types and enums from `/portal`. [Common authorization decision](adr-0007-common-authorization.md)
+The common authorization workspace exports grant evaluation and hierarchical scope coverage from its root entry point. The hierarchy comes from the GCS-SSC authorization package at `ee14d9149b12d81541a44d0c21caee4b0e1060c7`. The declarative service integration restricts the root entry point to the Admin and Portal access adapters. App and browser consumers import their role and scope contracts from the workspace’s [shared authorization modules](../shared/auth/). Those modules retain the [license notice](../shared/auth/LICENSE) from their original source. [Common authorization decision](adr-0007-common-authorization.md)
 
 ## Build from a pinned checkout
 
@@ -22,12 +22,12 @@ Publish changes to the shared repository before pinning them here. Check out the
 
 ## Lint policy
 
-Portal uses the shared rules through its flat config and supplies the paths, import aliases, and authorization policy. The shared repo tests rule mechanics independently. Portal tests the resolved config against its real file paths and parsers. [Plugin options](../packages/eslint-plugin/README.md)
+Portal and Admin use the shared rules through their flat config and supply the paths, import aliases, and authorization policy. New reusable rule implementations and their mechanics tests belong in the shared ESLint plugin. The apps keep their route maps, exceptions, and resolved-config tests. [Plugin options](../packages/eslint-plugin/README.md)
 
 | Check | Portal usage and GCS-SSC applicability |
 | --- | --- |
 | Comment inventory and baseline | The same parser-based scanner and baseline design exist in both repositories. Portal consumes the shared scanner now. GCS-SSC could adopt it in development tooling with its own source roots and baseline. Preserve coverage for any vendor directories that GCS-SSC owns. |
-| Required authorization | Both repos require guards on API handlers. Portal uses the shared guard checker with exact versioned routes and scoped adapters. A source-only trial on GCS-SSC found that the checker supports simple H3 handlers that await an imported `authorize(event, …)`. Adoption across its API needs a policy for its approved database handlers, wrappers, and delegated endpoints. |
+| Required authorization | `gcs/require-authorization-guard` checks the owning imported guard, the actual request event, and ordering before protected work. Admin and Portal select their guards for exact versioned routes and verify the Better Auth catch-alls separately. The app policy permits only known request parameter parsing, the origin check, and setting the no-store header before authorization. |
 | Browser secrets | Portal checks Vue, browser code and inline public Nuxt config. GCS-SSC has related public-build checks. All 683 checked JS, TS, and Vue files under the host's `app/` passed with its login flag `VITE_GCS_DEMO` explicitly allowlisted. The rule can run alongside the host's build checks. |
 | Direct authorization calls | Portal permits raw calls only in its policy package and app adapters. GCS-SSC uses direct authorization in its API, so this rule would only fit areas where it requires wrappers. |
 | TypeScript comments | Both use TypeScript ESLint's `ban-ts-comment` with different options. Keep those settings with each repo. |

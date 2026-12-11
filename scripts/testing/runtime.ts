@@ -7,10 +7,23 @@ const portalOrigin = process.env.TEST_PORTAL_ORIGIN
 const rootEmail = process.env.TEST_ADMIN_ROOT_EMAIL
 const rootPassword = process.env.TEST_ADMIN_ROOT_PASSWORD
 const adminFixtureDatabase = process.env.ADMIN_MIGRATION_DATABASE_URL
+const portalFixtureDatabase = process.env.PORTAL_MIGRATION_DATABASE_URL
 if (!adminOrigin || !portalOrigin || !rootEmail || !rootPassword) {
   throw new Error('Use disposable databases and set TEST_ADMIN_ORIGIN, TEST_PORTAL_ORIGIN, TEST_ADMIN_ROOT_EMAIL, and TEST_ADMIN_ROOT_PASSWORD.')
 }
-assert.ok(adminFixtureDatabase, 'Use the disposable PostgreSQL test runner')
+assert.ok(adminFixtureDatabase && portalFixtureDatabase, 'Use the disposable PostgreSQL test runner')
+
+async function waitForBlockedQuery(database: Pool, blocker: number, waitEvent: string, message: string) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const result = await database.query(
+      'SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND wait_event = $2',
+      [blocker, waitEvent],
+    )
+    if (result.rowCount) return
+    await Bun.sleep(50)
+  }
+  assert.fail(message)
+}
 
 class RuntimeClient {
   requestId: string | null = null
@@ -199,16 +212,8 @@ try {
   const pausedWrite = staff.request(staffFormPath, {
     method: 'PUT', body: { expectedRevision: 1, definition }, status: 403,
   }).then(() => null, (error: unknown) => error)
-  let writeWaiting = false
-  for (let attempt = 0; attempt < 100 && !writeWaiting; attempt++) {
-    const result = await policyDatabase.query(
-      'SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND wait_event = $2',
-      [pid, 'advisory'],
-    )
-    writeWaiting = Boolean(result.rowCount)
-    if (!writeWaiting) await Bun.sleep(50)
-  }
-  assert.ok(writeWaiting, 'The form write passed the route guard and reached the agency transaction lock')
+  await waitForBlockedQuery(policyDatabase, pid, 'advisory',
+    'The form write passed the route guard and reached the agency transaction lock')
   await setStaffRole(null)
   await agencyLock.query('COMMIT')
   const writeError = await pausedWrite
@@ -289,7 +294,34 @@ const submitCommand = { expectedRevision: draft.revision, reviewToken: review.re
 await owner.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
 await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
 await setAgreementRole('manager')
-await setAgreementRole(null)
+const portalPolicyDatabase = new Pool({ connectionString: portalFixtureDatabase })
+const grantRevocation = await portalPolicyDatabase.connect()
+try {
+  await grantRevocation.query('BEGIN')
+  const { rows: [{ pid }] } = await grantRevocation.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+  const removed = await grantRevocation.query(
+    `DELETE FROM portal_subject_grant WHERE organization_id = $1 AND user_id = $2 AND agency_id = $3
+     AND kind = $4 AND record_id = $5 AND subject = $6`,
+    [organization.id, agreementGrant.userId, agencyId, agreementGrant.kind, contextId, agreementGrant.subject],
+  )
+  assert.equal(removed.rowCount, 1)
+  const pendingSubmit = applicant.request(agreementSubmit, {
+    method: 'POST', body: submitCommand, status: 403,
+  }).then(() => null, (error: unknown) => error)
+  await waitForBlockedQuery(portalPolicyDatabase, pid, 'transactionid',
+    'The submission passed the membership guard and reached the transactional grant check')
+  await grantRevocation.query('COMMIT')
+  const submitError = await pendingSubmit
+  if (submitError) throw submitError
+  const { rows } = await portalPolicyDatabase.query(
+    'SELECT revision, submission_id, submitted_revision FROM business.drafts WHERE id = $1', [draftId],
+  )
+  assert.deepEqual(rows, [{ revision: draft.revision, submission_id: null, submitted_revision: null }])
+  assert.deepEqual(await extension.request(integrationPath + '/submissions'), { entries: [], nextCursor: '0' })
+} finally {
+  await grantRevocation.query('ROLLBACK').finally(() => grantRevocation.release())
+  await portalPolicyDatabase.end()
+}
 await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
 const revokedDrafts = await applicant.request(subjectPath + '/drafts', { status: 403 })
 assert.equal(revokedDrafts.data.code, 'AUTH_FORBIDDEN')

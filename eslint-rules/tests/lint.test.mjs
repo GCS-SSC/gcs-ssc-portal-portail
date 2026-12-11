@@ -25,15 +25,29 @@ const valid = [
   ['Public Better Auth client exports', 'portal/app/composables/example.ts', "import { createAuthClient } from 'better-auth/vue'"],
   ['Server reads environment and imports PostgreSQL', 'admin/server/auth/runtime.ts', "import { Pool } from 'pg'; export const db = new Pool({ connectionString: process.env.ADMIN_DATABASE_URL })"],
   ['A production route can narrow an unknown input', 'admin/server/domain/example.ts', 'export const toLabel = (label: unknown) => typeof label === "string" ? label : ""'],
-  ['Server uses a live enum and a type from the policy contract', 'admin/server/domain/example.ts', "import { adminRoles, type AdminAccess } from 'gcs-common-authorization/portal'"],
+  ['Server uses an enum and a type from the app contract', 'admin/server/domain/example.ts', "import { adminRoles, type AdminAccess } from '../../../shared/auth/admin'"],
+  ['Browser uses public role values from the app contract', 'portal/app/domain/example.ts', "import { portalRoles } from '../../../shared/auth/portal'"],
   ['Extension uses the public host SDK', 'extensions/gcs-ssc-portal/server/example.ts', "import { defineGcsExtensionRouteHandler } from '@gcs-ssc/extensions/server'"],
-  ['Access adapter calls raw policy', 'portal/server/auth/access.ts', "import { authorize } from 'gcs-common-authorization/portal'; authorize()"],
-  ['Access adapter imports the shared service', 'admin/server/auth/access.ts', "import { createAuthorizationService } from 'gcs-common-authorization'"],
+  ['Access adapter calls the shared service', 'admin/server/auth/access.ts', "import { createAuthorizationService } from 'gcs-common-authorization'; createAuthorizationService(policy).authorize(request)"],
   ['Policy package owns authorize calls', 'packages/gcs-common-authorization/src/example.ts', 'export const decide = (scope: Scope) => authorize(scope)'],
   ['Browser uses explicit public config and build flags', 'portal/app/composables/example.ts', 'const { public: settings, app } = useRuntimeConfig(); const mode = import.meta.env.MODE; const enabled = useRuntimeConfig().public.enabled'],
   ['Vue template reads public config', 'admin/app/components/Example.vue', '<template><gcds-text>{{ $config.public.title }}</gcds-text></template>'],
   ['Nuxt config exposes public settings and keeps server config private', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { authSecret: process.env.PORTAL_AUTH_SECRET, public: { production: true, minPasswordLength: 12 } } })'],
   ['Admin waits for the owning guard', 'admin/server/api/v1/agencies/[id].get.ts', safeAdminRoute("const { userId } = await requireAdminAccess(event, { action: 'read', agencyId }); return { userId }")],
+  ['Admin can read the route parameter and set no-store before authorization', 'admin/server/api/v1/agencies/[id].get.ts', safeAdminRoute(
+    "setResponseHeader(event, 'Cache-Control', 'no-store'); const agencyId = param(event, 'agencyId'); await requireAdminAccess(event, { action: 'read', agencyId }); return data()",
+    "import { setResponseHeader } from 'h3'; import { param } from '#server/domain/http'; import { requireAdminAccess } from '#server/auth/access'"
+  )],
+  ['Portal can check origin and parse its organization before authorization', 'portal/server/api/v1/organizations/[organizationId]/grants.put.ts', `
+    import { requireSameOrigin } from '#server/auth/request'
+    import { organizationIdFrom } from '#server/auth/organizations'
+    import { requirePortalAccess } from '#server/auth/access'
+    export default defineEventHandler(async event => {
+      requireSameOrigin(event)
+      const organizationId = organizationIdFrom(event)
+      await requirePortalAccess(event, { action: 'manage-grants', organizationId })
+      return save()
+    })`],
   ['Portal can alias its guard import', 'portal/server/api/v1/organizations/index.get.ts', `
     import { requirePortalAccess as access } from '../../../auth/access.ts'
     import { eventHandler as handler } from 'h3'
@@ -52,8 +66,8 @@ const config = ['local/no-server-secrets', 'config']
 const env = ['local/no-server-secrets', 'env']
 const publicSecret = ['local/no-server-secrets', 'publicSecret']
 const direct = ['local/no-direct-authorize', 'direct']
-const missingGuard = ['local/require-authorization-guard', 'missing']
-const delegation = ['local/require-authorization-guard', 'delegation']
+const missingGuard = ['gcs/require-authorization-guard', 'missing']
+const delegation = ['gcs/require-authorization-guard', 'delegation']
 
 const invalid = [
   ['Production code cannot opt out of typing data', 'admin/server/domain/example.ts', 'export const toLabel = (label: any) => label',
@@ -77,10 +91,11 @@ const invalid = [
   ['Browser glob loads server files', 'portal/app/ex.ts', "const files = import.meta.glob(['./*.ts', '../server/**/*.ts'])", server],
   ['Browser requires a Node built-in', 'portal/app/ex.cjs', "const fs = require('node:fs')", server],
   ['Browser imports server Better Auth', 'portal/app/ex.ts', "import { betterAuth } from 'better-auth'", server],
-  ['Browser package cannot import auth policy contracts', 'packages/ui/src/ex.ts', "import type { AdminAccess } from 'gcs-common-authorization/portal'", authorization],
+  ['Browser cannot import the common authorization service', 'portal/app/domain/ex.ts', "import { createAuthorizationService } from 'gcs-common-authorization'", authorization],
+  ['Access adapter cannot use the retired package entry point', 'admin/server/auth/access.ts', "import type { AdminAccess } from 'gcs-common-authorization/portal'", authorization],
   ['Route cannot import the shared service', 'admin/server/domain/ex.ts', "import { createAuthorizationService } from 'gcs-common-authorization'", authorization],
-  ['Route imports policy under an alias', 'admin/server/domain/ex.ts', "import { adminAccessAllowed as check } from 'gcs-common-authorization/portal'", authorization],
-  ['Server domain dynamically loads policy', 'admin/server/domain/ex.ts', "const policy = await import('gcs-common-authorization/portal')", authorization],
+  ['Route imports the common service under an alias', 'admin/server/domain/ex.ts', "import { createAuthorizationService as check } from 'gcs-common-authorization'", authorization],
+  ['Server domain dynamically loads the common service', 'admin/server/domain/ex.ts', "const policy = await import('gcs-common-authorization')", authorization],
   ['Route imports a raw authorization function from another module', 'portal/server/domain/ex.ts', "import { authorize } from './policy'; authorize()", direct],
   ['Route calls a raw namespace authorization method', 'portal/server/domain/ex.ts', "policy['authorize']()", direct],
   ['Vue setup reads a server environment variable', 'portal/app/components/Example.vue', '<script setup lang="ts">const secret = process.env.PORTAL_AUTH_SECRET</script>', ['no-restricted-globals', 'customMessage']],
@@ -95,7 +110,7 @@ const invalid = [
   ['Nuxt config exposes a named server secret in public settings', 'portal/nuxt.config.ts', 'export default defineNuxtConfig({ runtimeConfig: { public: { title: portalAuthSecret } } })', publicSecret],
   ...['admin', 'portal'].map(app => [
     `${app} rejects an unversioned API route`, `${app}/server/api/auth/[...auth].ts`, authDelegate,
-    ['local/require-authorization-guard', 'version']
+    ['gcs/require-authorization-guard', 'version']
   ]),
   ['Admin route omits the guard', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('return data()'), missingGuard],
   ['Admin guard comes from an unapproved module', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import { requireAdminAccess } from './fake'"), missingGuard],
@@ -103,6 +118,20 @@ const invalid = [
   ['Admin guard call uses the wrong event', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(otherEvent); return data()'), missingGuard],
   ['Admin guard call is dead after a return', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('return data(); await requireAdminAccess(event)'), missingGuard],
   ['Admin guard follows a conditional early response', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('if (input) return data(); await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin guard cannot follow a protected read', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const rows = await getPrivateRecords(event); await requireAdminAccess(event); return rows'), missingGuard],
+  ['Admin guard argument cannot perform a protected read', 'admin/server/api/v1/ex.get.ts', safeAdminRoute("await requireAdminAccess(event, { action: 'read', agencyId: await getPrivateAgency(event) }); return data()"), missingGuard],
+  ['A request parameter helper must come from the owning app', 'admin/server/api/v1/ex.get.ts', safeAdminRoute(
+    "const agencyId = param(event, 'agencyId'); await requireAdminAccess(event, { action: 'read', agencyId }); return data()",
+    "import { param } from './fake'; import { requireAdminAccess } from '#server/auth/access'"
+  ), missingGuard],
+  ['The parameter helper must receive the current event', 'admin/server/api/v1/ex.get.ts', safeAdminRoute(
+    "await requireAdminAccess(event, { action: 'read', agencyId: param(otherEvent, 'agencyId') }); return data()",
+    "import { param } from '#server/domain/http'; import { requireAdminAccess } from '#server/auth/access'"
+  ), missingGuard],
+  ['Pre-guard response headers must only disable caching', 'admin/server/api/v1/ex.get.ts', safeAdminRoute(
+    "setResponseHeader(event, 'X-Private', getPrivatePreference()); await requireAdminAccess(event); return data()",
+    "import { setResponseHeader } from 'h3'; import { requireAdminAccess } from '#server/auth/access'"
+  ), missingGuard],
   ['Admin guard runs only in a branch', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('if (input) await requireAdminAccess(event); return data()'), missingGuard],
   ['Admin guard runs only inside a nested function', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const later = async () => { await requireAdminAccess(event) }; return data()'), missingGuard],
   ['Admin guard is shadowed', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const requireAdminAccess = async () => true; await requireAdminAccess(event); return data()'), missingGuard],

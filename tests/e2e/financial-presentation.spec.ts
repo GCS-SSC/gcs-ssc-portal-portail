@@ -150,6 +150,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   await page.reload()
   await expect(amount).toBeHidden()
   await page.getByRole('button', { name: 'Review report', exact: true }).click()
+  await expect(page.getByText('Review your answers and the current financial limits before submitting.', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: /Amount \(CAD\)/ }).press('Enter')
   await expect(amount).toBeFocused()
   await amount.fill('12.50')
@@ -283,7 +284,13 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await publisher.locator('gcds-select #placement-forecast-1308').selectOption('before')
     const publish = publisher.getByRole('button', { name: 'Publish financial workflows', exact: true })
     await publish.click()
-    await publisher.getByRole('dialog').getByRole('button', { name: 'Publish financial workflows', exact: true }).click()
+    const [delivery] = await Promise.all([
+      publisher.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname === '/v1/business/agencies/' + agencyId + '/publications'),
+      publisher.getByRole('dialog').getByRole('button', { name: 'Publish financial workflows', exact: true }).click(),
+    ])
+    expect(delivery.ok()).toBe(true)
+    expect(await delivery.json()).toMatchObject({ status: 'published' })
     await expect(publisher.getByText('Publication delivered to Portal.', { exact: true }).first()).toBeVisible()
     await publisher.reload()
     await publisher.locator('gcds-select #publication-link').selectOption(linkId)

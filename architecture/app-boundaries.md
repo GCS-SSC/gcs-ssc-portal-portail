@@ -3,7 +3,7 @@
 ## Apps
 
 - `admin/` and `portal/` each own their Nuxt config, Vue entry point, dev port, generated types, and `.output/public/` artifact.
-- Each starts at `/` on its own origin; no implied route prefix, cross-app imports/calls, or shared application state. Both apps discover presentation-only Vue SFCs from `shared/components/`. The shared directory has no stores, fixtures, or app-to-app imports. Both apps import the browser-safe [forms package](../packages/forms/README.md) for survey definitions, authoring and rendering.
+- Each starts at `/` on its own origin; no implied route prefix, cross-app imports/calls, or shared application state. Both apps discover Vue SFCs from `shared/components/` and import browser-safe authorization contracts from `shared/auth/`. The shared directory has no stores, fixtures, or app-to-app imports. Both apps import the browser-safe [forms package](../packages/forms/README.md) for survey definitions, authoring and rendering.
 - The root `vue` and `vue-router` development dependencies support Nuxt's workspace type-check tooling. They add no shared domain code or runtime calls between apps.
 
 The [shared package checkout](shared-packages.md) supplies runtime libraries to both apps. The apps own their integrations with those libraries.

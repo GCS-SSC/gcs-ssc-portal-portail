@@ -1,5 +1,5 @@
 import { createError, defineEventHandler, readValidatedBody } from 'h3'
-import { portalRoles } from 'gcs-common-authorization/portal'
+import { portalRoles } from '../../../../../../shared/auth/portal'
 import { z } from 'zod'
 import { requirePortalAccess } from '../../../../auth/access'
 import { auditPortalAccess, organizationIdFrom, scopeId, withOrganizationOwner } from '../../../../auth/organizations'

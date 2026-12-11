@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth'
 import { businessPool } from '../database/audit'
 import { Kysely, PostgresDialect } from 'kysely'
 
-import type { AdminRole } from 'gcs-common-authorization/portal'
+import type { AdminRole } from '../../../shared/auth/admin'
 import type { AgencySource } from './agencies'
 
 interface IdentityDatabase {

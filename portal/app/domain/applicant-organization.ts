@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import type { InjectionKey } from 'vue'
+import { membershipRoles, portalRoles } from '../../../shared/auth/portal'
 
 export const organizationsApi = '/v1/organizations'
 export const organizationSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
-  role: z.enum(['owner', 'member']),
+  role: z.enum(membershipRoles),
 })
 export type ApplicantOrganization = z.infer<typeof organizationSchema>
 export const organizationsSchema = z.array(organizationSchema)
@@ -20,7 +21,7 @@ export const membershipSchema = z.object({
   name: z.string(),
   role: organizationSchema.shape.role,
 })
-export const subjectGrantRole = z.enum(['viewer', 'contributor', 'manager'])
+export const subjectGrantRole = z.enum(portalRoles)
 export const organizationDetailSchema = organizationSchema.extend({
   members: z.array(membershipSchema),
   grants: z.array(z.object({

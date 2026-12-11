@@ -44,6 +44,8 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await page.getByRole('button', { name: 'Create category', exact: true }).click()
     await expect(page.getByText('Category created.', { exact: true })).toBeVisible()
     await page.locator('#other-form-select').selectOption('quarter-one-browser')
+    await page.locator('#other-form-audience').selectOption('agreements')
+    await page.locator('#other-form-numbers').fill('1304')
     const runCount = page.locator('#other-form-run-count')
     await runCount.fill('0')
     await page.getByRole('button', { name: 'Publish other form', exact: true }).click()
