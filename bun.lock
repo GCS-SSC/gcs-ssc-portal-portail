@@ -34,10 +34,10 @@
         "@gcds-core/components": "1.7.0",
         "@gcs-ssc-portal-portail/api-errors": "workspace:*",
         "@gcs-ssc-portal-portail/audit": "workspace:*",
-        "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
         "@gcs-ssc-portal-portail/record-ids": "workspace:*",
         "better-auth": "1.7.29",
+        "gcs-common-authorization": "workspace:*",
         "h3": "1.15.11",
         "kysely": "0.28.20",
         "nanoid": "^5.1.6",
@@ -75,10 +75,6 @@
         "kysely": "^0.28.11",
       },
     },
-    "packages/authorization": {
-      "name": "@gcs-ssc-portal-portail/authorization",
-      "version": "0.0.0",
-    },
     "packages/eslint-plugin": {
       "name": "@gcs-ssc-portal-portail/eslint-plugin",
       "version": "0.1.0",
@@ -101,6 +97,10 @@
         "vue": "^3.5.0",
       },
     },
+    "packages/gcs-common-authorization": {
+      "name": "gcs-common-authorization",
+      "version": "0.1.0",
+    },
     "packages/record-ids": {
       "name": "@gcs-ssc-portal-portail/record-ids",
       "version": "0.1.0",
@@ -114,10 +114,10 @@
         "@gcds-core/components": "1.7.0",
         "@gcs-ssc-portal-portail/api-errors": "workspace:*",
         "@gcs-ssc-portal-portail/audit": "workspace:*",
-        "@gcs-ssc-portal-portail/authorization": "workspace:*",
         "@gcs-ssc-portal-portail/forms": "workspace:*",
         "@gcs-ssc-portal-portail/record-ids": "workspace:*",
         "better-auth": "1.7.29",
+        "gcs-common-authorization": "workspace:*",
         "h3": "1.15.11",
         "kysely": "0.28.20",
         "nanoid": "^5.1.6",
@@ -304,8 +304,6 @@
     "@gcs-ssc-portal-portail/api-errors": ["@gcs-ssc-portal-portail/api-errors@workspace:packages/api-errors"],
 
     "@gcs-ssc-portal-portail/audit": ["@gcs-ssc-portal-portail/audit@workspace:packages/audit"],
-
-    "@gcs-ssc-portal-portail/authorization": ["@gcs-ssc-portal-portail/authorization@workspace:packages/authorization"],
 
     "@gcs-ssc-portal-portail/eslint-plugin": ["@gcs-ssc-portal-portail/eslint-plugin@workspace:packages/eslint-plugin"],
 
@@ -922,6 +920,8 @@
     "function-bind": ["function-bind@1.1.2", "", {}, "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA=="],
 
     "fuzzysort": ["fuzzysort@4.0.2", "", {}, "sha512-3c7yD6rK1EXIsqpcu1ZVzXJugODWNMzvUij6yTiziaAHrpNS8kzFOI9mJLE8pmG4K9JOaVgzQRgklfOEk8f4Tg=="],
+
+    "gcs-common-authorization": ["gcs-common-authorization@workspace:packages/gcs-common-authorization"],
 
     "generic-names": ["generic-names@4.0.0", "", { "dependencies": { "loader-utils": "^3.2.0" } }, "sha512-ySFolZQfw9FoDb3ed9d80Cm9f0+r7qj+HJkWjeD9RBfpxEVTlVhol+gvaQB/78WbwYfbnNh8nWHHBSlg072y6A=="],
 

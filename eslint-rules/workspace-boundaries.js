@@ -8,7 +8,7 @@ const authorizationConstants = new Set(['adminRoles', 'integrationOperations', '
 
 export const isBrowserSource = path => {
   const [owner, directory, surface] = path.split('/')
-  if (isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/authorization') || isWithin(path, 'packages/audit') ||
+  if (isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/gcs-common-authorization') || isWithin(path, 'packages/audit') ||
     isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/api-errors/server') || isWithin(path, 'packages/api-errors/tests')) return false
   if (owner === 'packages' || owner === 'shared') return true
   if (owner === 'extensions') return ['app', 'client'].includes(surface)
@@ -47,7 +47,7 @@ export default {
     const path = sourcePath(context.physicalFilename)
     const [owner, directory] = path.split('/')
     const browser = isBrowserSource(path)
-    const policy = isWithin(path, 'packages/authorization')
+    const policy = isWithin(path, 'packages/gcs-common-authorization')
     const forms = isWithin(path, 'packages/forms')
     const adapter = apps.has(owner) && path === `${owner}/server/auth/access.ts`
 
@@ -72,7 +72,7 @@ export default {
         (['packages', 'extensions'].includes(owner) && targetOwner === 'shared')) {
         messageId = 'workspace'
       } else if (isWithin(specifier, authorizationPackage) && !policy && (
-        specifier !== authorizationPackage || !apps.has(owner) || browser || (!adapter && !isAuthorizationContract(node))
+        specifier !== authorizationPackage + '/portal' || !apps.has(owner) || browser || (!adapter && !isAuthorizationContract(node))
       )) {
         messageId = 'authorization'
       } else if (browser && (isServerModule(specifier) || (target && !isBrowserSource(target)))) {

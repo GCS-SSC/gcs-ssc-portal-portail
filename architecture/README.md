@@ -43,3 +43,4 @@
 - [ADR 0004](adr-0004-record-identifiers.md) records PostgreSQL allocation and browser-only Sqid presentation.
 - [ADR 0005](adr-0005-unified-portal-submission.md) records the shared final submission endpoint and where Portal will enforce cross-form prerequisites.
 - [ADR 0006](adr-0006-shared-kysely-audit-runtime.md) defines the shared Kysely audit driver and adoption checks for GCS-SSC, Admin, and Portal.
+- [ADR 0007](adr-0007-common-authorization.md) defines the common grant evaluator and adoption checks.

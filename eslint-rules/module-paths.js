@@ -4,7 +4,7 @@ import { memberName } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
-export const authorizationPackage = '@gcs-ssc-portal-portail/authorization'
+export const authorizationPackage = 'gcs-common-authorization'
 export const apps = new Set(['admin', 'portal'])
 
 export const sourcePath = filename => relative(root, filename).replaceAll('\\', '/')

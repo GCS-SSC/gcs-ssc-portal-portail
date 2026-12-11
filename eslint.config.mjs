@@ -34,7 +34,7 @@ export default [
   },
   {
     files: [`${source}.${extensions}`],
-    ignores: ['packages/authorization/**', '{admin,portal}/server/auth/access.ts'],
+    ignores: ['packages/gcs-common-authorization/**', '{admin,portal}/server/auth/access.ts'],
     rules: { 'local/no-direct-authorize': 'error' }
   },
   {
@@ -51,7 +51,7 @@ export default [
   },
   {
     files: [`${browser}.${extensions}`, `{shared,packages}/**/*.${extensions}`, `extensions/*/{app,client}/**/*.${extensions}`],
-    ignores: ['packages/authorization/**', 'packages/eslint-plugin/**'],
+    ignores: ['packages/gcs-common-authorization/**', 'packages/eslint-plugin/**'],
     rules: {
       'local/no-server-secrets': 'error',
       'no-restricted-globals': ['error', {

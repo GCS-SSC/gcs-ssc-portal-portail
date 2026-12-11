@@ -6,7 +6,7 @@
   "workspaces": [
     "admin",
     "portal",
-    "packages/authorization",
+    "packages/gcs-common-authorization",
     "packages/api-errors",
     "packages/audit",
     "packages/forms",
@@ -19,7 +19,7 @@
     "postinstall": "bun run --cwd admin prepare && bun run --cwd portal prepare",
     "build": "bun run --cwd admin build && bun run --cwd portal build",
     "typecheck": "bun run --cwd admin typecheck && bun run --cwd portal typecheck",
-    "test": "bun test packages/api-errors/tests packages/authorization/tests packages/forms/tests packages/record-ids/tests workspaces/publication/tests && bun run --cwd admin test && bun run --cwd portal test",
+    "test": "bun test packages/api-errors/tests packages/gcs-common-authorization/tests packages/forms/tests packages/record-ids/tests workspaces/publication/tests && bun run --cwd admin test && bun run --cwd portal test",
     "migrate:admin": "bun run --cwd admin migrate",
     "migrate:portal": "bun run --cwd portal migrate",
     "lint": "bun run lint:comments && eslint admin portal shared packages workspaces extensions scripts tests vitest.config.ts playwright.config.ts && bun run --cwd admin check:gcds && bun run --cwd admin check:gcds ../portal/app ../shared/components ../packages/forms/src/components && bun run --cwd portal lint:currency",

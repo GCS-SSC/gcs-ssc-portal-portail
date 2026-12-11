@@ -1,5 +1,5 @@
 import { createError, defineEventHandler, setHeader } from 'h3'
-import type { MembershipRole } from '@gcs-ssc-portal-portail/authorization'
+import type { MembershipRole } from 'gcs-common-authorization/portal'
 import { requirePortalAccess } from '../../../../auth/access'
 import { organizationIdFrom } from '../../../../auth/organizations'
 import { getAuthDb } from '../../../../auth/runtime'

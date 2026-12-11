@@ -1,8 +1,8 @@
 import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
-import { portalAccessAllowed, scopeForPortalSubject } from '@gcs-ssc-portal-portail/authorization'
-import type { MembershipRole, PortalAccess, PortalGrantScope, PortalRole } from '@gcs-ssc-portal-portail/authorization'
+import { portalAccessAllowed, scopeForPortalSubject } from 'gcs-common-authorization/portal'
+import type { MembershipRole, PortalAccess, PortalGrantScope, PortalRole } from 'gcs-common-authorization/portal'
 import { requireIdentity } from './request'
 import { getAuthDb } from './runtime'
 

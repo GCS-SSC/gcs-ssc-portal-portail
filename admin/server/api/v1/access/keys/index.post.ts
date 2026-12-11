@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { createError, defineEventHandler, readValidatedBody, setHeader, setResponseStatus } from 'h3'
-import { integrationOperations } from '@gcs-ssc-portal-portail/authorization'
+import { integrationOperations } from 'gcs-common-authorization/portal'
 import { z } from 'zod'
 import { integrationTokenHash, requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
