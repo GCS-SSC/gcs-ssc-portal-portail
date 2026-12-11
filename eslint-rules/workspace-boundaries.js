@@ -72,7 +72,8 @@ export default {
         (['packages', 'extensions'].includes(owner) && targetOwner === 'shared')) {
         messageId = 'workspace'
       } else if (isWithin(specifier, authorizationPackage) && !policy && (
-        specifier !== authorizationPackage + '/portal' || !apps.has(owner) || browser || (!adapter && !isAuthorizationContract(node))
+        !apps.has(owner) || browser ||
+        (specifier === authorizationPackage ? !adapter : specifier !== authorizationPackage + '/portal' || (!adapter && !isAuthorizationContract(node)))
       )) {
         messageId = 'authorization'
       } else if (browser && (isServerModule(specifier) || (target && !isBrowserSource(target)))) {

@@ -14,7 +14,7 @@ const typescript = '{ts,mts,cts,tsx}'
 
 export default [
   {
-    ignores: ['**/.nuxt*/', '**/.output*/', '**/.data/', '**/.nitro/', '**/dist/', '**/coverage/', '**/test-results/', '**/playwright-report/', '**/.audit/']
+    ignores: ['**/.nuxt*/', '**/.output*/', '**/.data/', '**/.nitro/', '**/dist/', '**/coverage/', '**/test-results/', '**/playwright-report/', '**/.audit/', 'packages/gcs-ssc-*/**']
   },
   {
     files: [`${source}.${extensions}`],

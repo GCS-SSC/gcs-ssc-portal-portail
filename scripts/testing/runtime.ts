@@ -6,9 +6,11 @@ const adminOrigin = process.env.TEST_ADMIN_ORIGIN
 const portalOrigin = process.env.TEST_PORTAL_ORIGIN
 const rootEmail = process.env.TEST_ADMIN_ROOT_EMAIL
 const rootPassword = process.env.TEST_ADMIN_ROOT_PASSWORD
+const adminFixtureDatabase = process.env.ADMIN_MIGRATION_DATABASE_URL
 if (!adminOrigin || !portalOrigin || !rootEmail || !rootPassword) {
   throw new Error('Use disposable databases and set TEST_ADMIN_ORIGIN, TEST_PORTAL_ORIGIN, TEST_ADMIN_ROOT_EMAIL, and TEST_ADMIN_ROOT_PASSWORD.')
 }
+assert.ok(adminFixtureDatabase, 'Use the disposable PostgreSQL test runner')
 
 class RuntimeClient {
   requestId: string | null = null
@@ -80,6 +82,14 @@ const organizationPath = '/v1/organizations/' + organization.id
 await applicant.request('/v1/auth/sign-up/email', { method: 'POST', body: { name: 'Fictional Member', email: applicantEmail, password: applicantPassword } })
 const forbiddenOrganization = await applicant.request(organizationPath, { status: 403 })
 assert.equal(forbiddenOrganization.data.code, 'AUTH_FORBIDDEN')
+const revokedInvitation = await owner.request(organizationPath + '/invitations', {
+  method: 'POST', status: 201, body: { email: applicantEmail }
+})
+await owner.request(organizationPath + '/invitations/' + revokedInvitation.id, { method: 'DELETE' })
+await applicant.request('/v1/organizations/invitations/accept', {
+  method: 'POST', status: 404, body: { token: revokedInvitation.token }
+})
+await applicant.request(organizationPath, { status: 403 })
 const invitation = await owner.request(organizationPath + '/invitations', { method: 'POST', status: 201, body: { email: applicantEmail } })
 await owner.request('/v1/organizations/invitations/accept', { method: 'POST', status: 404, body: { token: invitation.token } })
 await applicant.request('/v1/organizations/invitations/accept', { method: 'POST', body: { token: invitation.token } })
@@ -122,6 +132,19 @@ const budgetYear = { fiscalYearId: '401', balance: budget, lines: [{
 
 const integrationPath = '/v1/integration'
 const agencyPath = '/v1/business/agencies/' + agencyId
+const staffSession = await staff.request('/v1/auth/get-session')
+const setStaffRole = (role: 'viewer' | 'editor' | null) => admin.request('/v1/access/grants', {
+  method: 'PUT', body: { userId: staffSession.user.id, agencyId, role }
+})
+const { id: otherAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
+  acronym: 'ATA', name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
+} })
+await setStaffRole('viewer')
+await staff.request(agencyPath)
+await staff.request('/v1/business/agencies/' + otherAgencyId, { status: 403 })
+const missingAgencyPath = '/v1/business/agencies/missing-' + fixture
+await staff.request(missingAgencyPath, { status: 403 })
+await admin.request(missingAgencyPath, { status: 404 })
 const localRecord = await admin.request(agencyPath + '/record-ids', { method: 'POST', body: {} })
 assert.match(localRecord.id, /^[0-9]+$/)
 const subjectPath = '/v1/business/organizations/' + organization.id + '/agreements/' + contextId + '/subjects/agreement'
@@ -160,7 +183,41 @@ const invalidForm = await admin.request(agencyPath + '/forms/' + formId, {
 })
 assert.equal(invalidForm.data.code, 'VALIDATION_FAILED')
 assert.equal(invalidForm.data.details[0]?.path, 'expectedRevision')
-await admin.request(agencyPath + '/forms/' + formId, { method: 'PUT', body: { expectedRevision: 0, definition } })
+const staffFormPath = agencyPath + '/forms/' + formId
+await staff.request(staffFormPath, { method: 'PUT', body: { expectedRevision: 0, definition }, status: 403 })
+await setStaffRole('editor')
+assert.deepEqual(await staff.request(staffFormPath, { method: 'PUT', body: { expectedRevision: 0, definition } }), {
+  formId, revision: 1
+})
+await staff.request('/v1/access', { status: 403 })
+const policyDatabase = new Pool({ connectionString: adminFixtureDatabase })
+const agencyLock = await policyDatabase.connect()
+try {
+  await agencyLock.query('BEGIN')
+  const { rows: [{ pid }] } = await agencyLock.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+  await agencyLock.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [JSON.stringify(['agency', agencyId])])
+  const pausedWrite = staff.request(staffFormPath, {
+    method: 'PUT', body: { expectedRevision: 1, definition }, status: 403,
+  }).then(() => null, (error: unknown) => error)
+  let writeWaiting = false
+  for (let attempt = 0; attempt < 100 && !writeWaiting; attempt++) {
+    const result = await policyDatabase.query(
+      'SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND wait_event = $2',
+      [pid, 'advisory'],
+    )
+    writeWaiting = Boolean(result.rowCount)
+    if (!writeWaiting) await Bun.sleep(50)
+  }
+  assert.ok(writeWaiting, 'The form write passed the route guard and reached the agency transaction lock')
+  await setStaffRole(null)
+  await agencyLock.query('COMMIT')
+  const writeError = await pausedWrite
+  if (writeError) throw writeError
+} finally {
+  await agencyLock.query('ROLLBACK').finally(() => agencyLock.release())
+  await policyDatabase.end()
+}
+await staff.request(staffFormPath, { method: 'PUT', body: { expectedRevision: 1, definition }, status: 403 })
 const publicationCommand = {
   publicationId, linkId, linkRevision: 1, contextRevision: 1,
   bundles: [{ subject: 'agreement', forms: [{ formId, revision: 1 }] }]
@@ -176,9 +233,34 @@ await admin.request(agencyPath + '/publications', { method: 'POST', status: 409,
 await applicant.request(subjectPath + '/publication', { status: 403 })
 await applicant.request(subjectPath + '/drafts', { method: 'POST', body: {}, status: 403 })
 const applicantSession = await applicant.request('/v1/auth/get-session')
-await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
-  userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: contextId, subject: 'agreement', role: 'manager'
-} })
+const agreementGrant = {
+  userId: applicantSession.user.id, agencyId, kind: 'agreement', recordId: contextId, subject: 'agreement'
+}
+const setAgreementRole = (role: 'contributor' | 'manager' | null, scope: Partial<typeof agreementGrant> = {}) =>
+  owner.request(organizationPath + '/grants', { method: 'PUT', body: { ...agreementGrant, ...scope, role } })
+for (const wrongScope of [{ agencyId: otherAgencyId }, { recordId: '999' }, { subject: 'claim' }]) {
+  await setAgreementRole('manager', wrongScope)
+  await applicant.request(subjectPath + '/publication', { status: 403 })
+  await setAgreementRole(null, wrongScope)
+}
+await setAgreementRole('manager', { kind: 'opportunity', recordId: '' })
+await applicant.request(subjectPath + '/publication', { status: 403 })
+await setAgreementRole(null, { kind: 'opportunity', recordId: '' })
+const otherOrganization = await owner.request('/v1/organizations', {
+  method: 'POST', status: 201, body: { name: 'Other Test Organization ' + fixture }
+})
+const otherOrganizationPath = '/v1/organizations/' + otherOrganization.id
+const otherInvitation = await owner.request(otherOrganizationPath + '/invitations', {
+  method: 'POST', status: 201, body: { email: applicantEmail }
+})
+await applicant.request('/v1/organizations/invitations/accept', {
+  method: 'POST', body: { token: otherInvitation.token }
+})
+await owner.request(otherOrganizationPath + '/grants', {
+  method: 'PUT', body: { ...agreementGrant, role: 'manager' }
+})
+await applicant.request(subjectPath + '/publication', { status: 403 })
+await setAgreementRole('contributor')
 const received = await applicant.request(subjectPath + '/publication')
 assert.equal(received.publicationId, publicationId)
 
@@ -196,9 +278,6 @@ const draft = await applicant.request(draftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId, forms: [{ formId, answers: { update: 'A fictional delivery update.' } }]
 } })
 assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [{ id: draftId, revision: draft.revision }])
-await applicant.request(agreementSubmit, { method: 'POST', status: 409, body: {
-  expectedRevision: draft.revision, reviewToken: '0'.repeat(64)
-} })
 const invalidDraftReview = await applicant.request(draftPath + '/review', {
   method: 'POST', status: 400, body: { expectedRevision: 'one' },
 })
@@ -208,6 +287,17 @@ const review = await applicant.request(draftPath + '/review', { method: 'POST', 
 assert.equal(typeof review.reviewToken, 'string')
 const submitCommand = { expectedRevision: draft.revision, reviewToken: review.reviewToken }
 await owner.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
+await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
+await setAgreementRole('manager')
+await setAgreementRole(null)
+await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand, status: 403 })
+const revokedDrafts = await applicant.request(subjectPath + '/drafts', { status: 403 })
+assert.equal(revokedDrafts.data.code, 'AUTH_FORBIDDEN')
+await setAgreementRole('manager')
+assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [{ id: draftId, revision: draft.revision }])
+await applicant.request(agreementSubmit, { method: 'POST', status: 409, body: {
+  expectedRevision: draft.revision, reviewToken: '0'.repeat(64)
+} })
 await applicant.request(submissionPath(draftId + '-missing', { subject: 'agreement' }), {
   method: 'POST', body: submitCommand, status: 404,
 })
@@ -216,6 +306,7 @@ assert.match(submitted.submissionId, /^[0-9]+$/)
 const submittedAgain = await applicant.request(agreementSubmit, { method: 'POST', body: submitCommand })
 assert.equal(submittedAgain.submissionId, submitted.submissionId)
 assert.deepEqual(await applicant.request(subjectPath + '/drafts'), [])
+process.stdout.write('Admin agency and transactional grant checks, Portal exact grant scope, and submit denial and recovery passed.\n')
 
 const feed = await extension.request(integrationPath + '/submissions')
 assert.equal(feed.entries.length, 1)
@@ -590,9 +681,6 @@ assert.equal((await applicant.request(applicantApplication)).nativeId, null)
 await owner.request(applicantApplication, { status: 403 })
 await ackApplication(importedApplication, 403, readOnlyExtension)
 await ackApplication(importedApplication, 404, otherConnection)
-const { id: otherAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  acronym: 'ATA', name: { en: 'Another Test Agency', fr: 'Autre agence de test' }, source: 'extension',
-} })
 await admin.request('/v1/access/keys', { method: 'POST', status: 409, body: {
   agencyId: otherAgencyId, connectionId, operations,
 } })

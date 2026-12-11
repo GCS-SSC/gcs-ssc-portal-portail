@@ -10,7 +10,7 @@ The [publication package](../workspaces/publication/README.md) lives in the Port
 
 The audit workspace exports a Kysely dialect wrapper under `/kysely`. The extraction takes its transaction lifecycle, statement instrumentation and evidence queue from GCS-SSC at commit `397623aced811c3b057cdf28205430ea28679c98`. The package generates UUID query and transaction IDs. The wrapper preserves caller-supplied actor and request IDs. The host access schema stores event IDs as UUIDs and its correlation fields as text. The persistence regression uses the host table definition from that revision. [Shared driver adoption](adr-0006-shared-kysely-audit-runtime.md)
 
-The common authorization workspace exports grant evaluation and hierarchical scope coverage from its root entry point. The hierarchy comes from the GCS-SSC authorization package at `ee14d9149b12d81541a44d0c21caee4b0e1060c7`. Admin and Portal consume the `/portal` policy entry point. [Common authorization decision](adr-0007-common-authorization.md)
+The common authorization workspace exports grant evaluation and hierarchical scope coverage from its root entry point. The hierarchy comes from the GCS-SSC authorization package at `ee14d9149b12d81541a44d0c21caee4b0e1060c7`. The declarative service integration restricts the root entry point to the Admin and Portal access adapters. Their other server consumers use approved types and enums from `/portal`. [Common authorization decision](adr-0007-common-authorization.md)
 
 ## Build from a pinned checkout
 
