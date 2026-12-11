@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
 import { fundingCatalogue, fundingCatalogueView, fundingCatalogueWrite, fundingStorageSchema, parseFundingAmount } from '../app/domain/agencyFunding'
+import { fundingFolderFilters } from '../server/domain/funding-browse'
+
+test('stream catalogue validates page, search and program scope', () => {
+  expect(fundingFolderFilters.parse({ group: 'program-1301', q: ' Volet ', page: '2' }))
+    .toEqual({ group: 'program-1301', q: 'Volet', page: 2 })
+  expect(fundingFolderFilters.safeParse({ page: '0' }).success).toBe(false)
+  expect(fundingFolderFilters.safeParse({ group: '1301' }).success).toBe(false)
+})
 
 test('both fictional catalogues keep agreements under streams independently of opportunities', () => {
   for (const [agencyId, records] of [

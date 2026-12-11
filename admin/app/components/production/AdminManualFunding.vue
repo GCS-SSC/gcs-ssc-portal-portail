@@ -4,7 +4,7 @@ import FundingEditor from '~/components/funding/FundingEditor.vue'
 import AdminFundingFolders from './AdminFundingFolders.vue'
 import AdminManualContext from './AdminManualContext.vue'
 import AdminRequestError from './AdminRequestError.vue'
-import { fundingCatalogue, fundingCatalogueView } from '~/domain/agencyFunding'
+import { fundingCatalogue, fundingCatalogueBrowse, fundingCatalogueView } from '~/domain/agencyFunding'
 import type { FundingCatalogueSnapshot, SaveFunding } from '~/domain/agencyFunding'
 import { agencyBusinessPath } from '~/domain/production'
 import type { AgencyEntry, ContextRevision } from '~/domain/production'
@@ -20,6 +20,7 @@ const funding = computed(() => fundingCopy[locale.value])
 const path = computed(() => `${agencyBusinessPath(props.agency.id)}/catalogue`)
 const agency = computed(() => ({ id: props.agency.id, name: props.agency.name[locale.value], source: props.agency.source }))
 const catalogue = shallowRef<FundingCatalogueSnapshot>()
+const configuredContextIds = shallowRef(new Set<string>())
 const selectedRecord = computed(() => {
   const id = readRouteId('record', route.query.record)
   return typeof id === 'string' ? id : undefined
@@ -36,9 +37,10 @@ async function reload() {
   const query = new URLSearchParams({ view: 'browse' })
   if (selectedRecord.value) query.set('record', selectedRecord.value)
   try {
-    const data = await adminRequest(path.value + '?' + query, fundingCatalogue)
+    const data = await adminRequest(path.value + '?' + query, fundingCatalogueBrowse)
     if (request !== loadNumber) return
     catalogue.value = data
+    configuredContextIds.value = new Set(data.configuredContextIds)
     if (write.failure.value === 'conflict') write.failure.value = undefined
   } catch (error) {
     if (request === loadNumber) loadFailure.value = adminFailure(error)
@@ -75,7 +77,9 @@ function contextFor(id: string) {
   return props.contexts?.find(item => item.contextId === id && item.connectionId === null)
 }
 function contextPath(section: 'forms' | 'organizations', contextId: string) {
-  return localePath(`/${section}?${new URLSearchParams({ agency: props.agency.id, context: contextId })}`)
+  const query = new URLSearchParams({ agency: props.agency.id, context: contextId })
+  if (section === 'forms') query.set('view', 'publish')
+  return localePath(`/${section}?${query}`)
 }
 onMounted(() => watch(selectedRecord, reload, { immediate: true }))
 onBeforeUnmount(() => { loadNumber += 1 })
@@ -85,6 +89,12 @@ onBeforeUnmount(() => { loadNumber += 1 })
   <FundingEditor v-if="catalogue" v-show="!loadFailure" :active-agency="agency" :records="catalogue.records" :editable="writable && !loading" :loading="loading"
     :save="save">
     <template #programs><AdminFundingFolders :agency-id="agency.id" :revision="catalogue.revision" /></template>
+    <template #stream-record-actions="{ record }">
+      <div v-if="configuredContextIds.has(record.id)" class="production-actions">
+        <NuxtLink :to="contextPath('forms', record.id)">{{ copy.streamPublishForms }}</NuxtLink>
+        <NuxtLink :to="contextPath('organizations', record.id)">{{ copy.openLinks }}</NuxtLink>
+      </div>
+    </template>
     <template #record="{ record, parent }">
       <template v-if="(record.kind === 'agreement' || record.kind === 'opportunity') && parent?.kind === 'stream'">
         <div v-if="contextFor(record.id)" class="production-actions">

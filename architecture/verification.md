@@ -15,6 +15,8 @@ Start Portal with `bun run dev --app portal --port 3004 --seed`. Run `TEST_PORTA
 
 Start Administration with `bun run dev --app admin --port 3003 --seed`. Run `TEST_ADMIN_DEV_ORIGIN=http://localhost:3003 bun x playwright test admin-dev-personas.spec.ts` to verify the local picker, agency grants and write denial. [Journey contract](admin-scope.md#seeded-development-sign-in)
 
+The Community Access Agency fixture includes four bilingual programs and seven streams with four-character prefixed browser IDs. Reseeding a local development database appends missing fixture records by ID and preserves existing catalogue edits.
+
 ## Production runtime
 
 - Follow [production runtime](production-runtime.md) to apply both baselines to disposable databases and build the independent server artifacts.

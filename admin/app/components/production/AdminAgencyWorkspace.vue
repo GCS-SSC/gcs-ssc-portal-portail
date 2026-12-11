@@ -49,6 +49,8 @@ const programTitle = shallowRef<{ en: string; fr: string } | null>(null)
 const streamId = computed(() => readRouteId('stream', route.query.stream))
 const streamBrowse = computed(() => props.section === 'funding' && !!fundingGroup.value && typeof streamId.value === 'string' && !!streamId.value)
 const streamReference = computed(() => typeof streamId.value === 'string' ? displayRecordId('stream', streamId.value) : '')
+const streamMetadata = shallowRef<Pick<ContextRevision['context'], 'program' | 'streamTitle'>>()
+const streamHeading = computed(() => streamMetadata.value?.streamTitle?.[locale.value] ?? copy.value.fundingStream + ' · ' + streamReference.value)
 const countLabel = computed(() => locale.value === 'fr' ? 'Résultats sur cette page' : 'Results on this page')
 const choosingContext = computed(() => !route.params.id && route.query.context === undefined &&
   (props.section === 'organizations' || props.section === 'forms' && props.formView === 'publish'))
@@ -59,6 +61,7 @@ watch([() => props.formView, choosingContext, () => record.value && recordKey(re
   workspaceHeading.value?.focus()
 })
 watch([fundingGroup, streamId], () => {
+  streamMetadata.value = undefined
   page.value = 1
   search.value = ''
   applied.value = ''
@@ -83,6 +86,7 @@ function address(path: string, context?: ContextRevision, create = false, view?:
   }
   if (create) query.set('create', '1')
   if (view) query.set('view', view)
+  if (path === '/funding') query.set('view', 'catalogue')
   return localePath(`${path}?${query}`)
 }
 function applySearch() {
@@ -117,7 +121,12 @@ async function reload() {
   if (typeof selectedSource.value === 'string' && selectedSource.value) query.set('source', selectedSource.value)
   try {
     const data = await adminRequest(agencyBusinessPath(props.agency.id) + '?' + query, agencyRecords)
-    if (request === requestNumber) records.value = data
+    if (request === requestNumber) {
+      records.value = data
+      if (streamBrowse.value && data.contexts[0] && (!streamMetadata.value || (!applied.value && !kind.value && page.value === 1))) {
+        streamMetadata.value = data.contexts[0].context
+      }
+    }
   } catch (error) {
     if (request === requestNumber) failure.value = adminFailure(error)
   } finally {
@@ -144,12 +153,16 @@ function date(value: string) {
   <gcds-button v-if="failure" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="reload">{{ copy.reload }}</gcds-button>
   <template v-if="records">
     <template v-if="section === 'funding'">
-      <section v-if="streamBrowse" aria-labelledby="funding-contexts-heading">
-        <h2 id="funding-contexts-heading">{{ records.contexts[0]?.context.streamTitle?.[locale] ?? copy.fundingStream + ' · ' + streamReference }}</h2>
-        <CatalogueBrowse v-model="search" :locale="locale" search-id="context-search" :search-label="copy.searchFunding"
+      <section v-if="streamBrowse" :aria-label="streamHeading">
+        <DemoPageHeading :title="streamHeading" />
+        <dl class="stream-meta">
+          <div><dt>{{ copy.fundingProgram }}</dt><dd>{{ streamMetadata?.program?.title[locale] ?? copy.unassignedProgram }}</dd></div>
+          <div><dt>ID</dt><dd>{{ streamReference }}</dd></div>
+        </dl>
+        <CatalogueBrowse v-model="search" :locale="locale" search-id="context-search" :search-label="copy.searchFunding" inline-search
           :count-label="countLabel" :filter-label="copy.kind" :groups="[]" :result-count="busy || failure ? undefined : records.contexts.length"
-          @submit="applySearch" @clear="clearStreamFilters">
-          <template #filters>
+          @submit="applySearch" @clear="search = ''; applySearch()">
+          <template #sort>
             <gcds-select select-id="stream-context-kind" name="stream-context-kind" :label="copy.kind" :lang="locale"
               :value="kind" validate-on="other" @gcdsChange="changeKind">
               <option value="">{{ copy.allFundingTypes }}</option>
@@ -161,14 +174,14 @@ function date(value: string) {
             :label="copy.fundingPages" :empty="applied || kind ? copy.noFundingMatches : copy.noContext" @page="page = $event">
             <template #default="{ item }">
               <CatalogueResult :title="item.context.title[locale]"
-                :facts="[[copy.kind, copy[item.context.kind]], [copy.revision, String(item.revision)]]">
+                :facts="[[copy.kind, copy[item.context.kind]], ['ID', displayRecordId('context', item.contextId)]]">
                 <div class="result-actions">
+                  <NuxtLink :to="address('/forms', item, false, 'publish')">{{ copy.streamPublishForms }}</NuxtLink>
                   <NuxtLink :to="address('/organizations', item)">{{ copy.openLinks }}</NuxtLink>
-                  <NuxtLink :to="address('/forms', item)">{{ item.context.kind === 'agreement' ? copy.openAgreementSetup : copy.openForms }}</NuxtLink>
                 </div>
                 <gcds-details :lang="locale" :details-title="copy.recordDetails">
                   <dl class="production-meta">
-                    <dt>{{ copy.recordDetails }}</dt><dd>{{ displayRecordId('context', item.contextId) }}</dd>
+                    <dt>{{ copy.revision }}</dt><dd>{{ item.revision }}</dd>
                     <dt>{{ copy.source }}</dt><dd>{{ item.connectionId ? copy.extension : copy.manual }} <span v-if="item.connectionId">· {{ displayRecordId('source', item.connectionId) }}</span></dd>
                     <dt>{{ copy.streamId }}</dt><dd>{{ displayRecordId('stream', item.context.streamId) }}</dd>
                     <dt>{{ copy.opensAt }}</dt><dd>{{ date(item.context.opensAt) }}</dd>
@@ -276,6 +289,9 @@ function date(value: string) {
   padding-block: var(--gcds-spacing-250);
 }
 .result-meta { font: var(--gcds-font-text-small); color: var(--gcds-text-secondary); margin-block: var(--gcds-spacing-75) 0; }
+.stream-meta { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-block: 1rem; }
+.stream-meta dt { font-weight: 700; }
+.stream-meta dd { margin: 0; overflow-wrap: anywhere; }
 .agency-results a { display: inline-flex; align-items: center; min-block-size: 44px; }
 .result-actions,.section-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gcds-spacing-100) var(--gcds-spacing-300); }
 .section-toolbar { justify-content: space-between; margin-block: var(--gcds-spacing-300) var(--gcds-spacing-200); }

@@ -20,14 +20,44 @@ export async function seedManualCatalogue(db: Parameters<Migration['up']>[0]) {
     { id: streamId, kind: 'stream', parentId: '1309', amountCents: null,
       title: { en: 'Community access', fr: 'Accès communautaire' } },
     { id: contextId, kind: 'agreement', parentId: streamId, amountCents: null, title: agreementTitle },
+    { id: '1701', kind: 'program', parentId: null, amountCents: null,
+      title: { en: 'Community spaces', fr: 'Espaces communautaires' },
+      description: { en: 'Funding for accessible gathering places.', fr: 'Financement de lieux de rassemblement accessibles.' } },
+    { id: '1702', kind: 'stream', parentId: '1701', amountCents: null,
+      title: { en: 'Accessible facilities', fr: 'Installations accessibles' } },
+    { id: '1703', kind: 'stream', parentId: '1701', amountCents: null,
+      title: { en: 'Community hubs', fr: 'Carrefours communautaires' } },
+    { id: '1704', kind: 'program', parentId: null, amountCents: null,
+      title: { en: 'Local resilience', fr: 'Résilience locale' },
+      description: { en: 'Support for community preparedness and recovery.', fr: 'Soutien à la préparation et au rétablissement des collectivités.' } },
+    { id: '1705', kind: 'stream', parentId: '1704', amountCents: null,
+      title: { en: 'Emergency preparedness', fr: 'Préparation aux urgences' } },
+    { id: '1706', kind: 'stream', parentId: '1704', amountCents: null,
+      title: { en: 'Community recovery', fr: 'Rétablissement communautaire' } },
+    { id: '1707', kind: 'program', parentId: null, amountCents: null,
+      title: { en: 'Regional outreach', fr: 'Sensibilisation régionale' },
+      description: { en: 'Funding to bring local services to more residents.', fr: 'Financement pour étendre les services locaux à davantage de résidents.' } },
+    { id: '1708', kind: 'stream', parentId: '1707', amountCents: null,
+      title: { en: 'Mobile services', fr: 'Services mobiles' } },
+    { id: '1709', kind: 'stream', parentId: '1707', amountCents: null,
+      title: { en: 'Rural partnerships', fr: 'Partenariats ruraux' } },
   ]
-  await sql`INSERT INTO business.manual_funding (agency_id, revision, records)
+  await sql`INSERT INTO business.manual_funding AS existing (agency_id, revision, records)
     SELECT ${agencyId}, 1, ${JSON.stringify(catalogue)}::jsonb
     WHERE EXISTS (
       SELECT 1 FROM business.contexts WHERE agency_id=${agencyId} AND source_id='manual' AND context_id=${contextId}
         AND context->>'streamId'=${streamId} AND context->>'kind'='agreement'
     )
-    ON CONFLICT (agency_id) DO NOTHING`.execute(db)
+    ON CONFLICT (agency_id) DO UPDATE SET
+      revision = existing.revision + 1,
+      records = existing.records || (
+        SELECT jsonb_agg(record) FROM jsonb_array_elements(EXCLUDED.records) AS record
+        WHERE NOT existing.records @> jsonb_build_array(jsonb_build_object('id', record->>'id'))
+      )
+    WHERE EXISTS (
+      SELECT 1 FROM jsonb_array_elements(EXCLUDED.records) AS record
+      WHERE NOT existing.records @> jsonb_build_array(jsonb_build_object('id', record->>'id'))
+    )`.execute(db)
 }
 
 

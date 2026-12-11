@@ -132,6 +132,11 @@ test.describe('PostgreSQL Admin', () => {
       const agencyPath = TEST_ADMIN_ORIGIN + '/v1/business/agencies/'
       expect((await staff.request.get(agencyPath + agencyId)).status()).toBe(200)
       expect((await staff.request.get(agencyPath + '1301')).status()).toBe(403)
+      expect((await staff.request.get(agencyPath + '1301/funding-folders')).status()).toBe(403)
+      await staff.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?lang=en&agency=' + routeRecordId('agency', agencyId)))
+      const staffTasks = staff.getByRole('region', { name: 'What you can do' })
+      await expect(staffTasks.getByText('Access', { exact: true })).toBeVisible()
+      await expect(staffTasks.getByRole('link', { name: 'Access', exact: true })).toHaveCount(0)
       await staff.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access?lang=en'))
       await expect(staff.getByRole('link', { name: 'Create funding agency' })).toHaveCount(0)
 
@@ -147,7 +152,12 @@ test.describe('PostgreSQL Admin', () => {
   test('root configures manual funding and links a Portal organization to it', async ({ page }) => {
     if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
     await signIn(page, TEST_ADMIN_ORIGIN, 'demo-admin@example.test', DEMO_PASSWORD)
-    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?lang=en&agency=' + routeRecordId('agency', '1301')))
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?lang=en&view=catalogue&agency=' + routeRecordId('agency', '1301')))
+    for (const name of ['Community investment', 'Community spaces', 'Local resilience', 'Regional outreach']) {
+      await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+      const program = page.locator('article.funding-result').filter({ has: page.getByRole('heading', { name, exact: true }) })
+      await expect(program.getByText(/^R-[ACDEFHJKMNPQRTUVWXY34679]{4}$/)).toBeVisible()
+    }
     const suffix = nanoid(8)
     const dialog = page.getByRole('dialog')
     const program = `Fictional Program ${suffix}`
@@ -168,9 +178,15 @@ test.describe('PostgreSQL Admin', () => {
       }
       await dialog.getByRole('button', { name: 'Save record', exact: true }).click()
       await expect(dialog).toBeHidden()
-      await page.getByRole('link', { name, exact: true }).click()
+      if (kind !== 'Program') await page.getByRole('link', { name, exact: true }).click()
       await expect(page).toHaveURL(url => /^R-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get('record') ?? ''))
+      await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible()
     }
+    await page.goBack()
+    const agreementRow = page.locator('li > article').filter({ has: page.getByRole('link', { name: agreement, exact: true }) })
+    await expect(agreementRow).toBeVisible()
+    await expect(agreementRow.getByRole('link', { name: 'Publish forms', exact: true })).toHaveCount(0)
+    await agreementRow.getByRole('link', { name: agreement, exact: true }).click()
     await button(page, 'Configure funding context').click()
     await input(page, 'context-opensAt').fill('2026-01-01T00:00:00Z')
     await input(page, 'context-closesAt').fill('2099-01-01T00:00:00Z')
@@ -225,12 +241,42 @@ test.describe('PostgreSQL Admin', () => {
 
   test('form author saves a bilingual revision and reopens it after reload', async ({ page }) => {
     if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
+    const failures: string[] = []
+    page.on('pageerror', error => failures.push(error.message))
+    page.on('response', response => { if (response.status() >= 500) failures.push(response.url()) })
     await signIn(page, TEST_ADMIN_ORIGIN, 'demo-admin@example.test', DEMO_PASSWORD)
     const query = new URLSearchParams({ lang: 'en', agency: routeRecordId('agency', '1301') })
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?' + query))
     const fundingNav = page.getByRole('navigation', { name: 'Funding workspace', exact: true })
-    await fundingNav.getByRole('link', { name: 'Organization links', exact: true }).press('Enter')
+    const tasks = page.getByRole('region', { name: 'What you can do' })
+    await expect(page.getByRole('heading', { name: 'Workspace', exact: true })).toBeVisible()
+    const taskLinks = tasks.getByRole('link')
+    await expect(taskLinks).toHaveText(['Funding', 'Forms', 'Access', 'Organizations'])
+    await expect(tasks.getByText('Portal setup', { exact: true })).toBeVisible()
+    await expect(tasks.locator('.task-panel > div > :first-child')).toHaveText(['Funding', 'Forms', 'Portal setup', 'Access', 'Organizations'])
+    await expect(page.getByRole('heading', { name: 'Streams', exact: true })).toHaveCount(0)
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 812 })
+      const rows = await taskLinks.evaluateAll(links => links.map(link => link.getBoundingClientRect().top))
+      expect(new Set(rows).size).toBe(width === 1280 ? 2 : 4)
+    }
+    await tasks.getByRole('link', { name: 'Funding', exact: true }).press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('view') === 'catalogue' && url.searchParams.get('agency') === query.get('agency'))
+    await expect(page.getByRole('heading', { name: 'Programs', exact: true })).toBeVisible()
+    await page.goBack()
+    await tasks.getByRole('link', { name: 'Access', exact: true }).press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/en/access')
+    await page.goBack()
+    await tasks.getByRole('link', { name: 'Forms', exact: true }).press('Enter')
+    await expect(page).toHaveURL(url => url.pathname === '/en/forms' && url.searchParams.get('agency') === query.get('agency'))
+    await page.goBack()
+    await page.reload()
+    await expect(tasks).toBeVisible()
+    await page.getByRole('link', { name: /^fr$/i }).click()
+    await expect(page.getByRole('region', { name: 'Ce que vous pouvez faire' })).toBeVisible()
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/funding?' + query))
+    await tasks.getByRole('link', { name: 'Organizations', exact: true }).press('Enter')
     await expect(page).toHaveURL(url => url.pathname === '/en/organizations' && url.searchParams.get('agency') === query.get('agency'))
     await expect(fundingNav.getByRole('link', { name: 'Organization links', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
@@ -272,5 +318,6 @@ test.describe('PostgreSQL Admin', () => {
     await expect(page).toHaveURL(url => /^\/fr\/formulaires\/M-[A-Z0-9]{4}$/.test(url.pathname) && url.search === english.search)
     await expect(page.getByRole('heading', { name: 'Rapport d’étape fictif' })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Titre du formulaire en anglais' })).toHaveValue('Fictional revised progress report')
+    expect(failures).toEqual([])
   })
 })

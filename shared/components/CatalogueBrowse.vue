@@ -5,6 +5,7 @@ defineProps<{
   searchLabel: string
   countLabel: string
   filterLabel: string
+  inlineSearch?: boolean
   collapsed?: boolean
   resultCount?: number
   groups: { key: string; label: string; options: { value: string; label: string }[]; selected: string[] }[]
@@ -17,16 +18,22 @@ function search(event: Event) {
 </script>
 
 <template>
-  <div class="funding-catalogue">
+  <div class="funding-catalogue" :class="{ 'funding-catalogue-inline': inlineSearch }">
     <form class="funding-search" novalidate @submit.prevent="$emit('submit')">
       <gcds-input :input-id="searchId" :name="searchId" :lang="locale"
         :label="searchLabel" :value="keyword" validate-on="other" @gcdsInput="search" />
     </form>
-    <CatalogueSearchSidebar :locale="locale" :collapsed="collapsed" :result-count="resultCount" :count-label="countLabel"
+    <CatalogueSearchSidebar v-if="!inlineSearch" :locale="locale" :collapsed="collapsed" :result-count="resultCount" :count-label="countLabel"
       :label="filterLabel" :groups="groups" @clear="$emit('clear')" @change="(key, selected) => $emit('change', key, selected)">
       <slot name="filters" />
     </CatalogueSearchSidebar>
     <div class="funding-results">
+      <template v-if="inlineSearch">
+        <gcds-button v-if="keyword" type="button" button-role="secondary" size="small" :lang="locale" @gcdsClick="$emit('clear')">
+          {{ locale === 'fr' ? 'Effacer la recherche' : 'Clear search' }}
+        </gcds-button>
+        <p v-if="resultCount !== undefined" role="status">{{ countLabel }} <strong>{{ resultCount }}</strong></p>
+      </template>
       <slot name="sort" />
       <slot />
     </div>
@@ -49,4 +56,5 @@ function search(event: Event) {
 @media (width < 48em) {
   .funding-catalogue { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'search' 'filters' 'results'; grid-template-rows: auto; }
 }
+.funding-catalogue-inline { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'search' 'results'; grid-template-rows: auto; }
 </style>

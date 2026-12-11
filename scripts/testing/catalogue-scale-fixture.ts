@@ -19,7 +19,7 @@ const streams = [
 export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl: string | undefined) {
   if (!adminUrl || !portalUrl || new URL(adminUrl).pathname !== '/gcs_admin_demo'
     || new URL(portalUrl).pathname !== '/gcs_portal_demo') throw new Error('Use disposable browser databases')
-  const fixture = nanoid()
+  const fixture = 'fixture-' + nanoid()
   const agency = 'scale-' + fixture
   const importedAgency = 'imported-' + fixture
   const admin = new Pool({ connectionString: adminUrl })

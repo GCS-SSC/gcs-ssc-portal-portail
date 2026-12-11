@@ -68,6 +68,7 @@ const productionFundingRecords = z.array(record.extend({
 
 const catalogueRevision = z.number().int().nonnegative().max(2147483647)
 export const fundingCatalogue = z.strictObject({ revision: catalogueRevision, records: productionFundingRecords })
+export const fundingCatalogueBrowse = fundingCatalogue.extend({ configuredContextIds: z.array(catalogueId) })
 export const fundingCatalogueWrite = fundingCatalogue.omit({ revision: true }).extend({ expectedRevision: catalogueRevision })
 export type FundingCatalogueSnapshot = z.infer<typeof fundingCatalogue>
 

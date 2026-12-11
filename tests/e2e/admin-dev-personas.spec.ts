@@ -1,5 +1,6 @@
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
+import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
 
 const origin = process.env.TEST_ADMIN_DEV_ORIGIN
 test.skip(!origin, 'Requires an Administration dev server launched with --seed')
@@ -57,4 +58,15 @@ test('Administration switches between root and agency staff', async ({ page }) =
   })
   expect((await page.request.get(catalogue)).status()).toBe(200)
   expect((await page.request.put(catalogue, { headers: { origin }, data: {} })).status()).toBe(403)
+  const query = new URLSearchParams({ agency: routeRecordId('agency', '1301'), view: 'catalogue' })
+  await page.goto(pageUrl(origin + '/funding?' + query, 'fr'))
+  for (const title of ['Investissement communautaire', 'Espaces communautaires', 'Résilience locale', 'Sensibilisation régionale']) {
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  }
+  const spaces = page.locator('article.funding-result').filter({ has: page.getByRole('heading', { name: 'Espaces communautaires', exact: true }) })
+  await expect(spaces.getByText('R-6PE6', { exact: true })).toBeVisible()
+  await spaces.getByRole('link', { name: 'Installations accessibles', exact: true }).press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.get('record') === 'R-ENT3')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Installations accessibles', level: 1 })).toBeVisible()
 })

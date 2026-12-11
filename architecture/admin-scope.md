@@ -88,7 +88,7 @@ The request to combine current Portal conventions with the old back office estab
 
 ## Production agency selection
 
-The requested Admin home replaces Workspace. After sign-in, staff land on Home and see cards for their authorized funding agencies. Opening a card takes them to that agency's Funding catalogue and sets its reference in the URL. A user with no agencies sees an empty state. Root administration stays available from the Administration menu.
+After sign-in, staff land on Home and see cards for their authorized funding agencies. Opening a card takes them to that agency’s Workspace and sets its reference in the URL. The Workspace Funding task opens the catalogue. A user with no agencies sees an empty state. Root administration stays available from the Administration menu.
 
 Funding pages require an explicit authorized agency reference. Direct entry with a valid reference restores that agency, while missing or invalid references offer a path back to Home. The header search slot displays the selected agency’s full name on desktop and acronym on mobile in a bordered label beside a Change link to Home. Choosing a different card starts a separate agency context. The picker and header change no business data.
 

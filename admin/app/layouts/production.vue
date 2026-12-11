@@ -61,12 +61,12 @@ const breadcrumbs = computed(() => {
       if (record?.path === fullPath) trail.push(...record.items)
       else trail.push({ label: t('funding'), to: destination('/funding') })
     } else if (typeof query.group === 'string') {
-      const parents = new URLSearchParams()
-      for (const key of ['agency', 'programSearch', 'programPage']) {
+      const parents = new URLSearchParams({ view: 'catalogue' })
+      for (const key of ['agency', 'catalogueSearch', 'cataloguePage']) {
         const value = query[key]
         if (typeof value === 'string') parents.set(key, value)
       }
-      trail.push({ label: copy.value.fundingPrograms, to: localePath('/funding?' + parents) })
+      trail.push({ label: copy.value.fundingCatalogueTitle, to: localePath('/funding?' + parents) })
       if (typeof query.stream === 'string') {
         parents.set('group', query.group)
         for (const key of ['streamSearch', 'streamPage']) {
@@ -90,7 +90,10 @@ const breadcrumbs = computed(() => {
 })
 function destination(path: string) {
   const agency = route.value.query.agency
-  return localePath(typeof agency === 'string' && path !== '/home' ? `${path}?agency=${encodeURIComponent(agency)}` : path)
+  const query = new URLSearchParams()
+  if (typeof agency === 'string' && path !== '/home') query.set('agency', agency)
+  if (path === '/funding') query.set('view', 'catalogue')
+  return localePath(query.size ? path + '?' + query : path)
 }
 
 function focusMain() { document.getElementById('main-content')?.focus({ preventScroll: true }) }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { adminRoles, integrationOperations } from '../../../shared/auth/admin'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
 
 export const productionId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 export const productionRevision = z.number().int().positive().max(2147483647)
 export const bilingualName = z.object({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) })
-export const agencyRole = z.enum(['viewer', 'editor', 'administrator'])
+export const agencyRole = z.enum(adminRoles)
 
 const contextFields = {
   title: bilingualName, streamId: productionId, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
@@ -49,7 +50,7 @@ export function agencyBusinessPath(agencyId: string) {
 
 export const portalOrganization = z.object({ id: productionId, name: z.string() })
 export const staffAccount = z.object({ id: z.string(), name: z.string(), email: z.email() })
-export const integrationOperation = z.enum(['context:write', 'submissions:read', 'submissions:ack'])
+export const integrationOperation = z.enum(integrationOperations)
 const keyMetadata = z.object({
   id: productionId, agencyId: productionId, connectionId: productionId,
   operations: z.array(integrationOperation), issuedAt: z.string(),

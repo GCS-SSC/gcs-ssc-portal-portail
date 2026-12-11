@@ -18,11 +18,25 @@ const fundingLabels = computed(() => ({
   organizations: copy.value.organizationLinks,
   forms: t('forms'),
 }))
+function agencyDestination(path: string, view?: 'catalogue') {
+  const query = new URLSearchParams()
+  if (agency.value) query.set('agency', agency.value.id)
+  if (view) query.set('view', view)
+  return localePath(query.size ? path + '?' + query : path)
+}
 const fundingLinks = computed(() => fundingTasks.map(task => ({
   label: fundingLabels.value[task],
   current: props.section === task,
-  to: agency.value ? localePath(`/${task}?agency=${encodeURIComponent(agency.value.id)}`) : localePath(`/${task}`),
+  to: agencyDestination('/' + task, task === 'funding' ? 'catalogue' : undefined),
 })))
+const workspaceTasks = computed(() => [
+  { title: t('funding'), description: copy.value.fundingStart, to: agencyDestination('/funding', 'catalogue') },
+  { title: t('forms'), description: copy.value.formsStart, to: agencyDestination('/forms') },
+  { title: t('portalSetup'), description: copy.value.portalSetupUnavailable },
+  { title: t('access'), description: profile.value?.isRoot ? copy.value.workspaceAccess : copy.value.workspaceAccessUnavailable,
+    to: profile.value?.isRoot ? agencyDestination('/access') : undefined },
+  { title: t('organizations'), description: copy.value.organizationStart, to: agencyDestination('/organizations') },
+])
 const formView = computed(() => {
   if (route.query.view === 'other') return 'other'
   if (route.query.view === 'publish' || route.query.context !== undefined) return 'publish'
@@ -51,8 +65,14 @@ const fundingDescription = computed(() => {
   if (props.section === 'forms' && !route.query.context && !route.query.view) return copy.value.formsStart
   return undefined
 })
-const recordDetail = computed(() => (props.section === 'forms' && Boolean(route.params.id))
+const fundingTrail = useFundingBreadcrumbs()
+const streamDetail = computed(() => props.section === 'funding' && (Boolean(route.query.group && route.query.stream)
+  || Boolean(fundingTrail.value?.path === route.fullPath && fundingTrail.value.stream)))
+const recordDetail = computed(() => streamDetail.value || (props.section === 'forms' && Boolean(route.params.id))
   || (props.section === 'funding' && route.query.record !== undefined && agency.value?.source === 'manual'))
+const fundingIndex = computed(() => props.section === 'funding' && route.query.record === undefined
+  && route.query.group === undefined && route.query.stream === undefined)
+const fundingLanding = computed(() => fundingIndex.value && Boolean(agency.value) && route.query.view !== 'catalogue')
 </script>
 
 <template>
@@ -85,10 +105,25 @@ const recordDetail = computed(() => (props.section === 'forms' && Boolean(route.
     <DemoPageHeading :title="copy.unavailableRoute" />
     <p><NuxtLink :to="localePath('/home')">{{ t('home') }}</NuxtLink></p>
   </template>
+  <template v-else-if="fundingLanding && agency">
+    <DemoPageHeading :title="copy.workspaceTitle" :description="agency.name[locale]" />
+    <section class="funding-tasks" aria-labelledby="funding-tasks">
+      <gcds-heading id="funding-tasks" tag="h2">{{ copy.workspaceTasks }}</gcds-heading>
+      <DemoTaskPanel>
+        <template v-for="item in workspaceTasks" :key="item.title">
+          <DemoTaskLink v-if="item.to" :title="item.title" :description="item.description" :to="item.to" />
+          <div v-else>
+            <strong class="unavailable-task">{{ item.title }}</strong>
+            <gcds-text margin-bottom="0" size="small">{{ item.description }}</gcds-text>
+          </div>
+        </template>
+      </DemoTaskPanel>
+    </section>
+  </template>
   <template v-else>
     <DemoPageHeading v-if="!recordDetail || !agency" :title="fundingTitle" :description="fundingDescription" />
     <div class="funding-workspace">
-      <div v-if="agency" class="funding-sidebar">
+      <div v-if="agency && !fundingIndex && !streamDetail" class="funding-sidebar">
         <WorkspaceSectionNav :label="copy.fundingWorkspace" :items="fundingLinks" />
         <WorkspaceSectionNav v-if="section === 'forms'" :label="t('forms')" :items="formLinks" />
       </div>
@@ -108,6 +143,8 @@ const recordDetail = computed(() => (props.section === 'forms' && Boolean(route.
 
 
 <style scoped>
+.funding-tasks { margin-block: var(--gcds-spacing-400); }
+.unavailable-task { display: inline-flex; align-items: center; min-height: 44px; }
 .funding-workspace { display: grid; gap: var(--gcds-spacing-400); }
 .funding-content { min-inline-size: 0; }
 .funding-sidebar > nav + nav { margin-block-start: var(--gcds-spacing-300); }
