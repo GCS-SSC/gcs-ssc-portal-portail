@@ -13,7 +13,7 @@ export default defineConfig({
   resolve: { alias: { 'bun:test': 'vitest' } },
   test: {
     allowOnly: false,
-    include: ['packages/api-errors/tests/**/*.test.ts', 'packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts', 'workspaces/publication/tests/**/*.test.ts'],
+    include: ['packages/audit/tests/**/*.test.ts', 'packages/api-errors/tests/**/*.test.ts', 'packages/authorization/tests/**/*.test.ts', 'packages/forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/record-ids/tests/**/*.test.ts', 'workspaces/publication/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: [authorizationSources, formSources, adminSources, portalSources, recordIdSources, apiErrorSources, publicationSources],

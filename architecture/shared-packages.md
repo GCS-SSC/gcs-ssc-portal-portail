@@ -8,6 +8,8 @@ The extraction includes every workspace found under `packages/` at Portal commit
 
 The [publication package](../workspaces/publication/README.md) lives in the Portal repository and builds without a GCS-SSC checkout. It extracts the host's canonical JSON hashing and its decision to reuse or append a version. Host and Portal adapters own authorization, transactions, referenced versions, and storage. The package is ready for a host adapter and has no runtime caller yet.
 
+The audit workspace exports a Kysely dialect wrapper under `/kysely`. The extraction takes its transaction lifecycle, statement instrumentation and evidence queue from GCS-SSC at commit `397623aced811c3b057cdf28205430ea28679c98`. The package uses Nano IDs for text query and transaction identifiers and leaves host schema and runtime storage configuration with the consumer. [Shared driver adoption](adr-0006-shared-kysely-audit-runtime.md)
+
 ## Build from a pinned checkout
 
 Build jobs need Git access to Portal. Git fetches the public submodule anonymously. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)

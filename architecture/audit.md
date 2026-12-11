@@ -2,6 +2,8 @@
 
 The implementation request adopts the GCS-SSC evidence model. Each app owns its database migrations, evidence audience and authorization. The shared package owns PostgreSQL row capture and the PostgreSQL execution adapter. Automated verification uses fictional records in disposable databases.
 
+[ADR 0006](adr-0006-shared-kysely-audit-runtime.md) defines the approved Kysely driver migration and the cross-app adoption checks. The sections below describe the current production runtime.
+
 ## Acceptance cases
 
 - A signed-in Portal owner enters People and profile and changes membership. The committed change records the organization, member key, old and new role and verified actor. Cancellation, denial and a failed or rolled-back change leave no committed row event. Reloading the page or retrying the action does not synthesize evidence for a no-op.
