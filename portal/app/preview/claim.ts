@@ -1,4 +1,4 @@
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import type { PreviewOption } from './options'
 
 type Phrase = PreviewOption['label']

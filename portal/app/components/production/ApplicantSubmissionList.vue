@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { readClaimAnswer } from '@gcs-ssc-portal-portail/forms'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { submissionRecordKind, submissionStateLabels, applicantEndpoint, receiptsSchema } from '~/domain/applicant-business'
 import type { ApplicantTarget, DraftSummary } from '~/domain/applicant-business'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'

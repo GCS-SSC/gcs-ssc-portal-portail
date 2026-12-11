@@ -1,5 +1,5 @@
-import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
-import { attributeTransaction, auditActor } from '@gcs-ssc-portal-portail/audit'
+import { throwApiError } from 'gcs-common-api-errors/h3'
+import { attributeTransaction, auditActor } from 'gcs-common-audit'
 import { createHash } from 'node:crypto'
 import { getHeader } from 'h3'
 import type { H3Event } from 'h3'

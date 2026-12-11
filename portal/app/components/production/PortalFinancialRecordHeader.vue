@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ApplicantPublication } from '~/domain/applicant-business'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { submissionStateLabels } from '~/domain/applicant-business'
 
 const props = defineProps<{

@@ -2,7 +2,7 @@ import typescriptParser from '@typescript-eslint/parser'
 import typescriptPlugin from '@typescript-eslint/eslint-plugin'
 import vueParser from 'vue-eslint-parser'
 import recordIdPresentation from './eslint-rules/record-id-presentation.js'
-import sharedPlugin from '@gcs-ssc-portal-portail/eslint-plugin'
+import sharedPlugin from 'gcs-common-lint'
 import requireAuthorizationGuard from './eslint-rules/authorization-policy.js'
 import approvedUiComposition from './eslint-rules/approved-ui-composition.js'
 import workspaceBoundaries from './eslint-rules/workspace-boundaries.js'
@@ -50,7 +50,7 @@ export default [
   },
   {
     files: [`${browser}.${extensions}`, `{shared,packages}/**/*.${extensions}`, `extensions/*/{app,client}/**/*.${extensions}`],
-    ignores: ['packages/gcs-common-authorization/**', 'packages/eslint-plugin/**'],
+    ignores: ['packages/gcs-common-authorization/**', 'packages/gcs-common-lint/**'],
     rules: {
       'local/no-server-secrets': 'error',
       'no-restricted-globals': ['error', {

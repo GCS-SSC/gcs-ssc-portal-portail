@@ -1,4 +1,4 @@
-import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
+import { throwApiError } from 'gcs-common-api-errors/h3'
 import { defineEventHandler, setResponseHeader } from 'h3'
 import { requireIntegrationAccess } from '../../../auth/access'
 import { getAuthDb } from '../../../auth/runtime'

@@ -13,7 +13,7 @@
 - [Administration scope](admin-scope.md): approved agency setup, delegation, forms, organization links, and routes.
 - [Administration funding](admin-funding.md) covers the catalogue, agreement context, source records, and local edits.
 - [Shared packages](shared-packages.md) covers the Git pin, build access, and reusable lint rules.
-- [Forms package](../packages/forms/README.md) documents the reusable builder, renderer, JSON utilities and Vue integration.
+- [Forms package](../packages/portal-portail-forms/README.md) documents the reusable builder, renderer, JSON utilities and Vue integration.
 - [Administration forms](admin-forms.md): local form configuration, versions, previews, and supported field types.
 - [Organization form publishing proposal](organization-form-publication.md) records the requested journey and the policy decisions needed for enforcement.
 - [Administration form designer proposals](admin-form-designer-proposals.md) records simulation decisions, test scenarios, and deferred items.

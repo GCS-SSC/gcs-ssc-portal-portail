@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { agreementCategoryPath, agreementFormPath, catalogueApi, agreementParentBreadcrumb, publicationsSchema, recordPath, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 import ApplicantCatalogueList from './ApplicantCatalogueList.vue'

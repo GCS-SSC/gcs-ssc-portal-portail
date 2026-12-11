@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { z } from 'zod'
 import { catalogueApi, publicationsSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import { organizationApi, subjectGrantRole } from '~/domain/applicant-organization'

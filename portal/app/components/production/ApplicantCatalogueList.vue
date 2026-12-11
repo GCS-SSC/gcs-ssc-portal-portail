@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import type { RecordKind } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
+import type { RecordKind } from 'portal-portail-record-ids'
 import { recordPath } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 

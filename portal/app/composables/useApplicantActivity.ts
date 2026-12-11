@@ -1,4 +1,4 @@
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { activityPath, activitySchema, submissionRecordKind, submissionStateLabels } from '~/domain/applicant-business'
 import type { ApplicantActivity } from '~/domain/applicant-business'
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readRouteId, routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import { bilingualPages, canonicalPagePath, localizedPagePath } from '../../shared/page-locales'
 import { localePathFor } from '../app/locales/common'
 

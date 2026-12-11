@@ -9,7 +9,7 @@
 
 ## GCS-SSC adoption
 
-The workspace package `@gcs-ssc-portal-portail/api-errors` implements the GCS-SSC error shape. The main entry exposes schemas, fetch decoding, and presentation with an injected translator. The `/h3` entry adapts that shape to H3 v1. Neither entry imports an app, a translation catalogue, a toast component, or an authorization policy.
+The workspace package `gcs-common-api-errors` implements the GCS-SSC error shape. The main entry exposes schemas, fetch decoding, and presentation with an injected translator. The `/h3` entry adapts that shape to H3 v1. Neither entry imports an app, a translation catalogue, a toast component, or an authorization policy.
 
 GCS-SSC can adopt the package in its workspace and retain its event-scoped translator, messages, and Vue error UI. Its server wrapper can pass the translated fallback and metadata to `throwApiError`. Its toast or page resource composables can consume `presentApiError` or `readApiError` and resolve their own translation keys. GCS-SSC’s PostgreSQL constraint mapping remains in the host. The sibling checkout is a reference for this contract.
 

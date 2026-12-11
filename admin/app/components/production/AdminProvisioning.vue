@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { adminAccess, agencyEntry, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'

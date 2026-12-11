@@ -1,5 +1,5 @@
 import { canonicalPagePath, localizedPagePath, pageLocale } from '../../../shared/page-locales'
-import { encodeRecordPath, encodeRecordQuery } from '@gcs-ssc-portal-portail/record-ids'
+import { encodeRecordPath, encodeRecordQuery } from 'portal-portail-record-ids'
 
 export function usePortalLocale() {
   const route = useRoute()

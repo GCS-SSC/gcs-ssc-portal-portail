@@ -10,7 +10,7 @@ const migrationUrl = process.env[prefix + '_MIGRATION_DATABASE_URL']
 if (!migrationUrl) throw new Error('Set ' + prefix + '_MIGRATION_DATABASE_URL to the owning migration role URL.')
 
 const directory = new URL('../' + app + '/server/', import.meta.url)
-const rowCapture = await readFile(new URL('../packages/audit/001_row_capture.sql', import.meta.url), 'utf8')
+const rowCapture = await readFile(new URL('../packages/gcs-common-audit/001_row_capture.sql', import.meta.url), 'utf8')
 const files = [{ name: 'audit/001_row_capture.sql', contents: rowCapture, sql: rowCapture }]
 for (const owner of ['auth', 'database']) {
   const folder = new URL(owner + '/migrations/', directory)

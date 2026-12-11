@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
 import { agreements } from '../app/fixtures/agreements'
 import { designedAgreementFormId, designedAgreementId } from '../app/fixtures/designed-forms'
 import { fundingOpportunities } from '../app/fixtures/funding'

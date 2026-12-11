@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SurveyColumnFilters } from '@gcs-ssc-portal-portail/forms/components'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { agreementFollowUpsSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 import ApplicantResourceNotice from './ApplicantResourceNotice.vue'

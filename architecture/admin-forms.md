@@ -34,21 +34,21 @@ The [Administration scope](admin-scope.md) approves local form development and r
 
 ## App-owned runtime and financial fields
 
-- The [forms package](../packages/forms/README.md) owns the captured schema-v6 runtime, authoring controls and respondent renderer. Admin supplies the current locale, audience choices and financial fixtures through its editor adapter. The package retains the upstream MIT license and provenance.
+- The [forms package](../packages/portal-portail-forms/README.md) owns the captured schema-v6 runtime, authoring controls and respondent renderer. Admin supplies the current locale, audience choices and financial fixtures through its editor adapter. The package retains the upstream MIT license and provenance.
 - Admin independently declares official `@gcds-core/components` 1.7.0 and Zod 4.6.7. The local GCDS renderer, form state, publication, and permissions remain outside the headless library.
 - `designerSurveySchema.safeParse` validates structure and references. Domain validation also checks the supported catalogue, source consistency, stable identity allocation, and `financialConfigurationReady`; the definition schema alone permits incomplete financial categories.
 - Claim configures allowed budget combinations, reporting periods, final-claim status, and repeatable expense rows. Forecast configuration chooses 12 monthly or four quarterly periods. Cadence changes the blank answer shape, periods, labels, answer-length validation, and preview together.
 - The editor selects all/staff/supplies budget scope and mandatory/advisory balance enforcement. Currency, allocation, prior claims, source identity, and source timestamp remain the captured read-only fictional GCS values.
 - The manual financial fixture is a detached immutable capture of `908` for `904`. Other agencies use a separately identified, deterministic fictional financial capture. Forms imports no linking state. Changing an organization link never rewrites a form's financial snapshot.
 - Exact BigInt minor-unit arithmetic distinguishes blank, invalid, and explicit zero. Recipient answer strings accept a comma or period decimal marker, at most two fractional digits, and no thousands separators. Canonical financial configuration retains dot-only parsing.
-- [Financial presentation](../packages/forms/src/preview-presentation.ts) formats limit messages for Preview language and each field's configured currency. It adapts display text only; canonical issues, raw answer strings, definitions, and published snapshots remain unchanged.
+- [Financial presentation](../packages/portal-portail-forms/src/preview-presentation.ts) formats limit messages for Preview language and each field's configured currency. It adapts display text only; canonical issues, raw answer strings, definitions, and published snapshots remain unchanged.
 - The earlier temporary browser prototype's monthly/dot-only limitation is historical. It is not the current TypeScript runtime's support contract.
 
 ## Preview and independent language
 
 - `/forms/:id` retains form identity beside Configure, Preview, Save, Publish, and revision history. Configure and Preview preserve the working definition; changing the definition invalidates its previous preview session.
 - An explicit Preview language choice starts from the header language when a form opens, then remains independent. The respondent subtree uses that choice for authored title/prompts, native control text, validation, dates, amounts, and financial messages. Header-language and same-record mode changes retain the choice and answers.
-- [Preview](../packages/forms/src/components/FormPreview.vue) steps through designed pages, exits, and confirmation. It uses the actual resolver and answer validator for the selected working definition or pinned revision. Hidden required fields do not produce visible required errors. Test answers are local and are never saved as recipient submissions or sent.
+- [Preview](../packages/portal-portail-forms/src/components/FormPreview.vue) steps through designed pages, exits, and confirmation. It uses the actual resolver and answer validator for the selected working definition or pinned revision. Hidden required fields do not produce visible required errors. Test answers are local and are never saved as recipient submissions or sent.
 - Restart, a different form/revision, or a changed definition clears preview answers and selected attachment metadata. Changing only Preview language preserves them. Attachment selection keeps name, size, media type, and local ID temporarily, clears the transient file selection, and retains no file bytes or upload.
 - Publication captures definitions and attachment policy, not Preview answers or metadata. Existing submitted definition/answer/attachment snapshots in the separate Portal remain independent.
 

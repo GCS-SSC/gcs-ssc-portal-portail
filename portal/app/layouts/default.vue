@@ -3,7 +3,7 @@ import { canonicalPagePath } from '../../../shared/page-locales'
 import { agreementParentBreadcrumb, recordPath } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'
 import { applicantOrganizations, organizationsApi, organizationsSchema, peopleSection } from '~/domain/applicant-organization'
-import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId } from 'portal-portail-record-ids'
 
 const route = useRoute()
 const router = useRouter()

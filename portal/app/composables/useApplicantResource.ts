@@ -1,4 +1,4 @@
-import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
+import { readApiError } from 'gcs-common-api-errors'
 import type { ZodType } from 'zod'
 
 export function useApplicantResource<T>(url: MaybeRefOrGetter<string | undefined>, schema: ZodType<T>) {

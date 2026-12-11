@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import FundingResults from '~/components/funding/FundingResults.vue'
 import { agencyBusinessPath, bilingualName } from '~/domain/production'
 import { productionCopy } from '~/locales/production'

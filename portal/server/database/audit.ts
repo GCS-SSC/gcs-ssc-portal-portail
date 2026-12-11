@@ -1,5 +1,5 @@
-import { auditActor, auditRequestId } from '@gcs-ssc-portal-portail/audit'
-import { createAccessSink, createAuditedPool } from '@gcs-ssc-portal-portail/audit/pg'
+import { auditActor, auditRequestId } from 'gcs-common-audit'
+import { createAccessSink, createAuditedPool } from 'gcs-common-audit/pg'
 import { useEvent } from 'nitropack/runtime'
 import type { PoolConfig } from 'pg'
 

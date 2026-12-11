@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../../shared/page-locales'
 import { nanoid } from 'nanoid'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { createFormDefinition, validateDefinition } from '~/domain/forms'

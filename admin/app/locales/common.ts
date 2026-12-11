@@ -1,5 +1,5 @@
 import { canonicalPagePath, localizedPagePath } from '../../../shared/page-locales'
-import { encodeRecordPath, routeRecordId, recordQueryKind } from '@gcs-ssc-portal-portail/record-ids'
+import { encodeRecordPath, routeRecordId, recordQueryKind } from 'portal-portail-record-ids'
 
 export type Locale = 'en' | 'fr'
 

@@ -1,6 +1,6 @@
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
-import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { routeRecordId } from 'portal-portail-record-ids'
 import { Pool } from 'pg'
 
 const { TEST_PORTAL_ORIGIN: origin, TEST_ADMIN_ORIGIN: adminOrigin, ADMIN_MIGRATION_DATABASE_URL: adminUrl,

@@ -1,4 +1,4 @@
-import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
+import { inheritTransactionAttribution } from 'gcs-common-audit'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { submissionStatus } from '../../app/domain/submission-status'

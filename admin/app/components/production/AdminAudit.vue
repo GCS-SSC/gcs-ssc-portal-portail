@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId, readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
 import { auditRecordReferences } from '~/domain/audit-record-references'
 import { z } from 'zod'
 import { auditFilters, auditTransactionOutcomes, validAuditDates } from '../../../shared/audit-filters'

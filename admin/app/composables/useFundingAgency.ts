@@ -1,4 +1,4 @@
-import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId } from 'portal-portail-record-ids'
 
 export function useFundingAgency() {
   const route = useRoute()

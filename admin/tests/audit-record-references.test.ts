@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { auditRecordReferences } from '../app/domain/audit-record-references'
 
 test('renders tracked keys as references without changing revision and status values', () => {

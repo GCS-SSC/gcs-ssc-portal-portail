@@ -1,4 +1,4 @@
-import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId } from 'portal-portail-record-ids'
 import { defineEventHandler, getQuery, setResponseHeader } from 'h3'
 import { requireAdminAccess } from '../../../../../auth/access'
 import { getAuthDb } from '../../../../../auth/runtime'

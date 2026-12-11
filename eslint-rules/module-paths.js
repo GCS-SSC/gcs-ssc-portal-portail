@@ -1,6 +1,6 @@
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { memberName } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
+import { memberName } from 'gcs-common-lint/syntax'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 

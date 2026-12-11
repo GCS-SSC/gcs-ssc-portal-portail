@@ -1,5 +1,5 @@
-import { createAuthorizationGuard } from '@gcs-ssc-portal-portail/eslint-plugin'
-import { memberName, propertyName, staticString } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
+import { createAuthorizationGuard } from 'gcs-common-lint'
+import { memberName, propertyName, staticString } from 'gcs-common-lint/syntax'
 import { resolveModule, sourcePath } from './module-paths.js'
 
 const routePattern = /^(admin|portal)\/server\/(api|routes)\/(.+)$/

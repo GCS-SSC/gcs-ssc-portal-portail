@@ -1,6 +1,6 @@
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
-import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { routeRecordId } from 'portal-portail-record-ids'
 import { seedLargeCatalogue } from '../../scripts/testing/catalogue-scale-fixture'
 
 const { TEST_ADMIN_ORIGIN, DEMO_PASSWORD, ADMIN_MIGRATION_DATABASE_URL, PORTAL_MIGRATION_DATABASE_URL } = process.env

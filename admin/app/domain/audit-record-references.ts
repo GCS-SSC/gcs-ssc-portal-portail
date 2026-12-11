@@ -1,5 +1,5 @@
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
-import type { RecordKind } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
+import type { RecordKind } from 'portal-portail-record-ids'
 
 const primaryKinds: Record<string, RecordKind> = {
   'public.admin_agency': 'agency',

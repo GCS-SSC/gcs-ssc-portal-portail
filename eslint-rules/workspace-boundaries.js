@@ -1,21 +1,20 @@
 import { isBuiltin } from 'node:module'
 import { apps, authorizationPackage, isWithin, resolveModule, sourcePath, visitModuleSources } from './module-paths.js'
-import { staticString } from '@gcs-ssc-portal-portail/eslint-plugin/syntax'
+import { staticString } from 'gcs-common-lint/syntax'
 
 const scope = '@gcs-ssc-portal-portail/'
-const serverPackages = ['pg', 'pg-native', 'pg-pool', 'kysely', 'postgres', 'h3', 'nitropack']
+const serverPackages = ['pg', 'pg-native', 'pg-pool', 'kysely', 'postgres', 'h3', 'nitropack', 'gcs-common-lint', 'gcs-common-audit', 'gcs-common-api-errors/h3']
 
 export const isBrowserSource = path => {
   const [owner, directory, surface] = path.split('/')
-  if (isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/gcs-common-authorization') || isWithin(path, 'packages/audit') ||
-    isWithin(path, 'packages/eslint-plugin') || isWithin(path, 'packages/api-errors/server') || isWithin(path, 'packages/api-errors/tests')) return false
+  if (isWithin(path, 'packages/gcs-common-lint') || isWithin(path, 'packages/gcs-common-authorization') || isWithin(path, 'packages/gcs-common-audit') ||
+    isWithin(path, 'packages/gcs-common-api-errors/server') || isWithin(path, 'packages/gcs-common-api-errors/tests')) return false
   if (owner === 'packages' || owner === 'shared') return true
   if (owner === 'extensions') return ['app', 'client'].includes(surface)
   return apps.has(owner) && ['app', 'shared'].includes(directory)
 }
 
-const isServerModule = specifier => isWithin(specifier, scope + 'eslint-plugin') || isWithin(specifier, scope + 'audit') || isWithin(specifier, scope + 'api-errors/h3') ||
-  isWithin(specifier, scope + 'eslint-plugin') || isBuiltin(specifier) || specifier.startsWith('node:') ||
+const isServerModule = specifier => isBuiltin(specifier) || specifier.startsWith('node:') ||
   isWithin(specifier, '#server') || isWithin(specifier, '#internal/nitro') ||
   isWithin(specifier, '@gcs-ssc/extensions/server') ||
   serverPackages.some(name => isWithin(specifier, name)) ||
@@ -38,7 +37,7 @@ export default {
     const [owner, directory] = path.split('/')
     const browser = isBrowserSource(path)
     const policy = isWithin(path, 'packages/gcs-common-authorization')
-    const forms = isWithin(path, 'packages/forms')
+    const forms = isWithin(path, 'packages/portal-portail-forms')
     const adapter = apps.has(owner) && path === `${owner}/server/auth/access.ts`
 
     return visitModuleSources(node => {

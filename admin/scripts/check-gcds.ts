@@ -89,7 +89,7 @@ const targets = process.argv.slice(2)
 if (!targets.length) targets.push(
   fileURLToPath(new URL('../app/', import.meta.url)),
   fileURLToPath(new URL('../../shared/components/', import.meta.url)),
-  fileURLToPath(new URL('../../packages/forms/src/components/', import.meta.url)),
+  fileURLToPath(new URL('../../packages/portal-portail-forms/src/components/', import.meta.url)),
 )
 const files = new Set<string>()
 for (const target of targets) {

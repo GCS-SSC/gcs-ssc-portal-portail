@@ -76,7 +76,7 @@ const invalid = [
   ['Cross-app type re-export', 'portal/app/ex.ts', "export type { Row } from '@gcs-ssc-portal-portail/admin/app/domain/report'", workspace],
   ['Cross-app Nuxt alias escape', 'admin/app/ex.ts', "const mod = import('~~/../portal/app/domain/report')", workspace],
   ['Shared component escapes the consuming app', 'shared/components/Example.vue', `<script setup lang="ts">import type { Row } from '~~/../portal/app/domain/report'</script>`, workspace],
-  ['Forms package cannot use Nuxt aliases', 'packages/forms/src/example.ts', "import { useLocale } from '#imports'", workspace],
+  ['Forms package cannot use Nuxt aliases', 'packages/portal-portail-forms/src/example.ts', "import { useLocale } from '#imports'", workspace],
   ['A package reaches through to another package source', 'packages/library/src/ex.ts', "import { authorize } from '../../authorization/src'", workspace],
   ['Extension reaches into the Admin app', 'extensions/gcs-ssc-portal/server/ex.ts', "import x from '../../../admin/server/auth/runtime'", workspace],
   ['Import from the sibling GCS-SSC checkout', 'portal/app/ex.ts', "import x from '../../../gcs-ssc/shared/types'", upstream],
@@ -86,8 +86,8 @@ const invalid = [
   ['Browser uses a TS import-type expression for a server module', 'portal/app/ex.ts', "type Db = import('../server/auth/runtime').Db", server],
   ['Browser uses TypeScript import equals to load PostgreSQL', 'portal/app/ex.cts', "import pg = require('pg')", server],
   ['Browser imports Kysely', 'portal/app/ex.ts', "import { Kysely } from 'kysely'", server],
-  ['Browser cannot import the lint package', 'portal/app/ex.ts', "import { runCommentInventory } from '@gcs-ssc-portal-portail/eslint-plugin/comments'", server],
-  ['Browser cannot import the audit adapter', 'admin/app/domain/audit.ts', "import { createAuditedPool } from '@gcs-ssc-portal-portail/audit/pg'", server],
+  ['Browser cannot import the lint package', 'portal/app/ex.ts', "import { runCommentInventory } from 'gcs-common-lint/comments'", server],
+  ['Browser cannot import the audit adapter', 'admin/app/domain/audit.ts', "import { createAuditedPool } from 'gcs-common-audit/pg'", server],
   ['Browser glob loads server files', 'portal/app/ex.ts', "const files = import.meta.glob(['./*.ts', '../server/**/*.ts'])", server],
   ['Browser requires a Node built-in', 'portal/app/ex.cjs', "const fs = require('node:fs')", server],
   ['Browser imports server Better Auth', 'portal/app/ex.ts', "import { betterAuth } from 'better-auth'", server],
@@ -152,7 +152,7 @@ const presentation = message => ['local/record-id-presentation', message]
 test('record link helpers, typed IDs, collection links and reference labels pass', () => check(
   'portal/app/components/Example.vue',
   `<script setup lang="ts">
-    import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+    import { displayRecordId } from 'portal-portail-record-ids'
     router.replace(portalPath('/agreements/' + record.id))
   </script><template>
     <NuxtLink :to="portalPath('/forms/' + record.formId)">{{ displayRecordId('form', record.formId) }}</NuxtLink>
@@ -308,10 +308,10 @@ test('browser links use localized pages and translated detail paths retain ID ch
 })
 
 test('the error decoder is browser-safe and the H3 adapter stays server-only', async () => {
-  await check('portal/app/domain/errors.ts', "import { readApiError } from '@gcs-ssc-portal-portail/api-errors'")
-  await check('portal/app/domain/errors.ts', "import { createApiError } from '@gcs-ssc-portal-portail/api-errors/h3'",
+  await check('portal/app/domain/errors.ts', "import { readApiError } from 'gcs-common-api-errors'")
+  await check('portal/app/domain/errors.ts', "import { createApiError } from 'gcs-common-api-errors/h3'",
     [['local/workspace-boundaries', 'server']])
-  await check('packages/api-errors/index.ts', "export { createApiError } from './server/h3'",
+  await check('packages/gcs-common-api-errors/index.ts', "export { createApiError } from './server/h3'",
     [['local/workspace-boundaries', 'server']])
-  await check('packages/api-errors/server/h3.ts', "import { createError } from 'h3'")
+  await check('packages/gcs-common-api-errors/server/h3.ts', "import { createError } from 'h3'")
 })

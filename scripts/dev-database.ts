@@ -38,7 +38,7 @@ export async function localDevDatabase(root: string, seed: boolean) {
   const accessPsql = ['exec', '-i', access, 'psql', '-v', 'ON_ERROR_STOP=1', '-q', '-U', 'postgres']
   const schemaInstalled = await docker([...accessPsql, '-Atc', "SELECT to_regclass('audit.access_event') IS NOT NULL"])
   if (schemaInstalled === 'f') {
-    const schema = await Bun.file(resolve(root, 'packages/audit/access.sql')).text()
+    const schema = await Bun.file(resolve(root, 'packages/gcs-common-audit/access.sql')).text()
     const grants = await Bun.file(resolve(root, 'scripts/testing/grant-access-runtime.sql')).text()
     await docker([...accessPsql, '--single-transaction', '-f', '-'], schema + '\n' + grants)
   }

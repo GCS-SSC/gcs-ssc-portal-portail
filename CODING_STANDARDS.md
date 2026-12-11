@@ -5,7 +5,7 @@ Use the [agent guide](AGENTS.md) for repository workflow and the [architecture i
 ## Workspace and runtime ownership
 
 - Admin and Portal own their routes, server modules, shells, fixtures, and builds. Exchange production data through the documented database and integration contracts. Import workspace packages through their exported entry points. Keep sibling checkout paths and GCS-SSC internals out of the build. The extension uses the public GCS-SSC SDK. [App boundaries](architecture/app-boundaries.md)
-- Keep shared presentation helpers and browser-safe authorization contracts in root `shared/`. Import form controls and schema utilities from the [forms package](packages/forms/README.md). Keep the package portable with explicit Vue imports and local dependencies. Keep state, fixtures, and credentials with their owners.
+- Keep shared presentation helpers and browser-safe authorization contracts in root `shared/`. Import form controls and schema utilities from the [forms package](packages/portal-portail-forms/README.md). Keep the package portable with explicit Vue imports and local dependencies. Keep state, fixtures, and credentials with their owners.
 - Read credentials in server code and use the documented database roles. Browser code uses public configuration and client SDK entry points. Keep infrastructure secrets, connection strings, authorization policy, and server-only packages out of client imports and serialized config. Keep secrets, credential-bearing request data, and submission answers out of logs. [Production runtime](architecture/production-runtime.md)
 
 ## Authorization and API boundaries

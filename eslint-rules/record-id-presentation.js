@@ -1,4 +1,4 @@
-import { displayRecordId, recordQueryKind } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId, recordQueryKind } from 'portal-portail-record-ids'
 import { canonicalPagePath, isCanonicalPageSection, localizedPagePath, pageLocale } from '../shared/page-locales.ts'
 
 const retiredRoute = /^\/preview\/journey(?:[/?#]|$)/

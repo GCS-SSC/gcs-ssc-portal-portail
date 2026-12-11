@@ -1,6 +1,6 @@
 import { submissionStatus } from '../../app/domain/submission-status'
 import { isIntegrationStatusLabel } from '../../../shared/integration-status'
-import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
+import { inheritTransactionAttribution } from 'gcs-common-audit'
 import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'

@@ -1,6 +1,6 @@
 import { pageUrl } from './helpers/page-url'
 import { nanoid } from 'nanoid'
-import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { routeRecordId } from 'portal-portail-record-ids'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 

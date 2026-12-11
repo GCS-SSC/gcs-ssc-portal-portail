@@ -1,5 +1,5 @@
 import { subjectGrantRole } from './applicant-organization'
-import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
+import { readApiError } from 'gcs-common-api-errors'
 import { z } from 'zod'
 import type { InjectionKey, ShallowRef } from 'vue'
 import { answersSchema, financialConfigSchema, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'

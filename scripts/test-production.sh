@@ -107,7 +107,7 @@ for attempt in {1..50}; do
   if docker exec "$access_container" pg_isready --host 127.0.0.1 --username postgres >/dev/null; then break; fi
   sleep 0.2
 done
-docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < packages/audit/access.sql
+docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < packages/gcs-common-audit/access.sql
 docker exec -i "$access_container" psql -v ON_ERROR_STOP=1 -q -U postgres < scripts/testing/grant-access-runtime.sql
 export ADMIN_ACCESS_LOG_DATABASE_URL="postgres://admin_audit_writer:admin-audit-writer-test@127.0.0.1:$access_port/postgres"
 export PORTAL_ACCESS_LOG_DATABASE_URL="postgres://portal_audit_writer:portal-audit-writer-test@127.0.0.1:$access_port/postgres"

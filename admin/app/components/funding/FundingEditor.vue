@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../../shared/page-locales'
-import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId, displayRecordId } from 'portal-portail-record-ids'
 import { CatalogueBrowse } from '#components'
 import FundingResults from './FundingResults.vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'

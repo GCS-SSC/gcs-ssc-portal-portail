@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import { allocatedDraftId, agreementCategoryPath, recordPath, applicantEndpoint, applicantStatus, draftSchema, draftSummariesSchema, publicationSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'

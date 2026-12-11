@@ -1,5 +1,5 @@
 import type { PortalRole } from '../../../shared/auth/portal'
-import type { ApiErrorDetail } from '@gcs-ssc-portal-portail/api-errors'
+import type { ApiErrorDetail } from 'gcs-common-api-errors'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { defineEventHandler, getQuery } from 'h3'

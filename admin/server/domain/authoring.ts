@@ -1,5 +1,5 @@
 import { streamFinancialForms } from './stream-financial-forms'
-import { inheritTransactionAttribution } from '@gcs-ssc-portal-portail/audit'
+import { inheritTransactionAttribution } from 'gcs-common-audit'
 import { createHash } from 'node:crypto'
 import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'

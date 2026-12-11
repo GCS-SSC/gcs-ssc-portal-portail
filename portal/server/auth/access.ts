@@ -1,4 +1,4 @@
-import { throwApiError } from '@gcs-ssc-portal-portail/api-errors/h3'
+import { throwApiError } from 'gcs-common-api-errors/h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { createAuthorizationService } from 'gcs-common-authorization'

@@ -1,4 +1,4 @@
-import { throwApiError as fail, validationDetails } from '@gcs-ssc-portal-portail/api-errors/h3'
+import { throwApiError as fail, validationDetails } from 'gcs-common-api-errors/h3'
 import { getHeader, getRouterParam } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'

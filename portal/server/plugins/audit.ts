@@ -1,4 +1,4 @@
-import { auditRequestId } from '@gcs-ssc-portal-portail/audit'
+import { auditRequestId } from 'gcs-common-audit'
 import { setHeader } from 'h3'
 import { defineNitroPlugin } from 'nitropack/runtime'
 import { closeAccessLog } from '../database/audit'

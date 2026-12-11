@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { readRouteId, displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId, displayRecordId } from 'portal-portail-record-ids'
 import FundingResults from '~/components/funding/FundingResults.vue'
 import AdminFormAuthoring from './AdminFormAuthoring.vue'
 import AdminFundingFolders from './AdminFundingFolders.vue'

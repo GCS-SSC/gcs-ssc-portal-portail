@@ -1,6 +1,6 @@
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
-import { routeRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { routeRecordId } from 'portal-portail-record-ids'
 
 const origin = process.env.TEST_ADMIN_DEV_ORIGIN
 test.skip(!origin, 'Requires an Administration dev server launched with --seed')

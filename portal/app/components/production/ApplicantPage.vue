@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../../shared/page-locales'
-import { readRouteId } from '@gcs-ssc-portal-portail/record-ids'
+import { readRouteId } from 'portal-portail-record-ids'
 import { submissionRecordKind, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantSubject } from '~/domain/applicant-business'
 import { applicantOrganizations } from '~/domain/applicant-organization'

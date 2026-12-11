@@ -12,7 +12,7 @@
 
 ## Definitions and runtime
 
-- The [forms package](../packages/forms/README.md) owns the browser-safe schema-v6 runtime and respondent renderer. Portal supplies definitions, answers, record context and persistence.
+- The [forms package](../packages/portal-portail-forms/README.md) owns the browser-safe schema-v6 runtime and respondent renderer. Portal supplies definitions, answers, record context and persistence.
 - Runtime imports stay inside Portal. The sibling runtime and Administration designer UI are not runtime dependencies.
 - Custom form definitions combine ordinary questions, conditional content, repeating groups, Claim and Forecast field types, and attachment metadata.
 - A bundle owns an ordered array of form definitions and one subject. Each form's answer map uses stable question identifiers; financial values remain serialized draft strings.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId } from '@gcs-ssc-portal-portail/record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { agencyBusinessPath, publicationStatus } from '~/domain/production'
 import type { PortalOrganization, PublicationEntry, PublicationStatus } from '~/domain/production'

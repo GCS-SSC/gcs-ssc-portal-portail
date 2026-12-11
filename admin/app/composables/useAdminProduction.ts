@@ -1,4 +1,4 @@
-import { readApiError } from '@gcs-ssc-portal-portail/api-errors'
+import { readApiError } from 'gcs-common-api-errors'
 import { z } from 'zod'
 import { adminProfile } from '~/domain/production'
 
