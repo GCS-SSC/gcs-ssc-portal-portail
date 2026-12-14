@@ -110,20 +110,6 @@ async function start() {
         </li>
       </ul>
     </template>
-    <template v-if="publication.nativeApplications?.length">
-      <gcds-heading tag="h2">{{ t('Agency-shared applications', 'Demandes partagées par l’organisme') }}</gcds-heading>
-      <ul>
-        <li v-for="entry in publication.nativeApplications" :key="entry.id">
-          <p>{{ t('Intake reference', 'Référence de la demande') }} {{ displayRecordId('intake', entry.id) }}</p>
-          <SubmissionIndicators :state-label="t('Shared by the agency', 'Partagée par l’organisme')"
-            :status-label="entry.status?.label[locale]" :colour="entry.status?.colour"
-            :terminal-label="entry.status?.terminal ? t('Terminal', 'Final') : undefined" />
-          <p>{{ t('Shared on', 'Partagée le') }}
-            <time :datetime="entry.sharedAt">{{ new Date(entry.sharedAt).toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' }) }}</time>
-          </p>
-        </li>
-      </ul>
-    </template>
     <ApplicantSubmissionList :target="{ ...target, agencyId: publication.agencyId }" :workspace-path="workspacePath"
       :drafts="financial ? drafts : undefined" />
   </template>

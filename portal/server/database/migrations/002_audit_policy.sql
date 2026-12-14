@@ -1,3 +1,8 @@
+SELECT audit.track_table('business.links', 'agency_id', ARRAY['agency_id', 'link_id', 'revision'], ARRAY['active']);
+SELECT audit.track_table('business.forms', 'agency_id', ARRAY['agency_id', 'form_id', 'revision'], ARRAY[]::text[]);
+SELECT audit.track_table('business.contexts', 'agency_id', ARRAY['agency_id', 'context_id', 'revision'], ARRAY[]::text[]);
+SELECT audit.track_table('business.other_form_categories', 'agency_id', ARRAY['agency_id', 'id'], ARRAY[]::text[]);
+SELECT audit.track_table('business.funding_records', 'agency_id', ARRAY['agency_id', 'id', 'revision'], ARRAY[]::text[]);
 SELECT audit.track_table('public.portal_organization', 'id', ARRAY['id'], ARRAY[]::text[]);
 SELECT audit.track_table('public.portal_membership', 'organization_id', ARRAY['organization_id', 'user_id'], ARRAY['role']);
 SELECT audit.track_table('public.portal_subject_grant', 'organization_id', ARRAY['organization_id', 'user_id', 'agency_id', 'kind', 'record_id', 'subject'], ARRAY['role']);
@@ -14,5 +19,5 @@ $$;
 
 REVOKE ALL ON FUNCTION audit.submission_organization(jsonb) FROM PUBLIC;
 
-SELECT audit.track_table('business.exports', NULL, ARRAY['sequence'], ARRAY['revision', 'kind'], 'audit.submission_organization(jsonb)');
+SELECT audit.track_table('business.submission_evidence', NULL, ARRAY['submission_id', 'revision'], ARRAY[]::text[], 'audit.submission_organization(jsonb)');
 SELECT audit.track_table('business.follow_ups', NULL, ARRAY['submission_id', 'sequence'], ARRAY['revision'], 'audit.submission_organization(jsonb)');

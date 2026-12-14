@@ -1,6 +1,10 @@
 GRANT USAGE ON SCHEMA public, business TO portal_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, business TO portal_runtime;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public, business TO portal_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO portal_runtime;
+GRANT SELECT (agency_id, id, sequence, organization_id, context_id, payload) ON business.resolved_publications TO portal_runtime;
+GRANT SELECT ON business.submission_lifecycle TO portal_runtime;
+GRANT SELECT, INSERT, UPDATE ON business.drafts, business.submissions TO portal_runtime;
+GRANT SELECT, INSERT ON business.submission_evidence, business.follow_ups TO portal_runtime;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO portal_runtime;
 GRANT USAGE ON SCHEMA public TO portal_publisher;
 GRANT USAGE ON SCHEMA audit TO admin_portal_audit_reader;
 GRANT SELECT ON audit.change_event TO admin_portal_audit_reader;

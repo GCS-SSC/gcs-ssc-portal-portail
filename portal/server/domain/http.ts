@@ -7,8 +7,6 @@ import { isDeepStrictEqual } from 'node:util'
 export const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 export const revision = z.number().int().positive().max(2147483647)
 export const sequence = z.number().int().nonnegative().max(2147483647)
-export const cursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
-  .refine(value => BigInt(value) <= 9223372036854775807n)
 
 export { fail }
 

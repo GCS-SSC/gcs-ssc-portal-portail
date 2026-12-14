@@ -22,7 +22,7 @@ const command = shallowRef<{ key: string; id: string }>()
 const entries = computed(() => data.value?.entries.filter(entry => entry.revision === props.receipt.revision && (!props.followUpId
   || (props.from === 'communications' && 'threadId' in entry.payload && entry.payload.threadId === props.followUpId)
   || (props.from === 'revisions' && 'returnId' in entry.payload && entry.payload.returnId === props.followUpId))) ?? [])
-const current = computed(() => !props.receipt.terminal && data.value?.canRespond && data.value.revision === props.receipt.revision && Boolean(data.value?.nativeId && data.value?.nativeSubmissionId))
+const current = computed(() => !props.receipt.terminal && data.value?.canRespond && data.value.revision === props.receipt.revision)
 const latestReturns = computed(() => {
   const records = new Map<string, number>()
   for (const entry of entries.value) if ('returnId' in entry.payload) records.set(entry.payload.returnId, entry.sequence)
@@ -70,9 +70,9 @@ async function perform(write: () => Promise<void>) {
 
 function send(action: ApplicantFollowUpAction) {
   const fence = data.value
-  if (!fence?.nativeId || !fence.nativeSubmissionId || !current.value) return
-  const { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId } = fence
-  const body = { revision, sequence, linkId, linkRevision, nativeId, nativeSubmissionId, ...action }
+  if (!fence || !current.value) return
+  const { revision, sequence, linkId, linkRevision } = fence
+  const body = { revision, sequence, linkId, linkRevision, ...action }
   const key = JSON.stringify(body)
   if (command.value?.key !== key) command.value = { key, id: `command-${nanoid()}` }
   const commandId = command.value.id

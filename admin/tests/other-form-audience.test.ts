@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { audience, selectOtherFormAudience } from '../server/domain/other-form-audience'
 
-const first = { contextId: '10', connectionId: null, number: 'FY-10', programId: 'p1', streamId: 's1', link: '1' }
+const first = { contextId: '10', number: 'FY-10', programId: 'p1', streamId: 's1', link: '1' }
 const joint = { ...first, link: '2' }
 const second = { ...first, contextId: '20', number: 'FY-20', streamId: 's2', link: '3' }
 const third = { ...second, contextId: '30', number: 'FY-30', programId: 'p2', link: '4' }
@@ -23,7 +23,7 @@ describe('Other forms audience', () => {
 
   test('rejects the whole batch for unknown or ambiguous numbers and rejects invalid requests', () => {
     expect(selectOtherFormAudience(agreements, { kind: 'agreements', numbers: ['FY-10', 'unknown'] })).toBeUndefined()
-    expect(selectOtherFormAudience([...agreements, { ...first, connectionId: 'other' }],
+    expect(selectOtherFormAudience([...agreements, { ...first, contextId: '40' }],
       { kind: 'agreements', numbers: ['FY-10'] })).toBeUndefined()
     expect(audience.safeParse({ kind: 'agreements', numbers: [] }).success).toBe(false)
     expect(audience.safeParse({ kind: 'agreements', numbers: [' '] }).success).toBe(false)

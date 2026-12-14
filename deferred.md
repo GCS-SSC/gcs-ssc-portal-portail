@@ -1,20 +1,8 @@
 # Deferred work
 
-This backlog records pending host work and form designer follow-ups. The approved [initial integration scope](architecture/gcs-integration-flow.md) includes current-state sync, verified links, financial receipts, and Funding Intake.
+## External exchange
 
-## GCS-SSC host and SDK
-
-GCS publishes complete Opportunity and Agreement snapshots and imports Claim, Forecast, and Intake receipts through the scoped integration API. The connector retains staged evidence while delivery is pending. [Current exchange](architecture/gcs-integration-flow.md).
-
-| Capability | Remaining work |
-| --- | --- |
-| Paged context publication and recovery | Accept larger complete snapshots and additional host record types. Add a recovery contract if the durable submission cursor expires. |
-| Verified Proponent links | Add scoped GCS candidate search and link commands with agency-wide uniqueness and audited correction. |
-| Financial attachments | Define native record attachment transfer for authorized requests, replies and upload-question answers. Keep private files inside GCS. |
-| General agreement forms | Keep submitted evidence in GCS extension-owned storage. Add a GCS view for this evidence in a later release. |
-| Funding Intake | Complete the Portal exchange for applicant Requests, attachments, returns, and resubmissions. [Intake lifecycle](architecture/gcs-integration-flow.md#review-and-revise-a-funding-application). |
-
-The updated host and SDK expose financial request projection, reply delivery and return pickup. Live pickup rechecks the exact current return and moves it to Proponent Editing before the connector confirms it in Portal. Hosts without the follow-up operations keep exchanges queued for retry. The host still needs to supply the applicant-visible reviewer display name as `reviewerName` in `information-requested` and `return-offered` projections. The extension and Admin accept and preserve that name when supplied. Previously imported events without attribution remain unnamed.
+The manual-only decision supersedes the earlier [integration requirements](architecture/implementation-evidence.md). External catalogue synchronization, verified external identities, native Intake, Claim and Forecast imports, acknowledgments, shared badges, reviewer exchanges and attachment transfer are deferred. Neither app requires a host or SDK. The [connection check](architecture/app-boundaries.md#http-api-v1) grants no business access.
 
 ## Form designer parity
 

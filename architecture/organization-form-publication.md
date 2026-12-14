@@ -6,8 +6,8 @@ The requested journey lets an agency editor design and publish a form for an org
 
 - An authorized agency editor opens an organization form in the Admin Forms library, selects an organization within the agency's authorized audience, and creates or edits a draft. Leaving before saving discards edits. Saving makes the draft available to resume.
 - The editor publishes the exact saved draft with the selected submission types. The editor can select claims, forecasts, funding applications, and agreement forms. An empty selection means the form is optional. The published snapshot pins the form definition, target organization, agency, and selected types. Editing the working draft leaves the published snapshot available until a later publication succeeds.
-- Publishing identical content and settings reuses the current version. Publishing a changed definition or selection creates a new version. A stale draft, invalid form, or denied organization fails before publication. Retry after a lost response or interrupted delivery without appending a duplicate version.
-- The Admin database owns authoring and publication history. Deliver an immutable snapshot to Portal through its restricted publishing role. Portal uses its local published snapshot to serve forms and evaluate required submissions.
+- Publishing identical content and settings reuses the current version. Publishing a changed definition or selection creates a new version. A stale draft, invalid form, or denied organization fails before publication. Retry after a lost response or interrupted transaction without appending a duplicate version.
+- The Admin app authors and publishes through its restricted role in the shared Portal database. Portal uses published revision references to serve forms and evaluate required submissions.
 
 ## Complete the form and submit
 

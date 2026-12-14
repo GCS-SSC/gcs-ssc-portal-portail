@@ -33,7 +33,7 @@ for (const app of ['admin', 'portal'] as const) {
         await demoMigration(app, password).up(db)
       }
       if (local) {
-        if (app === 'admin' && !result.rows.length) await seedManualCatalogue(db)
+        if (app === 'portal' && !result.rows.length) await seedManualCatalogue(db)
         const hash = await hashPassword(password)
         const marker = 'fixtures/' + app + '-personas-v1'
         const personas = await sql`INSERT INTO migrations.applied (name, checksum)

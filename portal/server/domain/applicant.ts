@@ -12,10 +12,9 @@ import { requireSameOrigin } from '../auth/request'
 import { getAuthDb } from '../auth/runtime'
 import { lock, transaction } from '../database/transaction'
 import { body, exact, fail, id, param, parse, revision, sequence } from './http'
-import { publication, runLimitReached, sharedApplications, subject } from './publication'
+import { publication, runLimitReached, subject } from './publication'
 import type { category, Publication, Subject } from './publication'
-import { streamFinancialAnswers } from './stream-financial-answers'
-import { assessFinancial, financialContext, nativeDelivery } from './financial'
+import { assessFinancial, financialContext } from './financial'
 
 export const formAnswers = z.array(z.strictObject({ formId: id, answers: answersSchema })).min(1).max(100)
 const correction = z.strictObject({ submissionId: id, sequence: revision, linkId: id, linkRevision: revision, revision })
@@ -31,8 +30,7 @@ type Draft = {
 type PublicationRow = { payload: unknown }
 export type Submission = {
   id: string; agency_id: string; organization_id: string; context_id: string; subject: Subject;
-  connection_id: string | null; link_id: string; link_revision: number; revision: number; sequence: number;
-  native_id: string | null; native_submission_id: string | null;
+  link_id: string; link_revision: number; revision: number; sequence: number;
   submission_state: 'submitted' | 'withdrawn' | 'cancelled'; business_status: { terminal: boolean } | null;
 }
 
@@ -64,7 +62,7 @@ function keys(scope: Scope) {
 }
 
 const publicationSelect = `SELECT DISTINCT ON (agency_id,context_id) payload
-  FROM business.publications WHERE organization_id=$1`
+  FROM business.resolved_publications WHERE organization_id=$1`
 const publicationOrder = ' ORDER BY agency_id, context_id, sequence DESC'
 
 export async function applicant<T>(event: H3Event, action: 'view' | 'edit' | 'submit', run: (
@@ -101,7 +99,7 @@ export async function applicant<T>(event: H3Event, action: 'view' | 'edit' | 'su
     if (!historical && (!current.link.active || !current.bundles.some(bundle => bundle.subject === scope.subject)))
       fail(404, 'Subject publication not found')
     if (event.method !== 'GET' && scope.formId)
-      await lock(db, 'other-form', scope.agencyId, contextId, current.link.connectionId ?? '', scope.formId)
+      await lock(db, 'other-form', scope.agencyId, contextId, scope.formId)
     return run(db, scope, userId, current, subjectRole)
   })
 }
@@ -146,19 +144,7 @@ export const listPublications = defineEventHandler(async event => {
           if (!denied(error)) throw error
         }
       }
-      const hasSharedApplications = sharedApplications(current).length > 0
-      if (hasSharedApplications && !bundles.length) {
-        try {
-          await requireApplicantSubject(event, {
-            agencyId: current.agencyId, organizationId, contextId: current.link.contextId, subject: 'application',
-          }, 'view', db)
-        } catch (error) {
-          if (!denied(error)) throw error
-          continue
-        }
-      }
-      if (bundles.length || hasSharedApplications)
-        visible.push({ ...visiblePublication(current, bundles), ...(hasSharedApplications ? { hasSharedApplications } : {}), otherFormCategories: [...categories.values()] })
+      if (bundles.length) visible.push({ ...visiblePublication(current, bundles), otherFormCategories: [...categories.values()] })
     }
     return visible
   })
@@ -170,16 +156,15 @@ async function activeRunCounts(db: PoolClient, current: Publication) {
     FROM (
       SELECT d.answers->0->>'formId' AS form_id
       FROM business.drafts d
-      JOIN business.publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
-      WHERE d.agency_id=$1 AND d.context_id=$2 AND p.payload->'link'->>'connectionId' IS NOT DISTINCT FROM $3
+      WHERE d.agency_id=$1 AND d.context_id=$2
         AND d.subject='agreement' AND NOT d.cancelled AND d.submission_id IS NULL
       UNION ALL
       SELECT e.payload->'items'->0->>'formId'
       FROM business.submissions s
-      JOIN business.exports e ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
-      WHERE s.agency_id=$1 AND s.context_id=$2 AND s.connection_id IS NOT DISTINCT FROM $3
+      JOIN business.submission_evidence e ON e.submission_id=s.id AND e.revision=s.revision
+      WHERE s.agency_id=$1 AND s.context_id=$2
         AND s.subject='agreement' AND s.submission_state='submitted'
-    ) runs GROUP BY runs.form_id`, [current.agencyId, current.link.contextId, current.link.connectionId])
+    ) runs GROUP BY runs.form_id`, [current.agencyId, current.link.contextId])
   return new Map(rows.map(row => [row.formId, row.count]))
 }
 
@@ -190,14 +175,11 @@ async function formLimitReached(db: PoolClient, current: Publication, form: Publ
 }
 
 export const getPublication = defineEventHandler(event => applicant(event, 'view', async (db, scope, _user, current, subjectRole) => {
-  const nativeApplications = sharedApplications(current)
-  const candidate = current.bundles.find(bundle => bundle.subject === scope.subject)
-  if (!current.link.active || (!candidate && !nativeApplications.length)) fail(404, 'Subject publication not found')
-  const bundles = candidate ? [bundleFor(current, scope)] : []
+  if (!current.link.active) fail(404, 'Subject publication not found')
+  const bundles = [bundleFor(current, scope)]
   const atCapacity = await formLimitReached(db, current, bundles[0]?.forms[0])
   return {
     ...visiblePublication(current, bundles), atCapacity,
-    ...(scope.subject === 'application' ? { nativeApplications } : {}),
     ...(scope.subject === 'claim' || scope.subject === 'forecast' ? { subjectRole } : {}),
   }
 }, true))
@@ -208,9 +190,7 @@ function visiblePublication(current: Publication, bundles: Publication['bundles'
 
 function visibleContext(current: Publication): Publication['context'] {
   const proponentIds = current.context.proponentIds.filter(id => id === current.link.proponentId)
-  if (current.context.kind === 'agreement') return { ...current.context, proponentIds }
-  const { nativeApplications: _nativeApplications, ...context } = current.context
-  return { ...context, proponentIds }
+  return { ...current.context, proponentIds }
 }
 
 function bundleFor(snapshot: Publication, scope: Scope) {
@@ -229,16 +209,20 @@ async function requireAvailable(db: PoolClient, scope: Scope, current: Publicati
   if (await formLimitReached(db, current, form)) fail(409, 'This form has reached its submission limit')
 }
 
+function streamIds(context: Publication['context']) {
+  return 'streams' in context ? context.streams.map(stream => stream.id).sort() : [context.streamId]
+}
+
 async function pinned(db: PoolClient, scope: Scope, current: Publication, publicationId: string) {
   if (publicationId === current.publicationId) return current
   const prior = (await db.query<PublicationRow>(
-    'SELECT payload FROM business.publications WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 AND id=$4',
+    'SELECT payload FROM business.resolved_publications WHERE agency_id=$1 AND organization_id=$2 AND context_id=$3 AND id=$4',
     [scope.agencyId, scope.organizationId, scope.contextId, publicationId],
   )).rows[0]
   if (!prior) fail(409, 'Pinned publication is unavailable')
   const previous = publication.parse(prior.payload)
   if (!isDeepStrictEqual(previous.link, current.link)
-      || previous.context.streamId !== current.context.streamId
+      || !isDeepStrictEqual(streamIds(previous.context), streamIds(current.context))
       || ((scope.subject !== 'claim' && scope.subject !== 'forecast')
         && !isDeepStrictEqual(bundleFor(previous, scope), bundleFor(current, scope))))
     fail(409, 'Published definition or link changed')
@@ -274,7 +258,7 @@ export const listDrafts = defineEventHandler(event => applicant(event, 'edit', a
   }>(
     `SELECT d.id, d.revision, d.answers, d.saved_at, p.payload, COALESCE(s.revision + 1, 1) AS version
      FROM business.drafts d
-     JOIN business.publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
+     JOIN business.resolved_publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
      LEFT JOIN business.submissions s ON s.id=d.submission_id
      WHERE d.agency_id=$1 AND d.organization_id=$2 AND d.context_id=$3 AND d.subject=$4
        AND d.submitted_revision IS NULL AND NOT d.cancelled
@@ -320,7 +304,7 @@ export const readDraft = defineEventHandler(event => applicant(event, 'view', as
 }))
 
 function prepareForms(snapshot: Publication, current: Publication, scope: Scope, input: Draft['answers'],
-  mode: 'draft' | 'submit', timestamp: string) {
+  mode: 'draft' | 'submit') {
   const bundle = bundleFor(snapshot, scope)
   if (input.length !== bundle.forms.length) fail(400, 'Answers must match the ordered bundle')
   const signatures: unknown[] = []
@@ -329,7 +313,6 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
   const items: {
     itemId: string; formId: string; formRevision: number; definition: Publication['bundles'][number]['forms'][number]['definition']
     answers: Draft['answers'][number]['answers']; attachments: Array<NonNullable<ReturnType<typeof readUploadAnswer>>[number] & { answerId: string }>
-    delivery: ReturnType<typeof nativeDelivery> | { kind: 'evidence' }
     balanceContext: ReturnType<typeof financialContext>
   }[] = []
   for (const [index, form] of bundle.forms.entries()) {
@@ -341,7 +324,6 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
     } : form.definition
     const checked = validateSurveyAnswers(definition, entry.answers, mode)
     const attachments = []
-    let delivery: ReturnType<typeof nativeDelivery> | { kind: 'evidence' } = { kind: 'evidence' }
     let balanceContext: ReturnType<typeof financialContext>
     for (const [answerId, raw] of Object.entries(checked.answers)) {
       const question = form.definition.questions.find(item => item.id === baseQuestionId(answerId))
@@ -358,7 +340,6 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
           issues.push({ path: `forms.${index}.answers.${answerId}.${issue.path}`, code: issue.code, message: 'Check this financial value.' })
         }
         if (financial.advisories.length) advisories.push({ formId: form.formId, answerId, issues: financial.advisories })
-        if (!financial.issues.length && raw) delivery = nativeDelivery(question, raw, current, year, timestamp)
       }
     }
     for (const [answerId, code] of Object.entries(checked.errors)) {
@@ -366,22 +347,8 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
     }
     items.push({
       itemId: form.formId, formId: form.formId, formRevision: form.revision, definition: form.definition, answers: checked.answers,
-      attachments, delivery, balanceContext,
+      attachments, balanceContext,
     })
-  }
-  const financialItem = items.find(item => item.delivery.kind === 'claim' || item.delivery.kind === 'forecast')
-  if (!issues.length && (financialItem?.delivery.kind === 'claim' || financialItem?.delivery.kind === 'forecast')) {
-    const pinned = bundle.forms.flatMap((form, index) => {
-      const entry = items[index]
-      return form.streamFields?.length && entry ? [{ fields: form.streamFields, entry }] : []
-    })
-    const customFieldDefinitions = pinned.flatMap(({ fields }) => fields.map(field => field.nativeDefinition))
-    if (customFieldDefinitions.length) {
-      Object.assign(financialItem.delivery.payload, {
-        customFieldDefinitions,
-        customFields: Object.assign({}, ...pinned.map(({ fields, entry }) => streamFinancialAnswers(fields, entry.definition, entry.answers))),
-      })
-    }
   }
   return { items, issues, advisories, signatures }
 }
@@ -395,38 +362,18 @@ export async function getSubmission(db: PoolClient, scope: Scope, submissionId: 
   return row
 }
 
-const receiptProjection = `e.payload || (to_jsonb(l)-'id')
-  || CASE WHEN s.subject='application' THEN jsonb_build_object('nativeId',s.native_id) ELSE '{}'::jsonb END
-  || CASE WHEN s.integration_badge IS NOT NULL AND s.submission_state='submitted'
-    AND s.badge_for_revision=e.revision AND e.revision=s.revision AND (
-      SELECT (p.payload->'link') @> jsonb_build_object(
-        'active',true,'id',s.link_id,'revision',s.link_revision,'connectionId',s.connection_id,
-        'organizationId',s.organization_id,'contextId',s.context_id)
-      FROM business.publications p
-      WHERE p.agency_id=s.agency_id AND p.organization_id=s.organization_id AND p.context_id=s.context_id
-      ORDER BY p.sequence DESC LIMIT 1
-    ) THEN jsonb_build_object('statusBadge',s.integration_badge) ELSE '{}'::jsonb END`
+const receiptProjection = `e.payload || (to_jsonb(l)-'id')`
 
 async function evidence(db: PoolClient, submissionId: string, revision: number, formId?: string) {
   const row = (await db.query<{ payload: unknown }>(
     `SELECT ${receiptProjection} AS payload
-      FROM business.exports e JOIN business.submissions s ON s.id=e.submission_id
-      JOIN business.submission_lifecycle l ON l.id=e.submission_id WHERE e.submission_id=$1 AND e.revision=$2 AND e.kind='submission'
+      FROM business.submission_evidence e JOIN business.submissions s ON s.id=e.submission_id
+      JOIN business.submission_lifecycle l ON l.id=e.submission_id WHERE e.submission_id=$1 AND e.revision=$2
       AND ($3::text IS NULL OR (jsonb_array_length(payload->'items')=1 AND payload->'items'->0->>'formId'=$3))`,
     [submissionId, revision, formId ?? null],
   )).rows[0]
   if (!row) fail(404, 'Submission revision not found')
   return row.payload
-}
-
-export async function appendExport(db: PoolClient, submission: Submission,
-  kind: 'submission' | 'information-reply' | 'return-pickup', payload: unknown) {
-  const counter = (await db.query<{ value: string }>(
-    'UPDATE business.export_counter SET value=value+1 RETURNING value',
-  )).rows[0]
-  if (!counter) fail(500, 'Export counter is unavailable')
-  await db.query('INSERT INTO business.exports (sequence,submission_id,agency_id,connection_id,revision,kind,payload) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-    [counter.value, submission.id, submission.agency_id, submission.connection_id, submission.revision, kind, JSON.stringify(payload)])
 }
 
 export async function confirmCorrection(db: PoolClient, scope: Scope, current: Publication, input: z.infer<typeof correction>) {
@@ -455,13 +402,13 @@ export const putDraft = defineEventHandler(event => applicantWrite(event, draftR
   const correctionSubmission = input.correction ? await confirmCorrection(db, scope, current, input.correction) : null
   if (!draft && (scope.subject === 'claim' || scope.subject === 'forecast')) {
     const source = correctionSubmission ? (await db.query<{ publication_id: string }>(
-      "SELECT payload->>'publicationId' AS publication_id FROM business.exports WHERE submission_id=$1 AND revision=$2 AND kind='submission'",
+      "SELECT payload->>'publicationId' AS publication_id FROM business.submission_evidence WHERE submission_id=$1 AND revision=$2",
       [correctionSubmission.id, correctionSubmission.revision],
     )).rows[0]?.publication_id : current.publicationId
     if (source !== input.publicationId) fail(409, 'Draft must use its originating publication')
   }
   if (!correctionSubmission && !draft?.correction_sequence) requireOpen(current)
-  const checked = prepareForms(snapshot, current, scope, input.forms, 'draft', '')
+  const checked = prepareForms(snapshot, current, scope, input.forms, 'draft')
   const answers = checked.items.map(item => ({ formId: item.formId, answers: item.answers }))
   const next = input.expectedRevision + 1
   const result = draft ? await db.query<Draft>(
@@ -481,10 +428,10 @@ function reviewToken(draft: Draft, signatures: unknown[]) {
   return createHash('sha256').update(JSON.stringify([draft.id, draft.revision, signatures])).digest('hex')
 }
 
-async function validateDraft(db: PoolClient, scope: Scope, current: Publication, draft: Draft, submittedAt: string) {
+async function validateDraft(db: PoolClient, scope: Scope, current: Publication, draft: Draft) {
   const snapshot = await pinned(db, scope, current, draft.publication_id)
   if (!draft.correction_sequence) requireOpen(current)
-  const checked = prepareForms(snapshot, current, scope, draft.answers, 'submit', submittedAt)
+  const checked = prepareForms(snapshot, current, scope, draft.answers, 'submit')
   return { snapshot, ...checked, token: reviewToken(draft, checked.signatures) }
 }
 
@@ -492,7 +439,7 @@ export const reviewDraft = defineEventHandler(event => applicantWrite(event, rev
   const draft = await getScopedDraft(db, scope, param(event, 'draftId'))
   if (!draft) fail(404, 'Draft not found')
   if (draft.revision !== input.expectedRevision || draft.submitted_revision || draft.cancelled) fail(409, 'Draft revision changed')
-  const checked = await validateDraft(db, scope, current, draft, new Date().toISOString())
+  const checked = await validateDraft(db, scope, current, draft)
   if (checked.issues.length) fail(422, 'Validate answers before review', { details: checked.issues })
   await db.query('UPDATE business.drafts SET review_token=$2 WHERE id=$1', [draft.id, checked.token])
   return { reviewToken: checked.token, advisories: checked.advisories }
@@ -511,7 +458,7 @@ export async function submitDraft(event: H3Event) {
     if (draft.submission_id && draft.submitted_revision) return evidence(db, draft.submission_id, draft.submitted_revision)
     if (!current.link.active || !current.bundles.some(bundle => bundle.subject === scope.subject)) fail(409, 'Publication closed')
     const submittedAt = new Date().toISOString()
-    const checked = await validateDraft(db, scope, current, draft, submittedAt)
+    const checked = await validateDraft(db, scope, current, draft)
     if (checked.token !== input.reviewToken) fail(409, 'Relevant balances changed. Review the draft again')
     if (checked.issues.length) fail(422, 'Validate answers before submitting', { details: checked.issues })
     let submission: Submission | undefined
@@ -526,9 +473,9 @@ export async function submitDraft(event: H3Event) {
       )).rows[0]
     } else {
       submission = (await db.query<Submission>(
-        `INSERT INTO business.submissions (agency_id,organization_id,context_id,subject,connection_id,link_id,link_revision)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [...keys(scope), current.link.connectionId, current.link.id, current.link.revision],
+        `INSERT INTO business.submissions (agency_id,organization_id,context_id,subject,link_id,link_revision)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [...keys(scope), current.link.id, current.link.revision],
       )).rows[0]
     }
     if (!submission) fail(500, 'Submission was not written')
@@ -538,7 +485,8 @@ export async function submitDraft(event: H3Event) {
       contextRevision: current.contextRevision, link: current.link, context: visibleContext(current), submittedAt, submittedBy: userId,
       items: checked.items,
     }
-    await appendExport(db, submission, 'submission', receipt)
+    await db.query('INSERT INTO business.submission_evidence (submission_id,revision,payload) VALUES ($1,$2,$3)',
+      [submission.id, submission.revision, JSON.stringify(receipt)])
     await db.query('UPDATE business.drafts SET submission_id=$2,submitted_revision=$3 WHERE id=$1',
       [draft.id, submission.id, submission.revision])
     return evidence(db, submission.id, submission.revision)
@@ -554,8 +502,8 @@ export const readSubmission = defineEventHandler(event => applicant(event, 'view
 export const listSubmissions = defineEventHandler(event => applicant(event, 'view', async (db, scope) => {
   const rows = (await db.query<{ payload: unknown }>(`
     SELECT ${receiptProjection} AS payload
-    FROM business.submissions s JOIN business.submission_lifecycle l ON l.id=s.id JOIN business.exports e
-      ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
+    FROM business.submissions s JOIN business.submission_lifecycle l ON l.id=s.id JOIN business.submission_evidence e
+      ON e.submission_id=s.id AND e.revision=s.revision
     WHERE s.agency_id=$1 AND s.organization_id=$2 AND s.context_id=$3 AND s.subject=$4
       AND ($5::text IS NULL OR (jsonb_array_length(e.payload->'items')=1 AND e.payload->'items'->0->>'formId'=$5))
     ORDER BY e.sequence DESC LIMIT 100`, [...keys(scope), scope.formId ?? null])).rows
@@ -629,8 +577,8 @@ export const listApplicantActivity = defineEventHandler(event => {
           WHERE b->>'subject'=d.subject AND f->>'formId'=d.answers->0->>'formId' LIMIT 1) AS "formTitle",
         NULL::text AS "submittedAt", 'draft' AS state
       FROM business.drafts d
+      JOIN business.resolved_publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
       JOIN allowed g ON g."agencyId"=d.agency_id AND g."contextId"=d.context_id AND g.subject=d.subject AND g.edit
-      JOIN business.publications p ON p.agency_id=d.agency_id AND p.id=d.publication_id
       WHERE d.organization_id=$1 AND NOT d.cancelled AND d.submitted_revision IS NULL
       UNION ALL
       SELECT s.id, s.agency_id, s.context_id, s.subject,
@@ -638,7 +586,7 @@ export const listApplicantActivity = defineEventHandler(event => {
         e.payload->'context'->'title', e.payload->'items'->0->'definition'->'title', e.payload->>'submittedAt', s.submission_state
       FROM business.submissions s
       JOIN allowed g ON g."agencyId"=s.agency_id AND g."contextId"=s.context_id AND g.subject=s.subject
-      JOIN business.exports e ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
+      JOIN business.submission_evidence e ON e.submission_id=s.id AND e.revision=s.revision
       WHERE s.organization_id=$1
       ORDER BY "submittedAt" DESC NULLS FIRST, id`, [organizationId, JSON.stringify(authorized)])
     return rows

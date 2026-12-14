@@ -1,10 +1,10 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
-import { applicant, applicantWrite, appendExport, getSubmission } from './applicant'
+import { applicant, applicantWrite, getSubmission } from './applicant'
 import { exact, fail, id, param, revision, sequence } from './http'
 
 const fence = {
-  revision, sequence, linkId: id, linkRevision: revision, nativeId: id, nativeSubmissionId: id, commandId: id,
+  revision, sequence, linkId: id, linkRevision: revision, commandId: id,
 }
 const request = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('return-pickup'), returnId: id }),
@@ -21,15 +21,14 @@ export const readFollowUps = defineEventHandler(event => applicant(event, 'view'
   )).rows
   return {
     sequence: submission.sequence, revision: submission.revision, linkId: submission.link_id, linkRevision: submission.link_revision,
-    nativeId: submission.native_id, nativeSubmissionId: submission.native_submission_id, entries, canRespond: subjectRole === 'manager',
+    entries, canRespond: subjectRole === 'manager',
   }
 }, true))
 
 export const writeFollowUp = defineEventHandler(event => applicantWrite(event, request, 'submit', async (db, scope, userId, current, input) => {
   const submission = await getSubmission(db, scope, param(event, 'submissionId'), true)
   if (!current.link.active || current.link.id !== input.linkId || current.link.revision !== input.linkRevision
-    || submission.link_id !== input.linkId || submission.link_revision !== input.linkRevision
-    || submission.native_id !== input.nativeId || submission.native_submission_id !== input.nativeSubmissionId)
+    || submission.link_id !== input.linkId || submission.link_revision !== input.linkRevision)
     fail(409, 'Follow-up link changed')
   const replay = (await db.query<{ sequence: number; payload: unknown }>(
     "SELECT sequence,payload FROM business.follow_ups WHERE submission_id=$1 AND actor_id=$2 AND payload->>'commandId'=$3",
@@ -43,8 +42,8 @@ export const writeFollowUp = defineEventHandler(event => applicantWrite(event, r
   if (submission.revision !== input.revision || submission.sequence !== input.sequence) fail(409, 'Follow-up sequence changed')
   const isPickup = input.action === 'return-pickup'
   const related = isPickup ? 'returnId' : 'requestId'
-  const actions = (await db.query<{ action: string; nativeRevision: number | null; threadId: string | null }>(
-    `SELECT payload->>'action' AS action,payload->>'threadId' AS "threadId",(payload->>'nativeRevision')::integer AS "nativeRevision"
+  const actions = (await db.query<{ action: string; threadId: string | null }>(
+    `SELECT payload->>'action' AS action,payload->>'threadId' AS "threadId"
       FROM business.follow_ups WHERE submission_id=$1 AND revision=$2 AND payload->>$3=$4 ORDER BY sequence DESC`,
     [submission.id, input.revision, related, isPickup ? input.returnId : input.requestId],
   )).rows
@@ -56,7 +55,5 @@ export const writeFollowUp = defineEventHandler(event => applicantWrite(event, r
   await db.query('UPDATE business.submissions SET sequence=$2 WHERE id=$1', [submission.id, next])
   await db.query('INSERT INTO business.follow_ups (submission_id,sequence,revision,actor_id,payload) VALUES ($1,$2,$3,$4,$5)',
     [submission.id, next, input.revision, 'portal:' + userId, JSON.stringify(input)])
-  await appendExport(db, submission, input.action, { ...input, sequence: next, submissionId: submission.id,
-    nativeRevision: pending.nativeRevision })
   return { sequence: next, revision: input.revision }
 }, true))

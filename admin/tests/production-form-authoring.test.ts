@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { addFormField, createFinancialConfig, createFormDefinition, validateDefinition } from '../app/domain/forms'
-import { agencyRecords } from '../app/domain/production'
+import { addFormField, createFormDefinition, validateDefinition } from '@gcs-ssc-portal-portail/forms'
+import { sourceConfig } from './fixtures/forms'
+import { agencyRecords, publicationStatus } from '../app/domain/production'
 
 test('production financial fields use the selected agreement snapshot and keep detached stable identities', () => {
   const balance = {
-    ...createFinancialConfig({ scope: 'all', cadence: 'monthly', balanceEnforcement: 'mandatory' }),
+    ...sourceConfig('monthly'),
     agreementValue: '999999.99',
   }
   const result = addFormField({
@@ -19,7 +20,8 @@ test('production financial fields use the selected agreement snapshot and keep d
   if (field?.type !== 'forecast') throw new Error('Expected a Forecast field.')
   expect(field.config).toEqual(balance)
   expect(field.config).not.toBe(balance)
-  expect(validateDefinition(result.definition, null).kind).toBe('valid')
+  expect(validateDefinition(result.definition).kind).toBe('valid')
+  field.config.categories = []
   expect(validateDefinition(result.definition).kind).toBe('invalid')
 })
 
@@ -29,15 +31,24 @@ test('production publication readback retains the saved pin independently of the
     contexts: [], hasMoreContexts: false, selectedContext: null, links: [], organizations: [],
     forms: [{ formId: 'application-form', revision: 3, definition: createFormDefinition() }],
     publications: [{
-      publicationId: 'application-publication', sequence: 1, deliveredAt: null,
+      publicationId: 'application-publication', sequence: 1, publishedAt: '2026-01-15T12:00:00.000Z',
       payload: {
-        link: { id: 'link-2', revision: 2, contextId: 'opportunity-1', organizationId: 'org-1', proponentId: 'proponent-1', connectionId: null, active: true },
+        link: { id: 'link-2', revision: 2, contextId: 'opportunity-1', organizationId: 'org-1', proponentId: 'proponent-1', active: true },
         contextRevision: 4,
         bundles: [{ subject: 'application', forms: [{ formId: 'application-form', revision: 2, definition: snapshot }] }],
       },
     }],
   }
   const records = agencyRecords.parse(input)
+  expect(records.publications[0]?.publishedAt).toBe('2026-01-15T12:00:00.000Z')
   expect(records.publications[0]?.payload.bundles[0]?.forms[0]?.revision).toBe(2)
   expect(records.forms[0]?.revision).toBe(3)
+})
+
+test('publication results confirm a committed publication and reject delivery queue states', () => {
+  const record = { publicationId: 'publication-1', sequence: 1 }
+  expect(publicationStatus.safeParse({ ...record, status: 'published' }).success).toBe(true)
+  for (const status of ['pending', 'superseded']) {
+    expect(publicationStatus.safeParse({ ...record, status }).success).toBe(false)
+  }
 })

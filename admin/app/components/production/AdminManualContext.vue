@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { agencyBusinessPath, businessContext, productionRevision } from '~/domain/production'
 import { agreementBudgetYear } from '~/domain/agreement-budget'
 import type { ContextRevision } from '~/domain/production'
+import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import type { FundingRecord } from '~/domain/agencyFunding'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
@@ -15,6 +16,7 @@ const props = defineProps<{
   stream: Readonly<FundingRecord>
   current?: ContextRevision
   budgets: readonly FundingRecord[]
+  fiscalYears: readonly AgencyFiscalYear[]
   loadFundingRecords: () => Promise<FundingRecord[]>
 }>()
 const emit = defineEmits<{ saved: [context: ContextRevision] }>()
@@ -25,12 +27,8 @@ const { busy, failure, run } = useAdminAction()
 const saved = ref(false)
 const draft = reactive({ opensAt: '', closesAt: '', proponentIds: '', agreementNumber: '' })
 const budgetId = ref('')
-const periodStart = ref('')
-function chooseBudget(event: Event) {
-  budgetId.value = adminInput(event)
-  periodStart.value = props.current?.context.kind === 'agreement'
-    ? props.current.context.financial.find(year => year.fiscalYearId === budgetId.value)?.balance.periodStart ?? '' : ''
-}
+const configuredBudgets = computed(() => props.budgets.filter(budget => props.fiscalYears.some(year => year.year === budget.fiscalYear)))
+const selectedFiscalYear = computed(() => props.fiscalYears.find(year => year.year === configuredBudgets.value.find(item => item.id === budgetId.value)?.fiscalYear))
 const fields = ['opensAt', 'closesAt', 'proponentIds'] as const
 watch(() => props.current?.revision, () => {
   draft.agreementNumber = props.current?.context.kind === 'agreement' ? props.current.context.agreementNumber ?? '' : ''
@@ -43,24 +41,24 @@ async function submit() {
   saved.value = false
   const prior = props.current?.context
   const existingYears = prior?.kind === 'agreement' ? prior.financial : []
+  const fiscalYear = selectedFiscalYear.value
   const expectedRevision = props.current?.revision ?? 0
   const result = await run(async () => {
-    const financial = budgetId.value ? [
+    const financial = budgetId.value && fiscalYear ? [
       ...existingYears.filter(year => year.fiscalYearId !== budgetId.value),
       agreementBudgetYear({
-        records: await props.loadFundingRecords(), budgetId: budgetId.value, periodStart: periodStart.value.trim(),
+        records: await props.loadFundingRecords(), budgetId: budgetId.value, periodStart: fiscalYear.periodStart,
         prior: existingYears.find(year => year.fiscalYearId === budgetId.value), asOf: new Date().toISOString(),
       }),
     ] : existingYears
     const context = businessContext.safeParse({
-      kind: props.record.kind, title: props.record.title, streamId: props.stream.id,
+      kind: 'agreement', title: props.record.title, streamId: props.stream.id,
       opensAt: draft.opensAt.trim(), closesAt: draft.closesAt.trim(),
       proponentIds: draft.proponentIds.split(',').map(value => value.trim()).filter(Boolean).map(value => readRouteId('proponent', value)),
-      agreementNumber: props.record.kind === 'agreement' ? draft.agreementNumber.trim() || undefined : undefined,
-      financial: props.record.kind === 'agreement' ? financial : undefined,
-      information: prior?.kind === 'opportunity' ? prior.information : undefined,
+      agreementNumber: draft.agreementNumber.trim() || undefined,
+      financial,
     })
-    if (!context.success || budgetId.value && !financial.at(-1)?.balance.categories.length) {
+    if (!context.success || budgetId.value && (!fiscalYear || !financial.at(-1)?.balance.categories.length)) {
       failure.value = 'invalid'
       return undefined
     }
@@ -71,7 +69,7 @@ async function submit() {
     )
   })
   if (!result) return
-  emit('saved', { ...result, connectionId: null })
+  emit('saved', result)
   saved.value = true
 }
 </script>
@@ -82,21 +80,19 @@ async function submit() {
       <p>{{ funding.kinds.stream }} · {{ stream.title[locale] }}</p>
       <AdminRequestError :code="failure" />
       <p v-if="saved" role="status">{{ copy.contextSaved }}</p>
-      <gcds-input v-if="record.kind === 'agreement'" input-id="agreement-number" name="agreement-number"
+      <gcds-input input-id="agreement-number" name="agreement-number"
         :label="locale === 'fr' ? 'Numéro d’entente' : 'Agreement number'" :value="draft.agreementNumber"
         :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft.agreementNumber = adminInput($event)" />
       <gcds-input v-for="field in fields" :key="field" :input-id="`context-${field}`" :name="field"
-        :label="copy[field]" :required="field !== 'proponentIds' || record.kind === 'agreement'"
+        :label="copy[field]" required
         :hint="field === 'proponentIds' ? copy.proponentHint : copy.dateHint"
         :value="draft[field]" :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft[field] = adminInput($event)" />
-      <gcds-select v-if="budgets.length" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
-        :value="budgetId" :lang="locale" validate-on="other" :disabled="busy" @gcdsChange="chooseBudget">
+      <gcds-select v-if="configuredBudgets.length" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
+        :value="budgetId" :lang="locale" validate-on="other" :disabled="busy" @gcdsChange="budgetId = adminInput($event)">
         <option value="">{{ copy.keepFiscalBudgets }}</option>
-        <option v-for="budget in budgets" :key="budget.id" :value="budget.id">{{ budget.title[locale] }}</option>
+        <option v-for="budget in configuredBudgets" :key="budget.id" :value="budget.id">{{ budget.title[locale] }}</option>
       </gcds-select>
-      <gcds-input v-if="budgetId" input-id="context-fiscal-period" name="context-fiscal-period" :label="copy.fiscalPeriod"
-        :hint="copy.fiscalPeriodHint" :value="periodStart" required :lang="locale" validate-on="other"
-        :disabled="busy" @gcdsInput="periodStart = adminInput($event)" />
+      <p v-if="selectedFiscalYear">{{ funding.fiscalYear }} · {{ selectedFiscalYear.label }}</p>
       <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.saveContext }}</gcds-button></div>
     </form>
   </gcds-details>

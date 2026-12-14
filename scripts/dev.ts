@@ -10,14 +10,19 @@ const { values } = parseArgs({
     port: { type: 'string', short: 'p' },
     host: { type: 'string', short: 'H' },
     clean: { type: 'boolean' },
+    clear: { type: 'boolean' },
     public: { type: 'boolean' },
-    seed: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 })
 
+if (values.clear) {
+  console.error('[dev] Use --clean to reset the local development databases.')
+  process.exit(1)
+}
+
 if (values.help) {
-  console.log('bun run dev --app admin|portal [--port PORT] [--host HOST] [--clean] [--public] [--seed]')
+  console.log('bun run dev --app admin|portal [--port PORT] [--host HOST] [--clean] [--public]')
   process.exit(0)
 }
 
@@ -32,14 +37,13 @@ const cwd = resolve(root, app)
 const host = values.host ?? (values.public ? '0.0.0.0' : 'localhost')
 const prefix = app.toUpperCase()
 const configured = process.env.ADMIN_MIGRATION_DATABASE_URL || process.env.PORTAL_MIGRATION_DATABASE_URL
-  || process.env[prefix + '_DATABASE_URL']
+  || process.env.ADMIN_DATABASE_URL || process.env.PORTAL_DATABASE_URL || process.env.ADMIN_PORTAL_DATABASE_URL
 let env = process.env
-if (!configured && values.seed) {
-  env = await localDevDatabase(root, true) ?? env
-} else if (!configured && Bun.which('docker')) {
-  env = await localDevDatabase(root, false).catch(() => undefined) ?? env
+if (values.clean && configured) {
+  throw new Error('--clean requires launcher-managed PostgreSQL. Unset configured database URLs before resetting.')
 }
-if (values.seed) {
+if (!configured) {
+  env = await localDevDatabase(root, { clean: values.clean ?? false })
   const seed = Bun.spawn(['bun', 'scripts/testing/seed-browser.ts', '--local'], { cwd: root, env, stdio: ['inherit', 'inherit', 'inherit'] })
   const code = await seed.exited
   if (code) process.exit(code)

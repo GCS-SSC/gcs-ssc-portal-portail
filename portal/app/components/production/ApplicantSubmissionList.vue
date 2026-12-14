@@ -77,7 +77,7 @@ const cards = computed(() => records.value.map(record => {
     : receipt?.requestsPending ? t('Review the agency’s outstanding requests.', 'Consultez les demandes en attente de l’organisme.')
       : t(`Revision ${receipt?.revision ?? 1} received.`, `Révision ${receipt?.revision ?? 1} reçue.`)
   return {
-    key: record.key, title: record.details.title, status: (receipt?.statusBadge ?? receipt?.status)?.label[locale.value] ?? submissionStateLabels[record.state][locale.value],
+    key: record.key, title: record.details.title, status: receipt?.status?.label[locale.value] ?? submissionStateLabels[record.state][locale.value],
     accepted, draft, next, note,
     metadata: record.details.period ?? updated,
     viewLabel: draft ? t('Resume draft', 'Reprendre le brouillon') : t('View submission', 'Voir la soumission'),
@@ -99,8 +99,6 @@ const cards = computed(() => records.value.map(record => {
     <li v-for="record in records" :key="record.key">
       <NuxtLink :to="record.to">{{ record.details.title }}</NuxtLink>
       <SubmissionIndicators :state-label="submissionStateLabels[record.state][locale]"
-        :badge-caption="t('Agency status:', 'Statut de l’organisme :')"
-        :badge-label="record.receipt?.statusBadge?.label[locale]" :badge-colour="record.receipt?.statusBadge?.colour"
         :status-label="record.receipt?.status?.label[locale]" :colour="record.receipt?.status?.colour"
         :pending-label="record.receipt?.requestsPending ? t('Requests pending', 'Demandes en attente') : undefined"
         :terminal-label="record.receipt?.terminal ? t('Terminal', 'Final') : undefined" />

@@ -1,6 +1,7 @@
 import { designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
 import { sql } from 'kysely'
 import type { Migration } from 'kysely'
+import { seedPublication } from './seed-publication'
 
 export const portalLayoutFixture = {
   agency: 'layout-agency', organization: 'layout-organization', agreement: 'layout-agreement',
@@ -41,7 +42,7 @@ const forecastProject = {
   }),
 }
 const fixtureReturn = JSON.stringify({
-  action: 'return-offered', returnId: 'layout-return', nativeRevision: 1,
+  action: 'return-offered', returnId: 'layout-return',
   message: 'Please update the workshop expenses.', reviewerName: portalLayoutFixture.revisionReviewer,
 })
 const subjects = ['agreement', 'claim', 'forecast', 'application'] as const
@@ -70,7 +71,7 @@ async function seedLayoutDrafts(db: Parameters<Migration['up']>[0]) {
   }
 }
 
-function opportunityInformation(closed: boolean) {
+export function opportunityInformation(closed: boolean) {
   return {
     summary: label('Funding for local learning workshops.', 'Financement des ateliers d’apprentissage locaux.'),
     applicants: [closed
@@ -120,35 +121,11 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
     }, ...(subject === 'forecast' ? [forecastProject] : [])] }
   })
   if (!marker.rows.length) {
-    for (const bundle of bundles.filter(entry => entry.subject === 'claim' || entry.subject === 'forecast')) {
-      const forms = JSON.stringify(bundle.forms)
-      await sql`UPDATE business.publications p SET payload = jsonb_set(p.payload, '{bundles}', (
-          SELECT jsonb_agg(CASE WHEN entry->>'subject' = ${bundle.subject} THEN jsonb_set(entry, '{forms}', ${forms}::jsonb)
-            ELSE entry END ORDER BY ordinal)
-          FROM jsonb_array_elements(p.payload->'bundles') WITH ORDINALITY AS items(entry, ordinal)
-        ))
-        WHERE agency_id = ${fixture.agency} AND organization_id = ${fixture.organization} AND id = ${fixture.agreement}
-          AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.payload->'bundles') AS entry
-            WHERE entry->>'subject' = ${bundle.subject} AND entry->'forms' IS DISTINCT FROM ${forms}::jsonb)`.execute(db)
-    }
     const projectEntry = JSON.stringify([{ formId: forecastProjectId, answers: {} }])
     await sql`UPDATE business.drafts SET answers = answers || ${projectEntry}::jsonb, revision = revision + 1, review_token = NULL
       WHERE agency_id = ${fixture.agency} AND organization_id = ${fixture.organization} AND publication_id = ${fixture.agreement}
         AND context_id = ${fixture.agreement} AND subject = 'forecast' AND NOT cancelled AND submitted_revision IS NULL
         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(answers) AS entry WHERE entry->>'formId' = ${forecastProjectId})`.execute(db)
-    for (const contextId of [fixture.opportunity, fixture.closedOpportunity]) {
-      const publicationId = contextId + '-information'
-      const metadata = JSON.stringify(opportunityInformation(contextId === fixture.closedOpportunity))
-      await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
-        SELECT agency_id, ${publicationId},
-          (SELECT max(sequence) + 1 FROM business.publications WHERE agency_id = ${fixture.agency}),
-          organization_id, context_id, payload || jsonb_build_object(
-            'publicationId', ${publicationId}::text,
-            'context', (payload->'context') || jsonb_build_object('information', ${metadata}::jsonb))
-        FROM business.publications WHERE agency_id = ${fixture.agency} AND id = ${contextId}
-          AND NOT (payload->'context' ? 'information')
-        ON CONFLICT (agency_id, id) DO NOTHING`.execute(db)
-    }
     await sql`WITH seeded AS (
         UPDATE business.submissions s SET sequence=sequence+1
         WHERE id=${fixture.receipt} AND agency_id=${fixture.agency} AND organization_id=${fixture.organization}
@@ -179,25 +156,32 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
     program: { id: 'layout-program', title: label('Neighbourhood learning', 'Apprentissage de quartier') },
     opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
   }
+  const opportunity = {
+    streams: [{ id: common.streamId, title: common.streamTitle }], opensAt: common.opensAt, closesAt: common.closesAt,
+  }
   const records = [
     { id: fixture.agreement, context: { ...common, kind: 'agreement', title: agreementTitle,
       agreementNumber: 'LAYOUT-2026', proponentIds: ['901'], financial: [{ fiscalYearId: '902', balance: config, lines: [
         { categoryId: 'delivery', subsectionId: 'materials', budgetLineItemId: '905' },
         { categoryId: 'delivery', subsectionId: 'travel', budgetLineItemId: '906' },
       ] }] } },
-    { id: fixture.opportunity, context: { ...common, kind: 'opportunity',
+    { id: fixture.opportunity, context: { ...opportunity, kind: 'opportunity',
       title: label('Neighbourhood workshop funding', 'Financement des ateliers de quartier'), information: opportunityInformation(false), proponentIds: [] } },
-    { id: fixture.closedOpportunity, context: { ...common, kind: 'opportunity', closesAt: '2021-01-01T00:00:00Z',
+    { id: fixture.closedOpportunity, context: { ...opportunity, kind: 'opportunity', closesAt: '2021-01-01T00:00:00Z',
       title: label('Closed workshop funding', 'Financement fermé des ateliers'), information: opportunityInformation(true), proponentIds: [] } },
   ]
-  for (const [index, record] of records.entries()) {
+  const fundingRecords = [
+    { ...common.program, kind: 'program', parentId: null, amountCents: null, description: label('Community programmes', 'Programmes communautaires') },
+    { id: common.streamId, title: common.streamTitle, kind: 'stream', parentId: common.program.id, amountCents: null },
+    { id: fixture.agreement, title: agreementTitle, kind: 'agreement', parentId: common.streamId, amountCents: null },
+  ]
+  await sql`INSERT INTO business.funding_records (agency_id, id, revision, record)
+    SELECT ${fixture.agency}, record->>'id', 1, record FROM jsonb_array_elements(${JSON.stringify(fundingRecords)}::jsonb) AS record`.execute(db)
+  for (const record of records) {
     const link = { id: record.id + '-link', revision: 1, contextId: record.id, organizationId: fixture.organization,
-      proponentId: '901', connectionId: 'layout-connection', active: true }
+      proponentId: '901', active: true }
     const assigned = bundles.filter(bundle => (bundle.subject === 'application') === (record.context.kind === 'opportunity'))
-    const publication = { formatVersion: 1, agencyId: fixture.agency, publicationId: record.id, contextRevision: 1,
-      link, context: record.context, bundles: assigned }
-    await sql`INSERT INTO business.publications (agency_id, id, sequence, organization_id, context_id, payload)
-      VALUES (${fixture.agency}, ${record.id}, ${index + 1}, ${fixture.organization}, ${record.id}, ${JSON.stringify(publication)})`.execute(db)
+    await seedPublication(db, { agencyId: fixture.agency, publicationId: record.id, link, context: record.context, bundles: assigned })
 
     const claim = record.id === fixture.agreement
     if (!claim && record.id !== fixture.opportunity) continue
@@ -214,19 +198,18 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
     }
     const submissionId = claim ? fixture.receipt : fixture.application
     await sql`INSERT INTO business.submissions
-      (id, agency_id, organization_id, context_id, subject, link_id, link_revision, connection_id, sequence, native_id, native_submission_id)
+      (id, agency_id, organization_id, context_id, subject, link_id, link_revision, sequence)
       VALUES (${submissionId}, ${fixture.agency}, ${fixture.organization}, ${record.id}, ${subject},
-        ${link.id}, 1, ${link.connectionId}, ${claim ? 2 : 0}, '903', '904')`.execute(db)
+        ${link.id}, 1, ${claim ? 2 : 0})`.execute(db)
     const receipt = {
       formatVersion: 1, submissionId, revision: 1, organizationId: fixture.organization, agencyId: fixture.agency,
       subject, publicationId: record.id, contextRevision: 1, link, context: record.context,
       submittedAt: '2026-11-30T15:00:00Z', submittedBy: '1311',
       items: [{ formId: pin.formId, itemId: pin.formId, formRevision: 1, definition: pin.definition,
-        answers, delivery: { kind: 'evidence' } }],
+        answers }],
     }
-    const { rows } = await sql<{ value: string }>`UPDATE business.export_counter SET value=value+1 RETURNING value`.execute(db)
-    await sql`INSERT INTO business.exports (sequence, submission_id, agency_id, connection_id, revision, kind, payload)
-      VALUES (${rows[0]?.value}, ${submissionId}, ${fixture.agency}, ${link.connectionId}, 1, 'submission', ${JSON.stringify(receipt)})`.execute(db)
+    await sql`INSERT INTO business.submission_evidence (submission_id, revision, payload)
+      VALUES (${submissionId}, 1, ${JSON.stringify(receipt)})`.execute(db)
     if (claim) {
       await sql`INSERT INTO business.follow_ups (submission_id, sequence, revision, actor_id, payload)
         VALUES (${submissionId}, 1, 1, 'agency:layout-agency', ${JSON.stringify({

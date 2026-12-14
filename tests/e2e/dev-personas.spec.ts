@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 const origin = process.env.TEST_PORTAL_DEV_ORIGIN
-test.skip(!origin, 'Requires a Portal dev server launched with --seed')
+test.skip(!origin, 'Requires a Portal dev server using the local demo fixtures')
 
 test('Portal signs in as seed personas with distinct permissions', async ({ page }) => {
   if (!origin) throw new Error('Set TEST_PORTAL_DEV_ORIGIN')

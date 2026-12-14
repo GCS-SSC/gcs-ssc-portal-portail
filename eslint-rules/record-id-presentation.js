@@ -19,7 +19,7 @@ const fieldKinds = new Map([
   ['agencyId', ['agency']], ['categoryId', ['category']], ['connectionId', ['source']],
   ['contextId', ['context', 'agreement', 'opportunity']], ['draftId', ['draft']],
   ['fiscalYearId', ['fiscalYear']], ['formId', ['form']], ['actor_id', ['person']],
-  ['nativeId', ['intake']], ['organizationId', ['organization']], ['programId', ['program']],
+  ['organizationId', ['organization']], ['programId', ['program']],
   ['proponentId', ['proponent']], ['publicationId', ['publication']], ['streamId', ['stream']],
   ['submissionId', ['submission', 'claim', 'forecast']],
 ])

@@ -5,6 +5,7 @@ export type Locale = 'en' | 'fr'
 
 const en = {
   administration: 'GCS–SSC Administration', forms: 'Forms', organizations: 'Organizations', navigation: 'Administration',
+  configuration: 'Configuration', agency: 'Agency', opportunities: 'Opportunities',
   home: 'Home', access: 'Access', audit: 'Audit', accessLog: 'Access Log', funding: 'Funding', portalSetup: 'Portal setup',
   activePersona: 'Active persona', signOut: 'Sign out', signIn: 'Sign in',
   demo: 'Local demo', demoHint: 'Fictional records. Saves, publications and organization links stay in this browser.',
@@ -18,6 +19,7 @@ const en = {
 }
 const fr: typeof en = {
   administration: 'Administration GCS–SSC', forms: 'Formulaires', organizations: 'Organisations', navigation: 'Administration',
+  configuration: 'Configuration', agency: 'Organisme', opportunities: 'Appels de propositions',
   home: 'Accueil', access: 'Accès', audit: 'Journal d’audit', accessLog: 'Journal des accès', funding: 'Financement', portalSetup: 'Configuration du portail',
   activePersona: 'Identité active', signOut: 'Se déconnecter', signIn: 'Se connecter',
   demo: 'Démo locale', demoHint: 'Dossiers fictifs. Les enregistrements, publications et liens d’organisation restent dans ce navigateur.',

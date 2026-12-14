@@ -8,15 +8,13 @@ import { createAuthorizationService } from 'gcs-common-authorization'
 import type { AuthorizationPolicy, GrantFact, PolicyRule, PolicyScope } from 'gcs-common-authorization'
 import { adminActions } from '../../../shared/auth/admin'
 import type { AdminAccess, IntegrationOperation } from '../../../shared/auth/admin'
-import type { AgencySource } from './agencies'
-import { readActiveIntegrationKey, readAdminRoot, readAgencyGrant, readAgencySource } from './facts'
+import { readActiveIntegrationKey, readAdminRoot, readAgencyGrant, agencyExists } from './facts'
 import type { ActiveIntegrationKey } from './facts'
 import { requireIdentity } from './request'
 import { getAuthDb } from './runtime'
 
 type AdminPrincipal = { userId: string; isRoot: boolean }
 type AdminFacts = { root: boolean; agencyGrant: GrantFact }
-type AdminActor = AdminPrincipal & { agencySource?: AgencySource }
 type AdminRequest = { kind: AdminAccess['action']; target: AdminAccess }
 
 const agencyRule = {
@@ -24,7 +22,7 @@ const agencyRule = {
   rules: [{ kind: 'fact', key: 'root' }, { kind: 'grant', key: 'agencyGrant', match: 'all' }],
 } satisfies PolicyRule<AdminFacts>
 
-const adminPolicy: AuthorizationPolicy<H3Event, AdminRequest, PoolClient, AdminPrincipal, AdminFacts, AdminActor> = {
+const adminPolicy: AuthorizationPolicy<H3Event, AdminRequest, PoolClient, AdminPrincipal, AdminFacts, AdminPrincipal> = {
   rules: {
     identity: { kind: 'authenticated' },
     'manage-access': { kind: 'fact', key: 'root' },
@@ -60,9 +58,8 @@ const adminPolicy: AuthorizationPolicy<H3Event, AdminRequest, PoolClient, AdminP
   async resolveAuthorized({ access: { target }, source, principal }) {
     if (!('agencyId' in target)) return principal
     const db = source.kind === 'transaction' ? source.transaction : getAuthDb()
-    const agencySource = await readAgencySource(db, target.agencyId)
-    if (agencySource === undefined) throwApiError(404, 'Agency not found')
-    return { ...principal, agencySource }
+    if (!await agencyExists(db, target.agencyId)) throwApiError(404, 'Agency not found')
+    return principal
   },
 }
 
@@ -89,9 +86,7 @@ const integrationPolicy: AuthorizationPolicy<
   H3Event, IntegrationAccess, PoolClient, ActiveIntegrationKey, IntegrationFacts, IntegrationActor
 > = {
   rules: {
-    'context:write': integrationRule,
-    'submissions:read': integrationRule,
-    'submissions:ack': integrationRule,
+    'connection:read': integrationRule,
   },
   async loadPrincipal({ event, source }) {
     const authorization = getHeader(event, 'authorization')

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { adminRoles, integrationOperations } from '../../../shared/auth/admin'
+import { fundingFields, opportunityInformation as editableInformation, opportunityWindow } from './agencyFunding'
+import { adminRoles, agencySources, integrationOperations } from '../../../shared/auth/admin'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
 
 export const productionId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
@@ -23,21 +24,38 @@ const opportunityInformation = z.object({
   objectives: z.array(bilingualName).max(50).optional(),
   support: bilingualName.optional(),
 }).optional()
+const opportunityContext = z.object({
+  kind: z.literal('opportunity'), title: bilingualName, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+  proponentIds: z.array(productionId), streams: z.array(opportunityOption).min(1), information: opportunityInformation,
+})
+export const sharedOpportunity = z.object({
+  id: productionId, revision: productionRevision,
+  context: opportunityContext.partial({ opensAt: true, closesAt: true }).refine(value =>
+    value.opensAt === undefined && value.closesAt === undefined || opportunityWindow.safeParse({
+      opensAt: value.opensAt, closesAt: value.closesAt,
+    }).success),
+})
+export const sharedOpportunities = z.array(sharedOpportunity)
+export const sharedOpportunityWrite = z.strictObject({
+  id: productionId, expectedRevision: z.number().int().min(0).max(2147483647), title: fundingFields.shape.title,
+  streamIds: z.array(productionId).min(1).refine(ids => new Set(ids).size === ids.length),
+  window: opportunityWindow.optional(), information: editableInformation.optional(),
+})
 export const businessContext = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: z.string().trim().min(1).max(128).optional(), financial: z.array(z.object({
     fiscalYearId: z.string(), balance: financialConfigSchema,
     lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
   })).default([]) }),
-  z.object({ kind: z.literal('opportunity'), ...contextFields, information: opportunityInformation }),
-]).refine(value => value.opensAt < value.closesAt && (value.kind !== 'agreement' || value.proponentIds.length > 0))
+  opportunityContext,
+]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt) && (value.kind !== 'agreement' || value.proponentIds.length > 0))
 
 export const formRevision = z.object({ formId: productionId, revision: productionRevision, definition: designerSurveySchema })
 export const linkRevision = z.object({
   id: productionId, revision: productionRevision, contextId: productionId,
-  organizationId: productionId, proponentId: productionId, connectionId: productionId.nullable(), active: z.boolean(),
+  organizationId: productionId, proponentId: productionId, active: z.boolean(),
 })
 export const contextRevision = z.object({
-  contextId: productionId, revision: productionRevision, connectionId: productionId.nullable(), context: businessContext,
+  contextId: productionId, revision: productionRevision, context: businessContext,
 })
 export const publicationSubject = z.enum(['agreement', 'claim', 'forecast', 'application'])
 export type FormRevision = z.infer<typeof formRevision>
@@ -61,14 +79,14 @@ export const adminAccess = z.object({
   grants: z.array(z.object({ agencyId: productionId, userId: z.string(), role: agencyRole })),
   keys: z.array(keyMetadata.extend({ revokedAt: z.string().nullable() })),
 })
-export const agencyEntry = z.object({ id: productionId, acronym: z.string().trim().min(1).max(24), name: bilingualName, source: z.enum(['manual', 'extension']), role: agencyRole.nullable() })
+export const agencyEntry = z.object({ id: productionId, acronym: z.string().trim().min(1).max(24), name: bilingualName, source: z.enum(agencySources), role: agencyRole.nullable() })
 export const adminProfile = z.object({ isRoot: z.boolean(), agencies: z.array(agencyEntry) })
 export type AgencyEntry = z.infer<typeof agencyEntry>
 export type StaffAccess = z.infer<typeof adminAccess>
 export type PortalOrganization = z.infer<typeof portalOrganization>
 
 export const publicationStatus = z.object({
-  publicationId: productionId, sequence: productionRevision, status: z.enum(['published', 'pending', 'superseded']),
+  publicationId: productionId, sequence: productionRevision, status: z.literal('published'),
 })
 export type PublicationSubject = z.infer<typeof publicationSubject>
 export type PublicationStatus = z.infer<typeof publicationStatus>
@@ -82,7 +100,7 @@ export type PublicationCommand = {
 }
 
 export const publicationEntry = z.object({
-  publicationId: productionId, sequence: productionRevision, deliveredAt: z.string().nullable(), terminalError: z.string().nullable().optional(),
+  publicationId: productionId, sequence: productionRevision, publishedAt: z.iso.datetime({ offset: true }),
   payload: z.object({
     link: linkRevision, contextRevision: productionRevision,
     bundles: z.array(z.object({ subject: publicationSubject, forms: z.array(formRevision) })),

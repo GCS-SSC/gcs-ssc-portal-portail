@@ -17,7 +17,7 @@ export default defineConfig({
     include: ['packages/gcs-common-audit/tests/**/*.test.ts', 'packages/gcs-common-api-errors/tests/**/*.test.ts', 'packages/gcs-common-authorization/tests/**/*.test.ts', 'packages/portal-portail-forms/tests/**/*.test.ts', 'admin/tests/**/*.test.ts', 'portal/tests/**/*.test.ts', 'packages/portal-portail-record-ids/tests/**/*.test.ts', 'workspaces/publication/tests/**/*.test.ts', 'tests/unit/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: [authorizationSources, authorizationContracts, formSources, adminSources, portalSources, recordIdSources, apiErrorSources, publicationSources],
+      include: ['shared/opportunityFilters.ts', authorizationSources, authorizationContracts, formSources, adminSources, portalSources, recordIdSources, apiErrorSources, publicationSources],
       reporter: ['text', 'json-summary'],
       thresholds: {
         ...floors,

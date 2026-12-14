@@ -4,13 +4,12 @@ import { nanoid } from 'nanoid'
 import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
-import { createFormDefinition, validateDefinition } from '~/domain/forms'
-import type { DefinitionIssue } from '~/domain/forms'
+import { createFormDefinition, validateDefinition } from '@gcs-ssc-portal-portail/forms'
 import { agencyBusinessPath, productionId, productionRevision } from '~/domain/production'
 import type { ContextRevision, FormRevision } from '~/domain/production'
-import { formsCopy } from '~/locales/forms'
+import { formsCopy } from '@gcs-ssc-portal-portail/forms/forms-copy'
 import { productionCopy } from '~/locales/production'
-import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
+import type { DefinitionIssue, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { FormEditor, FormPreview } from '@gcs-ssc-portal-portail/forms/components'
 
 const makeQuestionId = () => `q_${nanoid()}`
@@ -47,7 +46,7 @@ function guardDiscard() {
 onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
   && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : guardDiscard())
 onBeforeRouteUpdate((to, from) => to.path === from.path
-  && to.query.agency === from.query.agency && to.query.context === from.query.context && to.query.source === from.query.source
+  && to.query.agency === from.query.agency && to.query.context === from.query.context
   ? true : guardDiscard())
 function resolveDiscard(accepted: boolean) {
   discardDialog.value?.close()
@@ -66,7 +65,7 @@ onBeforeUnmount(() => {
 })
 
 async function validated() {
-  const result = validateDefinition(definition.value, null)
+  const result = validateDefinition(definition.value)
   issues.value = result.kind === 'invalid' ? result.issues : []
   if (result.kind === 'valid') return result.definition
   await nextTick()

@@ -4,8 +4,8 @@ import { integrationOperations } from '../../../../../../shared/auth/admin'
 import { z } from 'zod'
 import { integrationTokenHash, requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
+import { agencyExists } from '../../../../auth/facts'
 import { agencyIdSchema } from '../../../../auth/agencies'
-import type { AgencySource } from '../../../../auth/agencies'
 import { requireSameOrigin, withAuthTransaction } from '../../../../auth/request'
 
 const bodySchema = z.strictObject({
@@ -25,11 +25,7 @@ export default defineEventHandler(async (event) => {
   const token = `gcs_${randomBytes(32).toString('base64url')}`
   const key = await withAuthTransaction(async (db) => {
     const actor = await requireAdminAccess(event, { action: 'manage-access' }, db)
-    const agency = await db.query<{ source: AgencySource }>('SELECT source FROM admin_agency WHERE id = $1', [agencyId])
-    if (!agency.rows[0]) throw createError({ statusCode: 404, statusMessage: 'Agency not found' })
-    if (agency.rows[0].source !== 'extension') {
-      throw createError({ statusCode: 409, statusMessage: 'Only extension agencies can receive keys' })
-    }
+    if (!await agencyExists(db, agencyId)) throw createError({ statusCode: 404, statusMessage: 'Agency not found' })
     await db.query(
       'INSERT INTO agency_integration_connection (id, agency_id) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
       [connectionId, agencyId]

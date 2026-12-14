@@ -4,7 +4,7 @@ import { requireIntegrationAccess } from '../../../auth/access'
 import { getAuthDb } from '../../../auth/runtime'
 
 export default defineEventHandler(async event => {
-  const { agencyId, connectionId } = await requireIntegrationAccess(event, 'submissions:read')
+  const { agencyId, connectionId } = await requireIntegrationAccess(event, 'connection:read')
   const { rows: [agency] } = await getAuthDb().query<{ en: string; fr: string }>(
     'SELECT name_en AS en, name_fr AS fr FROM admin_agency WHERE id = $1', [agencyId]
   )

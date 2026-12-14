@@ -1,9 +1,9 @@
 import { resolve } from 'node:path'
 
-const name = 'gcs-ssc-portal-portail-dev'
+const name = 'gcs-ssc-portal-portail-manual-dev'
 const password = 'local-postgres-owner'
 
-export async function localDevDatabase(root: string, seed: boolean) {
+export async function localDevDatabase(root: string, { clean }: { clean: boolean }) {
   async function docker(args: string[], stdin?: string) {
     const process = Bun.spawn(['docker', ...args], { stdin: stdin === undefined ? 'ignore' : new Blob([stdin]), stdout: 'pipe', stderr: 'inherit' })
     const output = await new Response(process.stdout).text()
@@ -11,8 +11,14 @@ export async function localDevDatabase(root: string, seed: boolean) {
     return output.trim()
   }
 
-  const existing = await docker(['ps', '-aq', '--filter', 'name=^/' + name + '$'])
-  if (!existing && !seed) return undefined
+  let existing = await docker(['ps', '-aq', '--filter', 'name=^/' + name + '$'])
+  if (clean && existing) {
+    const backup = name + '-backup-' + crypto.randomUUID()
+    await docker(['rename', existing, backup])
+    console.info('[dev] Previous development databases archived in ' + backup)
+    await docker(['stop', existing])
+    existing = ''
+  }
   async function start(container: string, initialized: string) {
     if (initialized) await docker(['start', container])
     else {
@@ -63,13 +69,11 @@ export async function localDevDatabase(root: string, seed: boolean) {
     const bootstrap = await Bun.file(resolve(root, 'scripts/testing/bootstrap-production.sql')).text()
     await docker(psql, bootstrap.replaceAll('gcs_admin', 'gcs_admin_dev').replaceAll('gcs_portal', 'gcs_portal_dev'))
   }
-  if (seed) {
-    for (const app of ['admin', 'portal']) {
-      const migration = Bun.spawn(['bun', 'scripts/migrate.ts', app], { cwd: root, env, stdio: ['inherit', 'inherit', 'inherit'] })
-      if (await migration.exited) throw new Error('Local dev migration failed for ' + app)
-      const grants = await Bun.file(resolve(root, 'scripts/testing/grant-' + app + '-runtime.sql')).text()
-      await docker([...psql, '-d', 'gcs_' + app + '_dev'], grants)
-    }
+  for (const app of ['admin', 'portal']) {
+    const migration = Bun.spawn(['bun', 'scripts/migrate.ts', app], { cwd: root, env, stdio: ['inherit', 'inherit', 'inherit'] })
+    if (await migration.exited) throw new Error('Local dev migration failed for ' + app)
+    const grants = await Bun.file(resolve(root, 'scripts/testing/grant-' + app + '-runtime.sql')).text()
+    await docker([...psql, '-d', 'gcs_' + app + '_dev'], grants)
   }
   return env
 }

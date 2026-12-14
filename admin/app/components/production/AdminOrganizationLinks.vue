@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { agencyBusinessPath, portalOrganization, productionId } from '~/domain/production'
@@ -103,9 +103,10 @@ async function edit(link: LinkRevision, event: Event) {
   showEditor.value = true
   editLink.value = link
   organizationId.value = link.organizationId
-  proponentId.value = sourceHasProponents.value ? link.proponentId : displayRecordId('proponent', link.proponentId)
+  proponentId.value = link.proponentId
   await nextTick()
-  form.value?.querySelector<HTMLElement>('[name=proponent]')?.focus()
+  if (sourceHasProponents.value) form.value?.querySelector<HTMLElement>('[name=proponent]')?.focus()
+  else editorHeading.value?.focus()
 }
 
 function reset() {
@@ -130,7 +131,8 @@ async function cancelEdit() {
 async function persist(link: LinkRevision | undefined, active: boolean) {
   status.value = undefined
   const org = productionId.safeParse(active ? organizationId.value.trim() : link?.organizationId)
-  const proponent = productionId.safeParse(active ? sourceHasProponents.value ? proponentId.value : readRouteId('proponent', proponentId.value.trim()) : link?.proponentId)
+  const selectedProponent = sourceHasProponents.value ? proponentId.value : org.data
+  const proponent = productionId.safeParse(active ? selectedProponent : link?.proponentId)
   if (!org.success || !proponent.success
     || (active && sourceHasProponents.value && !props.record.context.proponentIds.includes(proponent.data))) {
     failure.value = 'invalid'
@@ -142,7 +144,7 @@ async function persist(link: LinkRevision | undefined, active: boolean) {
       method: 'PUT',
       body: {
         contextId: props.record.contextId, organizationId: org.data, proponentId: proponent.data,
-        expectedRevision: link?.revision ?? 0, connectionId: active ? props.record.connectionId : link?.connectionId, active,
+        expectedRevision: link?.revision ?? 0, active,
       },
     })
     return true
@@ -215,8 +217,6 @@ function confirmUnlink() {
         <option value="">{{ copy.choose }}</option>
         <option v-for="id in record.context.proponentIds" :key="id" :value="id">{{ displayRecordId('proponent', id) }}</option>
       </gcds-select>
-      <gcds-input v-else input-id="link-proponent" name="proponent" :label="copy.proponentId" required
-        validate-on="other" :lang="locale" :value="proponentId" :disabled="busy" @gcdsInput="proponentId = adminInput($event)" />
       <div class="production-actions">
         <gcds-button type="submit" :lang="locale" :disabled="busy || !candidates.length">{{ copy.confirmLink }}</gcds-button>
         <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="cancelEdit">{{ t('cancel') }}</gcds-button>

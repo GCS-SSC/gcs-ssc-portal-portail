@@ -1,6 +1,6 @@
 # Production plan research evidence
 
-Reviewed on December 1, 2026 in Toronto. The [production plan](implementation-plan.md) distinguishes user decisions, current source behavior, and proposed implementation. The [app boundaries](app-boundaries.md) describe the current static demo.
+Historical research from December 1, 2026. The [current plan](implementation-plan.md) supersedes the extension, external integration and static deployment assumptions below. These sources record earlier decisions only.
 
 ## T3 coverage
 

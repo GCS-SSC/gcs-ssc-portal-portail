@@ -20,7 +20,8 @@ const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_P
 assert.ok(adminOrigin && portalOrigin && password)
 const admin = await signIn(adminOrigin, 'demo-admin@example.test', password)
 const identity = await admin('/v1/access/me')
-assert.ok(identity.isRoot && identity.agencies.some((agency: { id: string }) => agency.id === '1301'))
+assert.ok(identity.isRoot)
+assert.equal(identity.agencies.find((agency: { id: string }) => agency.id === '1301')?.source, 'manual')
 const portal = await signIn(portalOrigin, 'demo-applicant@example.test', password)
 const organizations = await portal('/v1/organizations')
 assert.ok(organizations.some((organization: { id: string }) => organization.id === '1305'))
@@ -28,6 +29,15 @@ assert.ok(organizations.some((organization: { id: string }) => organization.id =
 const subject = '/v1/business/organizations/1305/agreements/1304/subjects/agreement'
 const publication = await portal(subject + '/publication')
 assert.equal(publication.publicationId, '1302')
+const agency = '/v1/business/agencies/1301'
+const opportunities = await admin(agency + '/opportunities')
+const application = await portal('/v1/business/organizations/1305/opportunities/1312/publication')
+assert.equal(application.publicationId, '1313')
+assert.deepEqual(opportunities, [{ id: '1312', revision: application.contextRevision, context: application.context }])
+assert.deepEqual(application.context.streams, [{ id: '1307', title: { en: 'Community access', fr: 'Accès communautaire' } }])
+assert.equal(application.bundles[0].subject, 'application')
+assert.deepEqual(application.bundles[0].forms[0].definition, publication.bundles[0].forms[0].definition)
+assert.equal((await admin(agency + '/publications/1313')).status, 'published')
 if (process.env.DEMO_VERIFY_ONLY === '1') {
   const draftPath = subject + '/drafts/1309'
   const draft = await portal(draftPath, { method: 'PUT', body: JSON.stringify({

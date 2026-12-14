@@ -40,7 +40,8 @@ const data = computed(() => (context.value.financial ?? []).map(({ balance }) =>
     </dl>
     <template v-if="data.length">
       <gcds-heading tag="h3">{{ t('Financial breakdown', 'Ventilation financière') }}</gcds-heading>
-      <gcds-table :lang="locale" :columns.prop="columns" :data.prop="data" />
+      <WorkspaceTable mode="plain" :locale="locale" :caption="t('Financial breakdown', 'Ventilation financière')"
+        :columns="columns" :rows="data" />
     </template>
   </section>
 </template>

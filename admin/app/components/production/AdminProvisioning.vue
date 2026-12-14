@@ -25,7 +25,8 @@ const { busy, failure, run } = useAdminAction()
 const access = shallowRef<StaffAccess>()
 const status = ref<'agencySaved' | 'accountSaved' | 'roleSaved' | 'keyRevoked'>()
 const section = ref<'agency' | 'account' | 'role' | 'key'>()
-const agencyDraft = reactive({ acronym: '', en: '', fr: '', source: 'manual' })
+const emptyAgency = { acronym: '', en: '', fr: '', source: 'manual' }
+const agencyDraft = reactive({ ...emptyAgency })
 const accountDraft = reactive({ name: '', email: '', password: '' })
 const roleDraft = reactive({ userId: '', agencyId: '', role: '' })
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
@@ -34,10 +35,9 @@ const keyDialog = useTemplateRef<HTMLDialogElement>('keyDialog')
 const revokeDialog = useTemplateRef<HTMLDialogElement>('revokeDialog')
 const target = shallowRef<StaffAccess['keys'][number]>()
 const agencies = computed(() => profile.value?.agencies ?? [])
-const extensionAgencies = computed(() => agencies.value.filter(agency => agency.source === 'extension'))
 const scopedKeys = computed(() => view.value === 'keys' && route.query.agency !== undefined)
 const keyAgency = computed(() => scopedKeys.value
-  ? extensionAgencies.value.find(agency => agency.id === readRouteId('agency', route.query.agency))
+  ? agencies.value.find(agency => agency.id === readRouteId('agency', route.query.agency))
   : undefined)
 const keys = computed(() => (access.value?.keys ?? []).filter(key => !scopedKeys.value || key.agencyId === keyAgency.value?.id))
 const headingText = computed(() => {
@@ -66,7 +66,7 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
 
 watch([view, () => route.query.agency], ([next], [previous]) => {
-  if (previous === 'new-agency' && next !== previous) Object.assign(agencyDraft, { acronym: '', en: '', fr: '', source: 'manual' })
+  if (previous === 'new-agency' && next !== previous) Object.assign(agencyDraft, emptyAgency)
   if (next === 'new-agency') start('agency')
   heading.value?.focus()
 }, { flush: 'post' })
@@ -79,12 +79,12 @@ function start(next: typeof section.value) {
 async function createAgency() {
   start('agency')
   const parsed = agencyEntry.pick({ acronym: true, name: true, source: true }).safeParse({
-    acronym: agencyDraft.acronym, name: { en: agencyDraft.en, fr: agencyDraft.fr }, source: agencyDraft.source,
+    acronym: agencyDraft.acronym, source: agencyDraft.source, name: { en: agencyDraft.en, fr: agencyDraft.fr },
   })
   if (!parsed.success) { failure.value = 'invalid'; return }
   await run(async () => {
     await adminRequest('/v1/access/agencies', z.unknown(), { method: 'POST', body: parsed.data })
-    Object.assign(agencyDraft, { acronym: '', en: '', fr: '' })
+    Object.assign(agencyDraft, emptyAgency)
     status.value = 'agencySaved'
     if (view.value === 'new-agency') await router.push(localePath('/access'))
     await refreshProfile()
@@ -120,11 +120,6 @@ async function saveRole() {
     await readAccess()
     updateRole()
   })
-}
-function updateOperations(event: Event) {
-  if (!(event instanceof CustomEvent)) return
-  const result = z.array(integrationOperation).safeParse(event.detail)
-  if (result.success) keyDraft.operations = result.data
 }
 async function issueKey() {
   start('key')
@@ -178,7 +173,7 @@ async function revokeKey() {
             <li v-for="agency in agencies" :key="agency.id">
               <strong :lang="locale">{{ agency.name[locale] }}</strong>
               <p>{{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
-              <NuxtLink v-if="agency.source === 'extension'" :to="localePath('/access?view=keys&agency=' + agency.id)">
+              <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
                 {{ copy.keys }} · {{ agency.name[locale] }}
               </NuxtLink>
             </li>
@@ -193,10 +188,10 @@ async function revokeKey() {
             :value="agencyDraft.en" @gcdsInput="agencyDraft.en = adminInput($event)" />
           <gcds-input input-id="access-agency-fr" name="agencyFr" :label="copy.agencyNameFr" :lang="locale" required validate-on="other"
             :value="agencyDraft.fr" @gcdsInput="agencyDraft.fr = adminInput($event)" />
-          <gcds-select select-id="access-agency-source" name="agencySource" :label="copy.source" :lang="locale" :value="agencyDraft.source"
+          <gcds-select select-id="access-agency-source" name="agencySource" :label="copy.agencyType" :lang="locale" :value="agencyDraft.source"
             required validate-on="other" @gcdsChange="agencyDraft.source = adminInput($event)">
             <option value="manual">{{ copy.manual }}</option>
-            <option value="extension">{{ copy.extension }}</option>
+            <option value="connected">{{ copy.connected }}</option>
           </gcds-select>
           <div class="access-heading">
             <gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.createAgency }}</gcds-button>
@@ -259,20 +254,18 @@ async function revokeKey() {
                   @gcdsClick="target = key; revokeDialog?.showModal()">{{ copy.revokeKey }} · {{ displayRecordId('key', key.id) }}</gcds-button>
               </li>
             </ul>
-            <p v-if="!extensionAgencies.length">{{ copy.noExtensionAgency }}</p>
+            <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
             <form v-else class="production-form" novalidate @submit.prevent.stop="issueKey">
               <AdminRequestError v-if="section === 'key'" :code="failure" />
               <p v-if="status === 'keyRevoked'" role="status">{{ copy.keyRevoked }}</p>
               <gcds-select v-if="!keyAgency" select-id="access-key-agency" name="keyAgency" :label="copy.agency" :lang="locale" :value="keyDraft.agencyId"
                 required validate-on="other" @gcdsChange="keyDraft.agencyId = adminInput($event)">
                 <option value="">{{ copy.choose }}</option>
-                <option v-for="agency in extensionAgencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
+                <option v-for="agency in agencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
               </gcds-select>
               <gcds-input input-id="access-connection" name="connection" :label="copy.connectionId" :lang="locale"
                 required validate-on="other" :value="keyDraft.connectionId" @gcdsInput="keyDraft.connectionId = adminInput($event)" />
-              <gcds-checkboxes name="key-operations" :legend="copy.operations" :lang="locale" required validate-on="other"
-                :options="integrationOperation.options.map(operation => ({ label: copy[operation], value: operation, checked: keyDraft.operations.includes(operation) }))"
-                @gcdsChange="updateOperations" />
+              <p>{{ copy['connection:read'] }}</p>
               <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.issueKey }}</gcds-button></div>
             </form>
           </template>

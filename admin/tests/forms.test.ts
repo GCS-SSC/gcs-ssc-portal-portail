@@ -1,34 +1,18 @@
 import { describe, expect, test } from 'bun:test'
+import { activity, communityAccess, financialForm, sourceConfig } from './fixtures/forms'
 import {
-  addFormField, createFinancialConfig, createFormSection, createFormsState, createLocalForm, moveFormField,
-  parseFormsState, publishFormRevision, removeFormField, saveFormDraft, validateDefinition,
-} from '../app/domain/forms'
-import { extensionFormOpportunityId, extensionFormSection, financialSource, manualFormSection } from '../app/data/forms'
-import {
+  addFormField, createFormDefinition, fieldKinds, moveFormField, removeFormField, validateDefinition,
   centsText, emptyClaimAnswer, emptyForecastAnswer, financialAdvisories, financialAnswerCents, financialIssues,
   financialMessage, financialPeriods, fieldRuleErrors, moneyCents, parseList, readClaimAnswer, resolveAdvancedSurvey, resolveSurvey, validateAnswers, validateSurveyAnswers,
 } from '@gcs-ssc-portal-portail/forms'
 import type { FinancialIssue, FinancialQuestion, SurveyAnswers, SurveyDefinition, SurveyQuestion } from '@gcs-ssc-portal-portail/forms'
-import type { FormRecord } from '../app/domain/forms'
-import { extensionFundingRecords, manualFundingRecords } from '../app/data/agencyFunding'
 import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '@gcs-ssc-portal-portail/forms'
 
-const at = '2026-11-11T13:00:00.000Z'
-const firstRecord = (): FormRecord => {
-  const record = createFormsState().forms[0]
-  if (!record) throw new Error('Missing seed form')
-  return record
-}
-const financialRecord = (): FormRecord => {
-  const record = createFormsState().forms[1]
-  if (!record) throw new Error('Missing financial seed form')
-  return record
-}
 const forecast = (cadence: 'monthly' | 'quarterly', required = true): FinancialQuestion => ({
-  type: 'forecast', required, config: createFinancialConfig({ scope: 'staff', cadence, balanceEnforcement: 'mandatory' }),
+  type: 'forecast', required, config: sourceConfig(cadence),
 })
 const claim = (required = true): FinancialQuestion => ({
-  type: 'claim', required, config: createFinancialConfig({ scope: 'staff', cadence: 'monthly', balanceEnforcement: 'mandatory' }),
+  type: 'claim', required, config: sourceConfig('monthly'),
 })
 function populatedForecast(question: FinancialQuestion, amount: string) {
   const answer = emptyForecastAnswer(question.config)
@@ -67,9 +51,8 @@ describe('financial message presentation', () => {
     expect(financialDisplayMessage({ issue, currency: 'USD', locale: 'fr' })).toBe(financialMessage(issue, 'fr'))
   })
 
-  test('full-preview detail messages use each field currency without changing answers or snapshots', () => {
-    const record = financialRecord()
-    const definition = structuredClone(record.draft.definition)
+  test('full-preview detail messages use each field currency without changing answers or definitions', () => {
+    const definition = structuredClone(financialForm)
     const claimField = definition.questions.find(question => question.type === 'claim')
     const forecastField = definition.questions.find(question => question.type === 'forecast')
     if (!claimField || claimField.type !== 'claim' || !forecastField || forecastField.type !== 'forecast') throw new Error('Missing financial fields')
@@ -82,9 +65,9 @@ describe('financial message presentation', () => {
     claimAnswer.rows.push({ id: 'r_display', categoryId: category.id, subsectionId: subsection.id, description: 'Fictional expense', amount: '1001,25' })
     const answers: SurveyAnswers = {
       [claimField.id]: JSON.stringify(claimAnswer),
-      [forecastField.id]: JSON.stringify(populatedForecast(forecastField, '300.00')),
+      [forecastField.id]: JSON.stringify(populatedForecast(forecastField, '600.00')),
     }
-    const before = JSON.stringify({ definition, answers, published: record.published })
+    const before = JSON.stringify({ definition, answers })
     const french = previewRuleMessages({ definition, answers, locale: 'fr' })
     const english = previewRuleMessages({ definition, answers })
     expect(normalizedSpaces(french[claimField.id] ?? '')).toContain('1 000,25 USD')
@@ -94,31 +77,39 @@ describe('financial message presentation', () => {
     expect(fieldRuleErrors(definition, answers, 'submit', 'fr')[claimField.id]).toContain('1000.25')
     expect(fieldRuleErrors(definition, answers, 'submit', 'fr')[forecastField.id]).toContain('2000.50')
     expect(financialIssues(claimField, answers[claimField.id] ?? '')[0]).toEqual({ path: 'rows.0.amount', code: 'overAgreement', limit: '1000.25' })
-    expect(JSON.stringify({ definition, answers, published: record.published })).toBe(before)
-    expect(Object.isFrozen(record.published[0]?.definition)).toBe(true)
+    expect(JSON.stringify({ definition, answers })).toBe(before)
   })
 })
 
 describe('form definition boundaries', () => {
-  test('seeds restore with immutable published snapshots and no form subject', () => {
-    const state = createFormsState()
-    expect(parseFormsState(JSON.parse(JSON.stringify(state))).kind).toBe('valid')
-    expect(state.forms).toHaveLength(3)
-    state.forms.forEach(record => {
-      expect('subjectId' in record).toBe(false)
-      expect('subjectId' in record.draft.definition).toBe(false)
-      expect(Object.isFrozen(record.published[0]?.definition.questions)).toBe(true)
-    })
+  test('every supported field can be added without reusing an existing question ID', () => {
+    for (const type of fieldKinds) {
+      const added = addFormField({
+        definition: createFormDefinition(), type, nextQuestionSequence: 1,
+        financialConfig: sourceConfig('monthly'),
+      })
+      expect(added.questionId).toBe('q_2')
+      expect(added.definition.questions.find(question => question.id === added.questionId)?.type).toBe(type)
+      expect(validateDefinition(added.definition).kind).toBe('valid')
+    }
   })
 
-  test('save requires bilingual labels and ready financial configuration', () => {
-    const record = firstRecord()
-    const working = structuredClone(record.draft.definition)
+  test('source validation detects changes to agreement and subsection balances', () => {
+    const source = sourceConfig('monthly')
+    expect(validateDefinition(financialForm, source).kind).toBe('valid')
+    expect(validateDefinition(financialForm, { ...source, agreementValue: '999999.99' }).kind).toBe('invalid')
+    const subsection = source.categories[0]?.subsections[0]
+    if (!subsection) throw new Error('Missing budget subsection')
+    subsection.alreadyClaimed = '0.00'
+    expect(validateDefinition(financialForm, source).kind).toBe('invalid')
+    expect(validateDefinition(financialForm).kind).toBe('valid')
+  })
+
+  test('validation requires bilingual labels and ready financial configuration', () => {
+    const working = structuredClone(activity)
     working.title.fr = ''
-    const saved = saveFormDraft({ record, definition: working, nextQuestionSequence: record.nextQuestionSequence, at })
-    expect(saved.kind).toBe('invalid')
-    expect(record.draft.sequence).toBe(1)
-    const financial = structuredClone(financialRecord().draft.definition)
+    expect(validateDefinition(working).kind).toBe('invalid')
+    const financial = structuredClone(financialForm)
     const question = financial.questions.find(value => value.type === 'claim')
     if (!question || question.type !== 'claim') throw new Error('Missing Claim field')
     question.config.categories = []
@@ -126,39 +117,34 @@ describe('form definition boundaries', () => {
   })
 
   test('definition validation rejects unknown or duplicated identities and backward conditions', () => {
-    const definition = structuredClone(firstRecord().draft.definition)
+    const definition = structuredClone(activity)
     const duplicate = definition.questions[0]
     if (!duplicate) throw new Error('Missing seed question')
     definition.questions.push(structuredClone(duplicate))
     expect(validateDefinition(definition).kind).toBe('invalid')
-    const moved = moveFormField({ definition: firstRecord().draft.definition, questionId: 'q_4', direction: 'up' })
+    const moved = moveFormField({ definition: activity, questionId: 'q_4', direction: 'up' })
     expect(validateDefinition(moved).kind).toBe('invalid')
-    const unknown = structuredClone(firstRecord().draft.definition)
+    const unknown = structuredClone(activity)
     unknown.pages[0]?.questionIds.push('missing')
     expect(validateDefinition(unknown).kind).toBe('invalid')
   })
 
   test('the authoring domain supports multiple pages and rejects field types without editor support', () => {
-    const definition = structuredClone(firstRecord().draft.definition)
+    const definition = structuredClone(activity)
     definition.questions = definition.questions.map(question => question.id === 'q_1'
       ? { id: question.id, type: 'number', label: question.label, required: question.required } : question)
     expect(validateDefinition(definition).kind).toBe('invalid')
-    const paged = structuredClone(firstRecord().draft.definition)
+    const paged = structuredClone(activity)
     paged.pages.push({ id: 'extra', title: { en: 'Extra', fr: 'Autre' }, questionIds: [], groups: [], branches: [] })
     expect(validateDefinition(paged).kind).toBe('valid')
   })
 
-  test('the authored fixture imports as a detached draft and routes eligibility and supporting documents', () => {
-    const forms = createFormsState().forms
-    const sample = forms.find(record => record.id === '1003')
-    if (!sample) throw new Error('Missing designer fixture')
-    const parsed = validateDefinition(JSON.parse(JSON.stringify(sample.draft.definition)))
+  test('the authored fixture round-trips and routes eligibility and supporting documents', () => {
+    const parsed = validateDefinition(JSON.parse(JSON.stringify(communityAccess)))
     if (parsed.kind !== 'valid') throw new Error('Fixture does not round-trip')
-    const imported = createLocalForm({ forms, at, imported: parsed.definition })
-    expect(imported.id).not.toBe(sample.id)
-    expect(imported.published).toEqual([])
-    expect(imported.nextQuestionSequence).toBe(13)
-    const definition = imported.draft.definition
+    const definition = parsed.definition
+    expect(definition).toEqual(communityAccess)
+    expect(definition.questions).not.toBe(communityAccess.questions)
     const exit = resolveAdvancedSurvey(definition, { q_1: 'no' })
     expect(exit.pages.map(page => page.id)).toEqual(['eligibility'])
     expect(exit.ending?.en).toContain('Canada')
@@ -171,9 +157,7 @@ describe('form definition boundaries', () => {
   })
 
   test('nested conditions control visibility, exits and conditional validation with localized author messages', () => {
-    const sample = createFormsState().forms.find(record => record.id === '1003')
-    if (!sample) throw new Error('Missing designer fixture')
-    const definition = structuredClone(sample.draft.definition)
+    const definition = structuredClone(communityAccess)
     const upload = definition.questions.find(question => question.id === 'q_7')
     const condition = upload?.visibleWhen
     const first = definition.pages[0]
@@ -198,68 +182,12 @@ describe('form definition boundaries', () => {
     expect(validateDefinition(definition).kind).toBe('invalid')
   })
 
-  test('corrupt restored records cannot replace source-backed financial values', () => {
-    const state = structuredClone(createFormsState())
-    const question = state.forms[1]?.draft.definition.questions.find(value => value.type === 'claim')
-    if (!question || question.type !== 'claim') throw new Error('Missing Claim field')
-    question.config.agreementValue = '999999.00'
-    expect(parseFormsState(state).kind).toBe('invalid')
-    expect(financialSource.agreementValue).toBe('125000.00')
-  })
-})
-
-describe('draft and published revision identity', () => {
-  test('saving detaches working edits and retains published history', () => {
-    const record = firstRecord()
-    const original = JSON.stringify(record.published)
-    const working = structuredClone(record.draft.definition)
-    working.title.en = 'Changed draft title'
-    const saved = saveFormDraft({ record, definition: working, nextQuestionSequence: record.nextQuestionSequence, at })
-    if (saved.kind !== 'saved') throw new Error('Valid draft did not save')
-    working.title.en = 'Further unsaved edits'
-    expect(saved.record.draft.definition.title.en).toBe('Changed draft title')
-    expect(saved.record.draft.sequence).toBe(2)
-    expect(record.draft.sequence).toBe(1)
-    expect(JSON.stringify(saved.record.published)).toBe(original)
-  })
-
-  test('publish freezes detached definitions and appends the next ordered revision', () => {
-    const record = firstRecord()
-    const working = structuredClone(record.draft.definition)
-    const published = publishFormRevision({ record, definition: working, nextQuestionSequence: record.nextQuestionSequence, at })
-    if (published.kind !== 'published') throw new Error('Valid revision did not publish')
-    working.questions.splice(0, 1)
-    expect(published.revision.number).toBe(2)
-    expect(published.record.published).toHaveLength(2)
-    expect(published.revision.definition.questions).toHaveLength(6)
-    expect(() => { published.revision.definition.title.en = 'Mutation' }).toThrow()
-    expect(record.published).toHaveLength(1)
-    expect(parseFormsState(published.record).kind).toBe('invalid')
-    expect(parseFormsState({ version: 1, forms: [published.record] }).kind).toBe('valid')
-  })
-
-  test('restored sequences include deleted IDs retained in every published revision', () => {
-    const state = structuredClone(createFormsState())
-    const record = state.forms[0]
-    if (!record) throw new Error('Missing record')
-    const removal = removeFormField({ definition: record.draft.definition, questionId: 'q_5' })
-    if (removal.kind !== 'removed') throw new Error('Repeat removal failed')
-    record.draft.definition = removal.definition
-    record.nextQuestionSequence = 6
-    expect(parseFormsState(state).kind).toBe('invalid')
-    record.nextQuestionSequence = 7
-    expect(parseFormsState(state).kind).toBe('valid')
-    const reused = saveFormDraft({ record, definition: record.draft.definition, nextQuestionSequence: 6, at })
-    expect(reused.kind).toBe('invalid')
-  })
-
-  test('added fields retain identities through move, delete, save and another add', () => {
-    const record = firstRecord()
-    const added = addFormField({ definition: record.draft.definition, nextQuestionSequence: record.nextQuestionSequence, type: 'text' })
+  test('added fields retain identities through move, delete and another add', () => {
+    const added = addFormField({ definition: activity, nextQuestionSequence: 7, type: 'text' })
     expect(added.questionId).toBe('q_7')
     const moved = moveFormField({ definition: added.definition, questionId: added.questionId, direction: 'up' })
     expect(moved.questions.some(question => question.id === added.questionId)).toBe(true)
-    expect(record.draft.definition.questions).toHaveLength(6)
+    expect(activity.questions).toHaveLength(6)
     const removed = removeFormField({ definition: moved, questionId: added.questionId })
     if (removed.kind !== 'removed') throw new Error('Unreferenced field removal failed')
     const next = addFormField({ definition: removed.definition, nextQuestionSequence: added.nextQuestionSequence, type: 'textarea' })
@@ -268,64 +196,26 @@ describe('draft and published revision identity', () => {
   })
 
   test('the last field and a referenced source cannot be removed', () => {
-    const record = firstRecord()
-    expect(removeFormField({ definition: record.draft.definition, questionId: 'q_3' })).toEqual({ kind: 'referenced', questionIds: ['q_4'] })
-    const local = createLocalForm({ forms: createFormsState().forms, at })
-    expect(removeFormField({ definition: local.draft.definition, questionId: 'q_1' }).kind).toBe('lastField')
-    expect(removeFormField({ definition: record.draft.definition, questionId: 'q_6' }).kind).toBe('lastField')
+    expect(removeFormField({ definition: activity, questionId: 'q_3' })).toEqual({ kind: 'referenced', questionIds: ['q_4'] })
+    expect(removeFormField({ definition: createFormDefinition(), questionId: 'q_1' }).kind).toBe('lastField')
+    expect(removeFormField({ definition: activity, questionId: 'q_6' }).kind).toBe('lastField')
   })
 
   test('repeat removal checks child dependencies before removing its whole subtree', () => {
-    const definition = structuredClone(firstRecord().draft.definition)
+    const definition = structuredClone(activity)
     const dependent: SurveyQuestion = { id: 'q_7', type: 'textarea', label: { en: 'Detail', fr: 'Détail' }, required: false, maxLength: 200,
       visibleWhen: { match: 'all', conditions: [{ questionId: 'q_6', operator: 'equals', value: 'yes' }] } }
     definition.questions.push(dependent)
     expect(removeFormField({ definition, questionId: 'q_5' })).toEqual({ kind: 'referenced', questionIds: ['q_7'] })
-    const removed = removeFormField({ definition: firstRecord().draft.definition, questionId: 'q_5' })
+    const removed = removeFormField({ definition: activity, questionId: 'q_5' })
     if (removed.kind !== 'removed') throw new Error('Unreferenced repeat removal failed')
     expect(removed.definition.questions.map(question => question.id)).toEqual(['q_1', 'q_2', 'q_3', 'q_4'])
     expect(validateDefinition(removed.definition).kind).toBe('valid')
   })
 
-  test('local form IDs are independent of titles and never collide', () => {
-    const forms = createFormsState().forms
-    const first = createLocalForm({ forms, at })
-    const second = createLocalForm({ forms: [...forms, first], at })
-    expect(first.id).not.toBe(second.id)
-    expect(first.published).toHaveLength(0)
-    expect(parseFormsState({ version: 1, forms: [...forms, first, second] }).kind).toBe('valid')
-  })
-
-  test('restored duplicate records, revision order and unknown source references are rejected', () => {
-    const state = createFormsState()
-    const record = firstRecord()
-    expect(parseFormsState({ version: 1, forms: [record, structuredClone(record)] }).kind).toBe('invalid')
-    const changed = structuredClone(record)
-    const revision = changed.published[0]
-    if (!revision) throw new Error('Missing revision')
-    revision.number = 2
-    expect(parseFormsState({ version: 1, forms: [changed] }).kind).toBe('invalid')
-    expect(parseFormsState({ ...state, forms: [{ ...record, financialSourceId: 'unknown' }] }).kind).toBe('invalid')
-  })
 })
 
-describe('source-backed financial configuration and exact answers', () => {
-  test('configuration is detached from frozen GCS fixtures', () => {
-    expect(financialSource.id).toBe('908')
-    expect(financialSource.gcsOrganizationId).toBe('904')
-    expect(financialSource.reference).toBe('DEMO-GC-2026-001')
-    expect(financialSource.title).toEqual({ en: 'Community connections', fr: 'Liens communautaires' })
-    expect(financialSource.currency).toBe('CAD')
-    expect(moneyCents(financialSource.agreementValue)).toBe(12500000n)
-    const config = createFinancialConfig({ scope: 'staff', cadence: 'quarterly', balanceEnforcement: 'advisory' })
-    expect(config.categories[0]?.subsections.map(value => value.id)).toEqual(['staff'])
-    const subsection = config.categories[0]?.subsections[0]
-    if (!subsection) throw new Error('Missing staff combination')
-    subsection.allocatedAmount = '0.00'
-    expect(financialSource.categories[0]?.subsections[0]?.allocatedAmount).toBe('75000.00')
-    expect(Object.isFrozen(financialSource.categories[0]?.subsections)).toBe(true)
-  })
-
+describe('financial configuration and exact answers', () => {
   test('monthly and quarterly forecasts have exactly twelve and four configured periods', () => {
     expect(financialPeriods(forecast('monthly').config)).toHaveLength(12)
     expect(financialPeriods(forecast('quarterly').config)).toEqual(['2026-04', '2026-07', '2026-10', '2027-01'])
@@ -389,13 +279,12 @@ describe('source-backed financial configuration and exact answers', () => {
     expect(financialIssues(advisory, JSON.stringify(answer))).toEqual([])
     expect(financialAdvisories(advisory, JSON.stringify(answer)).some(value => value.code === 'overSubsection')).toBe(true)
     expect(financialAdvisories(mandatory, JSON.stringify(answer))).toEqual([])
-    const record = financialRecord()
-    const definition = structuredClone(record.draft.definition)
+    const definition = structuredClone(financialForm)
     const field = definition.questions.find(question => question.type === 'claim')
     if (!field || field.type !== 'claim') throw new Error('Missing Claim field')
     field.config = { ...field.config, currency: 'USD', balanceEnforcement: 'advisory' }
     const answers: SurveyAnswers = { q_1: 'Fictional progress', [field.id]: JSON.stringify(answer) }
-    const before = JSON.stringify({ definition, answers, published: record.published })
+    const before = JSON.stringify({ definition, answers })
     expect(validateAnswers(definition, answers)).toEqual({})
     expect(previewRuleMessages({ definition, answers, locale: 'fr' })[field.id]).toBeUndefined()
     const advisories = financialAdvisories(field, answers[field.id] ?? '')
@@ -404,13 +293,13 @@ describe('source-backed financial configuration and exact answers', () => {
     expect(advisories.map(issue => normalizedSpaces(financialDisplayMessage({ issue, currency: field.config.currency, locale: 'fr' }))))
       .toContain('Le total de cette sous-section ne peut pas dépasser son solde : 60 000,00 USD.')
     expect(advisories.some(issue => 'limit' in issue && issue.limit === '60000.00')).toBe(true)
-    expect(JSON.stringify({ definition, answers, published: record.published })).toBe(before)
+    expect(JSON.stringify({ definition, answers })).toBe(before)
   })
 })
 
 describe('preview route and repetition', () => {
   test('repeat labels follow current order while instance keys and retained answers stay stable', () => {
-    const definition = firstRecord().draft.definition
+    const definition = activity
     const answers: SurveyAnswers = {
       q_5: JSON.stringify([{ id: 'r_2', value: '' }, { id: 'r_3', value: '' }]),
       'q_6@r_2': 'Fictional Sam',
@@ -426,8 +315,7 @@ describe('preview route and repetition', () => {
   })
 
   test('repeat ordinals belong to the matching group when independent groups reuse row IDs', () => {
-    const record = firstRecord()
-    const added = addFormField({ definition: record.draft.definition, nextQuestionSequence: record.nextQuestionSequence, type: 'repeat' })
+    const added = addFormField({ definition: activity, nextQuestionSequence: 7, type: 'repeat' })
     const group = added.definition.pages[0]?.groups.find(item => item.repeatFor === added.questionId)
     const childId = group?.questionIds[0]
     if (!childId) throw new Error('Missing independent repeat child')
@@ -441,7 +329,7 @@ describe('preview route and repetition', () => {
   })
 
   test('hidden conditional required fields are pruned from validation and retained answers', () => {
-    const definition = firstRecord().draft.definition
+    const definition = activity
     const answers = { q_1: 'Project', q_2: 'Progress', q_3: 'no', q_4: 'Old hidden text' }
     const resolved = resolveSurvey(definition, answers)
     expect(resolved.questionIds).not.toContain('q_4')
@@ -450,7 +338,7 @@ describe('preview route and repetition', () => {
   })
 
   test('repeated answers keep separate stable keys and validation destinations', () => {
-    const definition = firstRecord().draft.definition
+    const definition = activity
     const answers = { q_1: 'Project', q_2: 'Progress', q_3: 'no',
       q_5: JSON.stringify([{ id: 'r_contactA', value: '' }, { id: 'r_contactB', value: '' }]),
       'q_6@r_contactA': 'Alex', 'q_6@r_contactB': '' }
@@ -461,8 +349,7 @@ describe('preview route and repetition', () => {
   })
 
   test('financial fields cannot be placed inside repeated scope', () => {
-    const record = financialRecord()
-    const added = addFormField({ definition: record.draft.definition, nextQuestionSequence: record.nextQuestionSequence, type: 'repeat' })
+    const added = addFormField({ definition: financialForm, nextQuestionSequence: 4, type: 'repeat' })
     const definition: SurveyDefinition = added.definition
     const page = definition.pages[0]
     const group = page?.groups[0]
@@ -470,83 +357,5 @@ describe('preview route and repetition', () => {
     page.questionIds = page.questionIds.filter(id => id !== 'q_2')
     group.questionIds.push('q_2')
     expect(validateDefinition(definition).kind).toBe('invalid')
-  })
-})
-
-describe('agency form catalogues', () => {
-  test('restores earlier manual forms in the seeded stream section with their identities and draft history', () => {
-    const current = createFormsState()
-    const forms = current.forms.map(({ sectionId, ...legacyRecord }) => legacyRecord)
-    const restored = parseFormsState({ version: 1, forms })
-    expect(restored).toEqual({ kind: 'valid', state: current })
-    expect(manualFundingRecords.some(item => item.kind === 'stream' && item.id === manualFormSection.streamId)).toBe(true)
-  })
-
-  test('extension seeds separate opportunity forms from stream sections and reject cross-agency restore', () => {
-    const extension = createFormsState('802')
-    expect(extension.forms.map(record => [record.sectionId, record.opportunityId])).toEqual([
-      [extensionFormSection.id, undefined], [undefined, extensionFormOpportunityId],
-    ])
-    expect(extensionFundingRecords.some(item => item.kind === 'opportunity' && item.id === extensionFormOpportunityId && item.parentId === extensionFormSection.streamId)).toBe(true)
-    expect(parseFormsState(extension, '801').kind).toBe('invalid')
-    expect(parseFormsState(createFormsState(), '802').kind).toBe('invalid')
-  })
-
-  test('round trips bilingual sections and multiple forms without conflating their funding associations', () => {
-    const agencyId = '802'
-    const state = createFormsState(agencyId)
-    const streamId = extensionFormSection.streamId
-    const section = createFormSection({ sections: state.sections, streamId, input: { en: ' Wrap-up ', fr: ' Bilan ' } })
-    if (!section) throw new Error('Section not created')
-    expect(section).toEqual({ id: 'section-local-1', streamId, name: { en: 'Wrap-up', fr: 'Bilan' } })
-    state.sections.push(section)
-    expect(createFormSection({ sections: state.sections, streamId, input: { en: 'Review', fr: 'Examen' } })?.id).toBe('section-local-2')
-    for (const association of [{ sectionId: section.id }, { opportunityId: extensionFormOpportunityId }, { sectionId: section.id }]) {
-      state.forms.push(createLocalForm({ forms: state.forms, at, agencyId, association }))
-    }
-    const roundTrip = parseFormsState(JSON.parse(JSON.stringify(state)), agencyId)
-    expect(roundTrip).toEqual({ kind: 'valid', state })
-    expect(state.forms.filter(record => record.sectionId === section.id)).toHaveLength(2)
-    expect(state.forms.filter(record => record.opportunityId === extensionFormOpportunityId)).toHaveLength(2)
-    expect(parseFormsState({ ...state, sections: [extensionFormSection] }, agencyId).kind).toBe('invalid')
-    expect(createFormSection({ sections: state.sections, streamId, input: { en: 'Wrap-up', fr: ' ' } })).toBeNull()
-  })
-
-  test('draft saves and publications reject records from another agency and preserve the other catalogue', () => {
-    const agencyId = '802'
-    const manual = createFormsState()
-    const before = structuredClone(manual)
-    const extension = createFormsState(agencyId)
-    const manualRecord = manual.forms[0]
-    const extensionRecord = extension.forms.find(record => record.opportunityId === extensionFormOpportunityId)
-    if (!manualRecord || !extensionRecord) throw new Error('Missing agency forms')
-
-    for (const commit of [saveFormDraft, publishFormRevision]) {
-      for (const [record, activeAgencyId] of [[manualRecord, agencyId], [extensionRecord, '801']] as const) {
-        expect(commit({ agencyId: activeAgencyId, record, definition: record.draft.definition,
-          nextQuestionSequence: record.nextQuestionSequence, at }).kind).toBe('invalid')
-      }
-    }
-    const definition = structuredClone(extensionRecord.draft.definition)
-    definition.title = { en: 'Updated application', fr: 'Demande mise à jour' }
-    const saved = saveFormDraft({ agencyId, record: extensionRecord, definition, nextQuestionSequence: extensionRecord.nextQuestionSequence, at })
-    if (saved.kind !== 'saved') throw new Error('Extension draft not saved')
-    const published = publishFormRevision({ agencyId, record: saved.record, definition,
-      nextQuestionSequence: saved.record.nextQuestionSequence, at })
-    if (published.kind !== 'published') throw new Error('Extension draft not published')
-    expect(published.record.opportunityId).toBe(extensionFormOpportunityId)
-    expect(published.revision.definition.title).toEqual(definition.title)
-    expect(published.record.published[0]).toEqual(extensionRecord.published[0])
-    expect(manual).toEqual(before)
-  })
-
-  test('configures financial fields with the active agency capture only', () => {
-    const agencyId = '802'
-    const state = createFormsState(agencyId)
-    const record = state.forms[0]
-    if (!record) throw new Error('Missing extension form')
-    const change = addFormField({ agencyId, definition: record.draft.definition, nextQuestionSequence: record.nextQuestionSequence, type: 'claim' })
-    expect(validateDefinition(change.definition, agencyId).kind).toBe('valid')
-    expect(validateDefinition(change.definition).kind).toBe('invalid')
   })
 })

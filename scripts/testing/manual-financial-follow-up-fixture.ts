@@ -16,8 +16,8 @@ export async function seedManualFinancialFollowUps(db: Parameters<Migration['up'
       SELECT s.id, s.revision, s.sequence, s.subject, l.terminal FROM business.submissions s
       JOIN business.submission_lifecycle l ON l.id=s.id
       WHERE agency_id='1301' AND organization_id='1305' AND context_id=${agreement.id}
-        AND s.id=ANY(${agreement.submissions}::text[]) AND subject IN ('claim','forecast') AND submission_state='submitted' AND native_id IS NULL
-        AND EXISTS (SELECT 1 FROM business.exports e WHERE e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission')
+        AND s.id=ANY(${agreement.submissions}::text[]) AND subject IN ('claim','forecast') AND submission_state='submitted'
+        AND EXISTS (SELECT 1 FROM business.submission_evidence e WHERE e.submission_id=s.id AND e.revision=s.revision)
       ORDER BY s.id FOR UPDATE OF s`.execute(db)
     for (const row of rows) {
       const threadId = 'seed-manual-thread-' + row.id
@@ -28,7 +28,7 @@ export async function seedManualFinancialFollowUps(db: Parameters<Migration['up'
           message: row.subject === 'claim' ? agreement.claimQuestion : agreement.forecastQuestion },
         ...(row.subject === 'forecast' || row.terminal ? [{ action: 'information-closed', threadId, requestId }] : []),
         ...(!row.terminal && row.subject === agreement.returnSubject
-          ? [{ action: 'return-offered', returnId, nativeRevision: 1, message: agreement.returnMessage, reviewerName: 'Samira Roy' }] : []),
+          ? [{ action: 'return-offered', returnId, message: agreement.returnMessage, reviewerName: 'Samira Roy' }] : []),
       ]
       let sequence = row.sequence
       for (const event of events) {

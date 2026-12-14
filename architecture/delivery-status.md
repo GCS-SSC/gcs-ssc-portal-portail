@@ -1,6 +1,6 @@
-# Delivery status
+# Delivery status archive
 
-Static-demo descriptions below are historical. The current server-only runtime and commands are documented in [Production runtime](production-runtime.md).
+This page records checks against retired static builds. All references to fixtures, generated pages, browser storage, pending checks and “latest” results below refer to those builds. For the current manual apps, see the [implementation plan](implementation-plan.md), [PostgreSQL runtime](production-runtime.md) and [verification commands and journeys](verification.md).
 
 ## Simulated form designer and respondent journeys
 

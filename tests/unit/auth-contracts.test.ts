@@ -31,7 +31,7 @@ test('Agreement scopes retain the exact record and distinguish submission subjec
 
 test('Opportunity scopes use the agency and subject without a record key', () => {
   const opportunity = { kind: 'opportunity', agencyId: 'agency-1', id: 'opportunity-1' } as const
-  const scope = { kind: 'opportunity', agencyId: 'agency-1', recordId: '', subject: 'application' }
+  const scope = { kind: 'opportunity', agencyId: 'agency-1', recordId: '', subject: 'application' } as const
 
   expect(scopeForPortalSubject(opportunity)).toEqual(scope)
   expect(scopeForPortalSubject({ ...opportunity, id: 'opportunity-2' })).toEqual(scope)

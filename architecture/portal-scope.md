@@ -31,4 +31,4 @@ Each stage must preserve independent static generation for both apps. The final 
 - The original Portal-only plan deferred Administration and form authoring. The [Administration scope](admin-scope.md) supersedes that placeholder and owns the approved Admin journey. Reviewer controls, authentication services, server routes, APIs, database connections, and external integrations remain deferred.
 - The approved login reference is the sibling `gcs-ssc-portal` page, including its top bar and spacing. Signed-in design combines suitable GCDS sibling patterns with GOV.UK funding discovery patterns.
 - Claims and Forecasts are agreement-scoped submissions with dedicated routes and subject grants. Agreement setup supplies their fiscal context. The shared renderer supports Claim and Forecast financial fields and renders optional custom questions within each workflow. [Agreement financial submissions](portal-forms.md#agreement-financial-submissions)
-- The sibling `gcs-ssc` is a future extension or API integration point. See [App boundaries](app-boundaries.md).
+- Admin publishes manual funding through the [restricted Portal database role](app-boundaries.md).

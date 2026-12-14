@@ -7,15 +7,17 @@ const requiredComponents = new Map([
   ['admin/app/components/production/AdminFundingFolders.vue', ['CatalogueBrowse', 'CatalogueResult']],
   ['admin/app/components/production/AdminWorkspace.vue', ['WorkspaceSectionNav']],
   ['admin/app/components/production/AdminAgencyWorkspace.vue', ['CatalogueBrowse', 'CatalogueResult']],
+  ['admin/app/components/funding/StreamCostCategory.vue', ['WorkspaceItemGroup']],
   ['admin/app/components/funding/FundingEditor.vue', ['CatalogueBrowse', 'CatalogueResult']],
-  ['portal/app/components/production/ApplicantCatalogueList.vue', ['CatalogueBrowse', 'CatalogueResult']],
+  ['admin/app/components/production/AdminOpportunities.vue', ['FundingCatalogueList']],
+  ['shared/components/FundingCatalogueList.vue', ['CatalogueBrowse', 'CatalogueResult', 'WorkspaceSectionNav']],
   ['portal/app/components/production/ApplicantApplicationHistory.vue', ['CatalogueBrowse', 'CatalogueResult']],
   ['admin/app/components/production/AdminProvisioning.vue', ['WorkspaceSectionNav']],
   ['admin/app/components/production/AdminAudit.vue', ['WorkspaceSectionNav']],
-  ['portal/app/components/production/ApplicantCatalogue.vue', ['gcds-side-nav', 'gcds-nav-group']],
+  ['portal/app/components/production/ApplicantCatalogue.vue', ['gcds-side-nav', 'gcds-nav-group', 'FundingCatalogueList']],
   ['shared/components/CatalogueBrowse.vue', ['CatalogueSearchSidebar']],
 ])
-const sharedNames = /\/(?:CatalogueBrowse|CatalogueResult|CatalogueSearchSidebar|DemoBreadcrumbs|DemoSignIn|WorkspaceSectionNav)\.vue$/
+const sharedNames = /\/(?:FundingCatalogueList|CatalogueBrowse|CatalogueResult|CatalogueSearchSidebar|DemoBreadcrumbs|DemoSignIn|WorkspaceSectionNav|WorkspaceItemGroup|WorkspaceTable)\.vue$/
 
 function attribute(node, name) {
   return node.startTag.attributes.find(attr => !attr.directive && attr.key.name === name)

@@ -80,6 +80,9 @@ fi
 docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$database_admin" < scripts/testing/grant-admin-runtime.sql
 docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$database_portal" < scripts/testing/grant-portal-runtime.sql
 
+docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$database_admin" < scripts/testing/check-admin-ownership.sql
+docker exec -i "$database_container" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$database_portal" < scripts/testing/check-portal-ownership.sql
+
 role_results="$(docker exec "$database_container" psql -v ON_ERROR_STOP=1 -U postgres -d "$database_portal" -Atc "
 SELECT has_database_privilege('portal_runtime','$database_admin','CONNECT'),
        has_table_privilege('admin_portal_runtime','business.drafts','SELECT'),
@@ -88,9 +91,16 @@ SELECT has_database_privilege('portal_runtime','$database_admin','CONNECT'),
        has_table_privilege('admin_portal_runtime','audit.change_event','SELECT'),
        has_table_privilege('portal_runtime','audit.change_event','SELECT'),
        has_table_privilege('admin_portal_audit_reader','audit.change_event','SELECT'),
-       has_table_privilege('admin_portal_audit_reader','business.submissions','SELECT');
+       has_table_privilege('admin_portal_audit_reader','business.submissions','SELECT'),
+       has_column_privilege('admin_portal_runtime','business.submissions','business_status','UPDATE'),
+       EXISTS (
+         SELECT 1 FROM pg_attribute
+         WHERE attrelid = 'business.submissions'::regclass AND attnum > 0 AND NOT attisdropped
+           AND attname <> 'business_status'
+           AND has_column_privilege('admin_portal_runtime',attrelid,attnum,'UPDATE')
+       );
 ")"
-[[ "$role_results" == 'f|f|f|t|f|f|t|f' ]]
+[[ "$role_results" == 'f|f|f|t|f|f|t|f|t|f' ]]
 
 if [[ -z "$database_suffix" ]]; then
   export TEST_ADMIN_ROOT_EMAIL='root@example.test'

@@ -27,7 +27,6 @@ const valid = [
   ['A production route can narrow an unknown input', 'admin/server/domain/example.ts', 'export const toLabel = (label: unknown) => typeof label === "string" ? label : ""'],
   ['Server uses an enum and a type from the app contract', 'admin/server/domain/example.ts', "import { adminRoles, type AdminAccess } from '../../../shared/auth/admin'"],
   ['Browser uses public role values from the app contract', 'portal/app/domain/example.ts', "import { portalRoles } from '../../../shared/auth/portal'"],
-  ['Extension uses the public host SDK', 'extensions/gcs-ssc-portal/server/example.ts', "import { defineGcsExtensionRouteHandler } from '@gcs-ssc/extensions/server'"],
   ['Access adapter calls the shared service', 'admin/server/auth/access.ts', "import { createAuthorizationService } from 'gcs-common-authorization'; createAuthorizationService(policy).authorize(request)"],
   ['Policy package owns authorize calls', 'packages/gcs-common-authorization/src/example.ts', 'export const decide = (scope: Scope) => authorize(scope)'],
   ['Browser uses explicit public config and build flags', 'portal/app/composables/example.ts', 'const { public: settings, app } = useRuntimeConfig(); const mode = import.meta.env.MODE; const enabled = useRuntimeConfig().public.enabled'],
@@ -52,9 +51,9 @@ const valid = [
     import { requirePortalAccess as access } from '../../../auth/access.ts'
     import { eventHandler as handler } from 'h3'
     export default handler(async event => { await access(event, { action: 'identity' }); return listOrganizations() })`],
-  ['Admin integration uses the integration guard', 'admin/server/api/v1/integration/context.put.ts', `
+  ['Admin integration uses the integration guard', 'admin/server/api/v1/integration/connection.get.ts', `
     import { requireIntegrationAccess } from '~~/server/auth/access'
-    export default defineEventHandler(async event => { await requireIntegrationAccess(event, 'context:write'); return updateContext() })`],
+    export default defineEventHandler(async event => { await requireIntegrationAccess(event, 'connection:read'); return readConnection() })`],
   ...['admin', 'portal'].map(app => [`${app} delegates the exact Better Auth catch-all`, `${app}/server/api/v1/auth/[...auth].ts`, authDelegate])
 ]
 
@@ -78,7 +77,11 @@ const invalid = [
   ['Shared component escapes the consuming app', 'shared/components/Example.vue', `<script setup lang="ts">import type { Row } from '~~/../portal/app/domain/report'</script>`, workspace],
   ['Forms package cannot use Nuxt aliases', 'packages/portal-portail-forms/src/example.ts', "import { useLocale } from '#imports'", workspace],
   ['A package reaches through to another package source', 'packages/library/src/ex.ts', "import { authorize } from '../../authorization/src'", workspace],
-  ['Extension reaches into the Admin app', 'extensions/gcs-ssc-portal/server/ex.ts', "import x from '../../../admin/server/auth/runtime'", workspace],
+  ['Host SDK imports are forbidden', 'admin/server/ex.ts', "import x from '@gcs-ssc/extensions/server'", upstream],
+  ['Admin integration cannot expose business routes', 'admin/server/api/v1/integration/context.put.ts', `
+    import { requireIntegrationAccess } from '~~/server/auth/access'
+    export default defineEventHandler(async event => { await requireIntegrationAccess(event, 'context:write'); return updateContext() })`,
+    ['gcs/require-authorization-guard', 'integration']],
   ['Import from the sibling GCS-SSC checkout', 'portal/app/ex.ts', "import x from '../../../gcs-ssc/shared/types'", upstream],
   ['Import from a GCS-SSC private package', 'portal/app/ex.ts', "import x from '@gcs-ssc/authorization'", upstream],
   ['Browser imports from the Nuxt server alias', 'admin/app/ex.ts', "import x from '#server/auth/runtime'", server],
@@ -136,7 +139,7 @@ const invalid = [
   ['Admin guard runs only inside a nested function', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const later = async () => { await requireAdminAccess(event) }; return data()'), missingGuard],
   ['Admin guard is shadowed', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('const requireAdminAccess = async () => true; await requireAdminAccess(event); return data()'), missingGuard],
   ['Admin guard is a type-only import', 'admin/server/api/v1/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()', "import type { requireAdminAccess } from '#server/auth/access'"), missingGuard],
-  ['Admin integration rejects an Admin user guard', 'admin/server/api/v1/integration/ex.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()'), missingGuard],
+  ['Admin integration rejects an Admin user guard', 'admin/server/api/v1/integration/connection.get.ts', safeAdminRoute('await requireAdminAccess(event); return data()'), missingGuard],
   ['Portal custom auth route is still protected', 'portal/server/api/v1/auth/extra.get.ts', 'export default defineEventHandler(() => ({ private: true }))', missingGuard],
   ['Alternate Better Auth catch-all name is still protected', 'portal/server/api/v1/auth/[...other].ts', authDelegate, missingGuard],
   ['Exact Better Auth catch-all cannot replace delegation', 'admin/server/api/v1/auth/[...auth].ts', 'export default defineEventHandler(() => ({ private: true }))', delegation],
@@ -256,7 +259,8 @@ test('hash content, query spreads and unrecognized named routes remain outside t
 
 test('approved screens reject the previous bespoke catalogue, login and breadcrumb markup', async () => {
   const ui = 'local/approved-ui-composition'
-  await check('portal/app/components/production/ApplicantCatalogueList.vue', '<template><div class="funding-catalogue"><gcds-input /></div></template>', [[ui, 'shared'], [ui, 'shared']])
+  await check('shared/components/FundingCatalogueList.vue', '<template><CatalogueBrowse /></template>', [[ui, 'shared'], [ui, 'shared']])
+  await check('admin/app/components/production/AdminOpportunities.vue', '<template><CatalogueBrowse /></template>', [[ui, 'shared']])
   await check('admin/app/components/production/AdminSignIn.vue', '<template><DemoSignIn><form /></DemoSignIn></template>', [[ui, 'persona']])
   await check('admin/app/layouts/production.vue', '<template><gcds-header><gcds-breadcrumbs slot="breadcrumb" /></gcds-header></template>', [[ui, 'shared'], [ui, 'breadcrumbs']])
   await check('portal/app/components/production/ApplicantPage.vue', '<template><ApplicantOrganizationDirectory /><ApplicantOrganizationHome><gcds-select select-id="selected-organization" /></ApplicantOrganizationHome></template>', [[ui, 'organization']])
@@ -284,18 +288,18 @@ test('record references reject previous raw folder queries, category links and d
   const rule = 'local/record-id-presentation'
   await check('admin/app/components/Test.vue', '<template><NuxtLink :to="{ path: \'/en/funding\', query: { group: item.id } }" /></template>', [[rule, 'path']])
   await check('portal/app/components/Test.vue', '<template><NuxtLink to="/agreements/1304/form-categories/2000" /></template>', [[rule, 'path']])
-  await check('portal/app/components/Test.vue', '<template><span>{{ receipt.nativeId }}</span><span>{{ selected.actor_id ?? fallback }}</span></template>', [[rule, 'display'], [rule, 'display']])
-  await check('portal/app/components/Test.vue', '<template><span>{{ displayRecordId(\'intake\', receipt.nativeId) }}</span></template>')
+  await check('portal/app/components/Test.vue', '<template><span>{{ receipt.submissionId }}</span><span>{{ selected.actor_id ?? fallback }}</span></template>', [[rule, 'display'], [rule, 'display']])
+  await check('portal/app/components/Test.vue', '<template><span>{{ displayRecordId(\'submission\', receipt.submissionId) }}</span></template>')
   await check('portal/app/components/Test.vue', '<template><gcds-button :aria-label="receipt.submissionId">Open</gcds-button></template>', [[rule, 'display']])
 })
 
 test('record codecs use the entity prefix in displays, reads, and path-aware submission links', async () => {
-  await check('portal/app/Test.vue', `<template>{{ displayRecordId('person', receipt.nativeId) }}</template>`, [presentation('prefix')])
+  await check('portal/app/Test.vue', `<template>{{ displayRecordId('person', receipt.submissionId) }}</template>`, [presentation('prefix')])
   await check('portal/app/example.ts', "readRouteId('organization', route.query.agency)", [presentation('prefix')])
   await check('portal/app/example.ts', "portalPath('/agreements/A-FR4H/claims', { submission: routeRecordId('forecast', id) })", [presentation('prefix')])
   await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-claims', query: { submission: routeRecordId('claim', id) } })")
   await check('portal/app/example.ts', "navigateTo({ name: 'agreements-id-forecasts', query: { submission: routeRecordId('claim', id) } })", [presentation('prefix')])
-  await check('portal/app/Test.vue', `<template>{{ displayRecordId('intake', receipt.nativeId) }}</template>`)
+  await check('portal/app/Test.vue', `<template>{{ displayRecordId('submission', receipt.submissionId) }}</template>`)
 })
 
 test('browser links use localized pages and translated detail paths retain ID checks', async () => {
@@ -314,4 +318,38 @@ test('the error decoder is browser-safe and the H3 adapter stays server-only', a
   await check('packages/gcs-common-api-errors/index.ts', "export { createApiError } from './server/h3'",
     [['local/workspace-boundaries', 'server']])
   await check('packages/gcs-common-api-errors/server/h3.ts', "import { createError } from 'h3'")
+})
+
+test('cost categories use the shared item group and neither app shadows it', async () => {
+  const ui = 'local/approved-ui-composition'
+  const view = 'admin/app/components/funding/StreamCostCategory.vue'
+  await check(view, '<template><WorkspaceItemGroup /></template>')
+  await check(view, '<template><div /></template>', [[ui, 'shared']])
+  await check('shared/components/WorkspaceItemGroup.vue', '<template><div /></template>')
+  for (const app of ['admin', 'portal']) {
+    await check(app + '/app/components/WorkspaceItemGroup.vue', '<template><div /></template>', [[ui, 'duplicate']])
+  }
+})
+
+test('both apps and shared views use WorkspaceTable', async () => {
+  for (const file of ['admin/app/pages/Example.vue', 'portal/app/components/Example.vue', 'shared/components/Example.vue']) {
+    await check(file, '<template><WorkspaceTable /></template>')
+    for (const tag of ['table', 'gcds-table', 'GcdsTable']) {
+      await check(file, `<template><${tag} /></template>`, [['local/no-raw-tables', 'raw']])
+    }
+  }
+  await check('admin/app/components/WorkspaceTable.vue', '<template><div /></template>', [['local/approved-ui-composition', 'duplicate']])
+  const owner = 'shared/components/WorkspaceTable.vue'
+  await check(owner, '<template><gcds-table /></template>')
+  await check(owner, '<template><table /></template>', [['local/no-raw-tables', 'raw']])
+})
+
+test('raw table creation is also rejected outside literal Vue tags', async () => {
+  const expected = [['local/no-raw-tables', 'raw']]
+  await check('portal/app/components/Example.vue', '<template><component is="gcds-table" /></template>', expected)
+  await check('admin/app/components/Example.vue', `<template><component :is="'table'" /></template>`, expected)
+  await check('shared/render.ts', "h('table')", expected)
+  await check('shared/render.ts', "document.createElement('gcds-table')", expected)
+  await check('admin/app/render.tsx', 'const grid = <table />', expected)
+  await check('shared/render.ts', "document.querySelector('table')")
 })

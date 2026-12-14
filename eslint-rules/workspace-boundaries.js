@@ -6,17 +6,15 @@ const scope = '@gcs-ssc-portal-portail/'
 const serverPackages = ['pg', 'pg-native', 'pg-pool', 'kysely', 'postgres', 'h3', 'nitropack', 'gcs-common-lint', 'gcs-common-audit', 'gcs-common-api-errors/h3']
 
 export const isBrowserSource = path => {
-  const [owner, directory, surface] = path.split('/')
+  const [owner, directory] = path.split('/')
   if (isWithin(path, 'packages/gcs-common-lint') || isWithin(path, 'packages/gcs-common-authorization') || isWithin(path, 'packages/gcs-common-audit') ||
     isWithin(path, 'packages/gcs-common-api-errors/server') || isWithin(path, 'packages/gcs-common-api-errors/tests')) return false
   if (owner === 'packages' || owner === 'shared') return true
-  if (owner === 'extensions') return ['app', 'client'].includes(surface)
   return apps.has(owner) && ['app', 'shared'].includes(directory)
 }
 
 const isServerModule = specifier => isBuiltin(specifier) || specifier.startsWith('node:') ||
   isWithin(specifier, '#server') || isWithin(specifier, '#internal/nitro') ||
-  isWithin(specifier, '@gcs-ssc/extensions/server') ||
   serverPackages.some(name => isWithin(specifier, name)) ||
   (isWithin(specifier, 'better-auth') && specifier !== 'better-auth/vue' && !isWithin(specifier, 'better-auth/client'))
 
@@ -27,7 +25,7 @@ export default {
     schema: [],
     messages: {
       workspace: 'Import app code from its owning workspace. Use package exports for packages and app aliases for shared presentation.',
-      upstream: 'Use a public GCS-SSC contract for integration. Keep sibling repository internals outside this workspace.',
+      upstream: 'Keep GCS-SSC host packages and sibling checkout imports outside this workspace.',
       server: 'Keep server-only modules and tooling out of browser-capable code.',
       authorization: 'Use the app access guards. Import authorization policy functions from the owning server/auth/access.ts adapter. Import app contract types and enum values from shared/auth.'
     }
@@ -52,13 +50,13 @@ export default {
       let messageId
 
       if ((target && isWithin(target, '../gcs-ssc')) || isWithin(specifier, 'gcs-ssc') ||
-        (specifier.startsWith('@gcs-ssc/') && !isWithin(specifier, '@gcs-ssc/extensions'))) {
+        specifier.startsWith('@gcs-ssc/')) {
         messageId = 'upstream'
       } else if (sharedAliasEscape || (forms && /^(?:nuxt(?:\/|$)|~{1,2}\/|@{1,2}\/|#)/.test(specifier)) ||
         (apps.has(targetOwner) && targetOwner !== owner) || (apps.has(workspaceName) && workspaceName !== owner) ||
         (targetOwner === 'packages' && (owner !== 'packages' || directory !== targetDirectory)) ||
-        (targetOwner === 'extensions' && (owner !== 'extensions' || directory !== targetDirectory)) ||
-        (['packages', 'extensions'].includes(owner) && targetOwner === 'shared')) {
+        targetOwner === 'extensions' ||
+        (owner === 'packages' && targetOwner === 'shared')) {
         messageId = 'workspace'
       } else if (isWithin(specifier, authorizationPackage) && (specifier !== authorizationPackage || (!policy && !adapter))) {
         messageId = 'authorization'

@@ -4,7 +4,7 @@
 
 - Administration in `admin/` and Portal in `portal/` are independent Nuxt 4 and Vue 3 Bun workspaces. Each owns its routes, server code, shell, fixtures and deployments. Keep cross-app access at the documented database boundary.
 - Production Admin connects to the Admin database and the restricted Portal database role. Portal connects only to the Portal database. Route identity through Better Auth and use the shared authorization package before protected business reads or writes. Read the [production implementation plan](architecture/implementation-plan.md) for ownership, authorization, publication and receipt contracts.
-- The fresh extension uses the public GCS SDK and the scoped Admin integration API. Keep the sibling host unchanged and use [deferred work](deferred.md) for missing host capabilities. Keep builds independent of sibling checkouts and private tooling.
+- Admin staff manage all funding data manually. Keep external business exchange out of both apps. Agency API keys allow only the [connection check](architecture/app-boundaries.md#http-api-v1). Keep builds independent of sibling checkouts.
 - Run Admin and Portal against their configured PostgreSQL databases. Keep fictional fixtures in verification and follow the [production runtime contract](architecture/production-runtime.md).
 - Preserve immutable submitted definitions, answers and attachment metadata. Claim and Forecast remain configurable field types within forms.
 
@@ -23,7 +23,7 @@
 ## UI and engineering
 
 - For feature implementation or review, follow [UI conventions](architecture/ui-conventions.md): establish the reference or approved intent, shell, record identity, actions, dialogs, and feedback first.
-- Preserve the approved `gcs-ssc-portal` login reference, including its top bar and spacing. Use locally adapted assets and components; keep sibling apps as development references.
+- Preserve the approved `gcs-ssc-portal` login reference, including its top bar and spacing. Use locally adapted assets and components; keep the reference independent of any checkout.
 - Consult the [GCDS catalogue](https://design-system.canada.ca/en/components/) and component usage/design/code guidance. Use official components; verify installed-version support and document gaps before custom controls.
 - Keep separate app shells; reuse existing patterns. Preserve responsive layouts, semantic landmarks, keyboard access, visible labels/focus, and accessible validation/required indicators.
 - Plan English/French UI; match catalog keys/placeholders and separate interface translations from multilingual fixtures.

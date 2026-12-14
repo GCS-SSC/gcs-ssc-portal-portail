@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { Pool } from 'pg'
 
-const { TEST_PORTAL_ORIGIN: origin, TEST_ADMIN_ORIGIN: adminOrigin, ADMIN_MIGRATION_DATABASE_URL: adminUrl,
+const { TEST_PORTAL_ORIGIN: origin, TEST_ADMIN_ORIGIN: adminOrigin,
   PORTAL_MIGRATION_DATABASE_URL: databaseUrl, DEMO_PASSWORD: password } = process.env
 
 test('Claim and Forecast use financial tables and inline editors with live drafts', async ({ page, browser }) => {
-  if (!origin || !adminOrigin || !adminUrl || new URL(adminUrl).pathname !== '/gcs_admin_demo' || !databaseUrl || !password || new URL(databaseUrl).pathname !== '/gcs_portal_demo') {
+  if (!origin || !adminOrigin || !databaseUrl || !password || new URL(databaseUrl).pathname !== '/gcs_portal_demo') {
     throw new Error('Requires the disposable PostgreSQL browser harness')
   }
   const browserErrors: string[] = []
@@ -24,7 +24,6 @@ test('Claim and Forecast use financial tables and inline editors with live draft
       ],
     }],
   }
-  const adminDb = new Pool({ connectionString: adminUrl })
   const title = { en: 'Financial agreement', fr: 'Entente financière' }
   const linkId = 'financial-browser-link'
   try {
@@ -33,15 +32,16 @@ test('Claim and Forecast use financial tables and inline editors with live draft
         { categoryId: 'community', subsectionId: 'materials', budgetLineItemId: '502' },
       ] }],
     }
-    await adminDb.query(`UPDATE business.manual_funding SET revision=revision+1,records=records || $2::jsonb WHERE agency_id=$1`,
-      [agencyId, JSON.stringify([{ id: agreementId, title, kind: 'agreement', parentId: '1307', amountCents: null }])])
-    await adminDb.query("INSERT INTO business.contexts VALUES ($1,'manual',1,$2,$3)", [agencyId, agreementId, JSON.stringify(context)])
-    await adminDb.query("INSERT INTO business.links VALUES ($1,$2,1,$3,'1305','1306',NULL,true)", [agencyId, linkId, agreementId])
+    const record = { id: agreementId, title, kind: 'agreement', parentId: '1307', amountCents: null }
+    await db.query('INSERT INTO business.funding_records (agency_id, id, revision, record) VALUES ($1,$2,1,$3)', [agencyId, agreementId, record])
+    await db.query('INSERT INTO business.contexts (agency_id, revision, context_id, context) VALUES ($1,1,$2,business.pin_agreement($1,$2,$3::jsonb))', [agencyId, agreementId, context])
+    await db.query(`INSERT INTO business.links (agency_id, link_id, revision, context_id, organization_id, proponent_id, active)
+      VALUES ($1,$2,1,$3,'1305','1306',true)`, [agencyId, linkId, agreementId])
     await db.query(`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
       VALUES ('1305', '1311', $1, 'agreement', $2, 'claim', 'manager'),
         ('1305', '1311', $1, 'agreement', $2, 'forecast', 'manager')`, [agencyId, agreementId])
   } finally {
-    await Promise.all([db.end(), adminDb.end()])
+    await db.end()
   }
 
   const admin = await browser.newPage()
@@ -68,7 +68,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await expect(dialog).toBeHidden()
     await admin.getByRole('button', { name: 'Publish financial workflows', exact: true }).click()
     await dialog.getByRole('button', { name: 'Publish financial workflows', exact: true }).click()
-    await expect(admin.getByText('Publication delivered to Portal.', { exact: true }).first()).toBeVisible()
+    await expect(admin.getByText('Published in Portal.', { exact: true }).first()).toBeVisible()
     await admin.reload()
     await admin.locator('gcds-select #publication-link').selectOption(linkId)
     await expect(admin.locator('gcds-select #publication-year-claim')).toHaveValue('501')
@@ -243,29 +243,6 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   await page.getByRole('button', { name: 'Start a claim' }).click()
   await expect(page.getByRole('heading', { name: 'Reporting period' })).toBeVisible()
   const oldClaim = page.url()
-  const projected = new Pool({ connectionString: adminUrl })
-  try {
-    const fields = [
-      { id: '51', target: 'claim', beforeEntity: true, en: 'Claim opening details', fr: 'Détails initiaux' },
-      { id: '52', target: 'claim', beforeEntity: false, en: 'Claim closing details', fr: 'Détails finaux' },
-      { id: '53', target: 'forecast', beforeEntity: true, en: 'Forecast assumptions', fr: 'Hypothèses de prévision' },
-      { id: '54', target: 'forecast', beforeEntity: false, en: 'Forecast notes', fr: 'Notes de prévision' },
-    ].map(({ id, target, beforeEntity, en, fr }) => {
-      const title = { en, fr }
-      return { target, title, nativeDefinition: { id }, definition: {
-        fieldId: id, kind: 'text', required: true, order: 0, multiple: false, presentation: 'single_line',
-        discriminator: false, minimum: null, maximum: null, decimalPlaces: null, structure: null, options: [],
-        section: { id, title, order: 0, beforeEntity },
-      } }
-    })
-    await projected.query(`INSERT INTO business.contexts
-      SELECT agency_id, source_id, 2, context_id, context || jsonb_build_object('financialFields', $3::jsonb)
-      FROM business.contexts WHERE agency_id=$1 AND source_id='manual' AND revision=1 AND context_id=$2`,
-    [agencyId, agreementId, JSON.stringify(fields)])
-  } finally {
-    await projected.end()
-  }
-
   const publisher = await browser.newPage()
   try {
     await publisher.goto(pageUrl(adminOrigin + '/'))
@@ -284,14 +261,14 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await publisher.locator('gcds-select #placement-forecast-1308').selectOption('before')
     const publish = publisher.getByRole('button', { name: 'Publish financial workflows', exact: true })
     await publish.click()
-    const [delivery] = await Promise.all([
+    const [publication] = await Promise.all([
       publisher.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname === '/v1/business/agencies/' + agencyId + '/publications'),
       publisher.getByRole('dialog').getByRole('button', { name: 'Publish financial workflows', exact: true }).click(),
     ])
-    expect(delivery.ok()).toBe(true)
-    expect(await delivery.json()).toMatchObject({ status: 'published' })
-    await expect(publisher.getByText('Publication delivered to Portal.', { exact: true }).first()).toBeVisible()
+    expect(publication.ok()).toBe(true)
+    expect(await publication.json()).toMatchObject({ publicationId: expect.any(String), sequence: expect.any(Number), status: 'published' })
+    await expect(publisher.getByText('Published in Portal.', { exact: true }).first()).toBeVisible()
     await publisher.reload()
     await publisher.locator('gcds-select #publication-link').selectOption(linkId)
     await expect(publisher.locator('gcds-select #placement-claim-1308')).toHaveValue('before')
@@ -302,33 +279,19 @@ test('Claim and Forecast use financial tables and inline editors with live draft
 
   await page.goto(oldClaim)
   await expect(page.getByRole('heading', { name: 'Reporting period' })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Claim opening details' })).toHaveCount(0)
   await page.goto(pageUrl(agreement + '/claims' + scope))
   await page.getByRole('button', { name: 'Start a claim' }).click()
-  const opening = page.getByRole('textbox', { name: 'Claim opening details' })
+  const opening = page.getByRole('textbox', { name: 'Progress update' })
   await opening.fill('Applicant’s saved details')
   await page.getByRole('button', { name: 'Save draft' }).click()
   await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
   await page.reload()
   await expect(opening).toHaveValue('Applicant’s saved details')
-  await page.getByRole('button', { name: 'Next', exact: true }).press('Enter')
-  await expect(page.getByRole('textbox', { name: 'Progress update' })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Progress update' }).fill('Manual Claim section.')
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await page.getByRole('button', { name: 'Next: claim', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Reporting period', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Next', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Claim closing details' })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Forecast notes' })).toHaveCount(0)
-
   await page.goto(pageUrl(agreement + '/forecasts' + scope + '&lang=fr'))
   await page.getByRole('button', { name: 'Commencer une prévision' }).click()
-  const forecastAssumptions = page.getByRole('textbox', { name: 'Hypothèses de prévision' })
-  await expect(forecastAssumptions).toBeVisible()
-  await continueForecast.click()
-  await expect(page.getByRole('link', { name: /Hypothèses de prévision/ })).toBeVisible()
-  await forecastAssumptions.fill('Hypothèses enregistrées.')
-  await continueForecast.click()
   const manualForecastField = page.getByRole('textbox', { name: 'État d’avancement' })
   await expect(manualForecastField).toBeVisible()
   await manualForecastField.fill('Section de prévision manuelle.')

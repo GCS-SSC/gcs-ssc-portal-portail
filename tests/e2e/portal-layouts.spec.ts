@@ -32,6 +32,36 @@ for (const lang of ['en', 'fr'] as const) {
     await page.goto(pageUrl(origin + '/?lang=' + lang))
     await landing.getByRole('link', { name: french ? 'Vos organisations' : 'Your organizations' }).click()
     await expect(page).toHaveURL(/\/(?:home|accueil)/)
+    const demoOpportunity = '/funding/' + routeRecordId('opportunity', '1312')
+    const demoQuery = new URLSearchParams({ organization: routeRecordId('organization', '1305'), agency: routeRecordId('agency', '1301'), lang })
+    await page.goto(pageUrl(origin + '/funding?' + new URLSearchParams({ organization: routeRecordId('organization', '1305'), lang })))
+    const demoFilters = landing.getByRole('complementary', { name: french ? 'Filtrer les occasions' : 'Filter opportunities' })
+    const demoFunder = french ? 'Bureau de l’apprentissage communautaire' : 'Community Learning Office'
+    const demoGroups = french
+      ? ['Volet', 'Qui peut présenter une demande', 'Lieu', 'Organisme de financement', 'Montant maximal du financement']
+      : ['Stream', 'Who can apply', 'Location', 'Funding organization', 'Maximum funding amount']
+    const demoChoices = french
+      ? ['Accès communautaire', 'Organismes sans but lucratif', 'À l’échelle du Canada', demoFunder, /50\s*000\s*\$ ou moins/]
+      : ['Community access', 'Non-profit organizations', 'Canada-wide', demoFunder, '$50,000 or less']
+    for (const name of demoGroups) await expect(demoFilters.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of demoChoices) await expect(demoFilters.getByRole('checkbox', { name, exact: true })).toBeVisible()
+    await page.goto(pageUrl(origin + demoOpportunity + '?' + demoQuery))
+    const demoTabs = landing.getByRole('navigation', { name: french ? 'Renseignements sur l’occasion' : 'Opportunity information' })
+    await expect(demoTabs.getByRole('link')).toHaveText(french
+      ? ['Résumé', 'Admissibilité', 'Objectifs', 'Dates', 'Comment présenter une demande', 'Renseignements à l’appui']
+      : ['Summary', 'Eligibility', 'Objectives', 'Dates', 'How to apply', 'Supporting information'])
+    await demoTabs.getByRole('link', { name: 'Dates' }).press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('section') === 'dates')
+    await page.reload()
+    await expect(demoTabs.getByRole('link', { name: 'Dates' })).toHaveAttribute('aria-current', 'page')
+    await expect(landing.getByRole('heading', { name: 'Dates', exact: true })).toBeVisible()
+    await demoTabs.getByRole('link', { name: french ? 'Résumé' : 'Summary' }).press('Enter')
+    await expect(landing.getByRole('definition').filter({ hasText: demoFunder })).toBeVisible()
+    await expect(landing.locator('.funding-tab-panel')).toContainText(french ? 'Financement des ateliers d’apprentissage locaux.' : 'Funding for local learning workshops.')
+    await demoTabs.getByRole('link', { name: french ? 'Comment présenter une demande' : 'How to apply' }).press('Enter')
+    await expect(landing.getByRole('listitem').filter({ hasText: french ? 'Rapport d’avancement du projet' : 'Project progress report' })).toBeVisible()
+    const application = new URL(pageUrl(origin + demoOpportunity + '/apply?' + demoQuery))
+    await expect(landing.getByRole('link', { name: french ? 'Ouvrir les demandes' : 'Open applications', exact: true })).toHaveAttribute('href', application.pathname + application.search)
     const agreement = '/agreements/' + routeRecordId('agreement', fixture.agreement)
     const opportunity = '/funding/' + routeRecordId('opportunity', fixture.opportunity)
     const query = { organization: routeRecordId('organization', fixture.organization), agency: routeRecordId('agency', fixture.agency), lang }
@@ -71,6 +101,11 @@ for (const lang of ['en', 'fr'] as const) {
       await test.step(route.path + ' · ' + route[lang], async () => {
         await page.goto(pageUrl(origin + route.path + '?' + new URLSearchParams({ ...query, ...route.extra })))
         await expect(main.getByRole('heading', { name: route[lang], exact: !('submission' in (route.extra ?? {})) })).toBeVisible()
+        if (route.path === agreement || route.extra?.section === 'people') {
+          const caption = route.path === agreement ? (french ? 'Ventilation financière' : 'Financial breakdown') : route[lang]
+          await expect(main.getByRole('table', { name: caption, exact: true })).toBeVisible()
+          await expect(main.getByRole('button', { name: 'Filter and sort' })).toHaveCount(0)
+        }
         if (route.path.startsWith(agreement + '/forms/') || route.path.startsWith(agreement + '/form-categories/')) {
           await expectAgreementBreadcrumb()
         }
@@ -269,8 +304,12 @@ for (const lang of ['en', 'fr'] as const) {
     await main.getByRole('link', { name: openTitle, exact: true }).click()
     const tabs = main.getByRole('navigation', { name: french ? 'Renseignements sur l’occasion' : 'Opportunity information' })
     await expect(tabs.getByRole('link')).toHaveCount(6)
+    await expect(tabs.getByRole('link', { name: french ? 'Résumé' : 'Summary' })).toHaveAttribute('aria-current', 'page')
+    await expect(main.locator('.funding-tab-panel')).toContainText(french ? 'Bureau de l’apprentissage communautaire' : 'Community Learning Office')
+    await expect(main.locator('.funding-tab-panel')).toContainText(/50[ ,\u00a0]000/)
     await tabs.getByRole('link', { name: french ? 'Admissibilité' : 'Eligibility' }).press('Enter')
     await expect(main.getByRole('listitem').filter({ hasText: nonprofitLabel })).toBeVisible()
+    await expect(main.getByText(french ? 'À l’échelle du Canada' : 'Canada-wide', { exact: true })).toBeVisible()
     await tabs.getByRole('link', { name: french ? 'Objectifs' : 'Objectives', exact: true }).click()
     await expect(main.getByText(french ? 'Élargir l’accès aux ateliers locaux.' : 'Expand access to local workshops.')).toBeVisible()
     await tabs.getByRole('link', { name: french ? 'Renseignements à l’appui' : 'Supporting information' }).click()
@@ -279,6 +318,22 @@ for (const lang of ['en', 'fr'] as const) {
     await expect(nonprofit).toBeChecked()
     await filters.getByRole('button', { name: french ? 'Effacer tous les filtres' : 'Clear all filters' }).click()
     await expect(main.getByRole('link', { name: closedTitle })).toBeVisible()
+    const folders = main.getByRole('navigation', { name: french ? 'Dossiers des occasions' : 'Opportunity folders' })
+    const allOpportunities = folders.getByRole('link', { name: french ? 'Toutes les occasions' : 'All opportunities' })
+    const openNow = folders.getByRole('link', { name: french ? 'Ouvertes maintenant' : 'Open now' })
+    await expect(allOpportunities).toHaveAttribute('aria-current', 'page')
+    await openNow.press('Enter')
+    await expect(page).toHaveURL(url => url.searchParams.get('availability') === 'open' && url.searchParams.get('organization') === query.organization)
+    await expect(main.getByRole('link', { name: openTitle, exact: true })).toBeVisible()
+    await expect(main.getByRole('link', { name: closedTitle, exact: true })).toHaveCount(0)
+    await page.reload()
+    await expect(openNow).toHaveAttribute('aria-current', 'page')
+    await expect(main.getByRole('link', { name: openTitle, exact: true })).toBeVisible()
+    await expect(main.getByRole('link', { name: closedTitle, exact: true })).toHaveCount(0)
+    await allOpportunities.press('Enter')
+    await expect(page).toHaveURL(url => !url.searchParams.has('availability') && url.searchParams.get('organization') === query.organization)
+    await expect(allOpportunities).toHaveAttribute('aria-current', 'page')
+    await expect(main.getByRole('link', { name: closedTitle, exact: true })).toBeVisible()
     await filters.getByText(french ? 'Canada atlantique' : 'Atlantic Canada', { exact: true }).click()
     await expect(main.getByRole('link', { name: openTitle, exact: true })).toHaveCount(0)
     await expect(main.getByRole('link', { name: closedTitle, exact: true })).toBeVisible()

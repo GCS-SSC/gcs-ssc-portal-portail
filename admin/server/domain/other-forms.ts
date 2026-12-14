@@ -1,14 +1,10 @@
 import type { H3Event } from 'h3'
+import { sql } from 'kysely'
 import { auditAdminAccess } from '../auth/accounts'
-import { requireAdminAccess } from '../auth/access'
 import { requireSameOrigin } from '../auth/request'
-import { getAuthDb } from '../auth/runtime'
-import { portalPublisher } from '../database/portal'
-import { lock, transaction } from '../database/transaction'
+import { agencyTransaction, portalPublicationReader, portalPublisher } from '../database/portal'
 import { body, exact } from './http'
-import { latestFundingContexts } from './funding-browse'
-import { readFundingCatalogue } from './manual-funding'
-import { category, context } from './publication'
+import { category } from './publication'
 
 const reviewable = `
   SELECT s.id, s.revision,
@@ -17,41 +13,38 @@ const reviewable = `
     l.status, l."submissionState", l."requestsPending", l.terminal
   FROM business.submissions s
   JOIN business.submission_lifecycle l ON l.id=s.id
-  JOIN business.exports e ON e.submission_id=s.id AND e.revision=s.revision AND e.kind='submission'
+  JOIN business.submission_evidence e ON e.submission_id=s.id AND e.revision=s.revision
   CROSS JOIN LATERAL jsonb_array_elements(e.payload->'items') item
   WHERE s.agency_id=$1`
 
 export async function listOtherForms(agencyId: string, page: number) {
-  const db = getAuthDb()
-  const [categories, submissions, contexts, catalogue] = await Promise.all([
+  const db = portalPublisher()
+  const [categories, submissions, catalogue] = await Promise.all([
     db.query('SELECT id,title FROM business.other_form_categories WHERE agency_id=$1 ORDER BY id', [agencyId]),
-    portalPublisher().query(reviewable + ` ORDER BY e.sequence DESC, item->>'formId' LIMIT 101 OFFSET $2`, [agencyId, page * 100]),
-    db.query<{ context: unknown }>(`SELECT context FROM (${latestFundingContexts}) latest WHERE context->>'kind'='agreement'`, [agencyId]),
-    readFundingCatalogue(db, agencyId),
+    db.query(reviewable + ` ORDER BY e.sequence DESC, item->>'formId' LIMIT 101 OFFSET $2`, [agencyId, page * 100]),
+    sql<{ id: string; kind: 'program' | 'stream'; title: unknown }>`
+      SELECT DISTINCT ON (id) id, record->>'kind' AS kind, record->'title' AS title
+      FROM business.funding_records WHERE agency_id=${agencyId} AND record->>'kind' IN ('program', 'stream')
+      ORDER BY id, revision DESC`.execute(portalPublicationReader()),
   ])
-  const programs = new Map(catalogue.records.filter(item => item.kind === 'program').map(item => [item.id, item.title]))
-  const streams = new Map(catalogue.records.filter(item => item.kind === 'stream').map(item => [item.id, item.title]))
-  for (const row of contexts.rows) {
-    const item = context.parse(row.context)
-    if (item.program) programs.set(item.program.id, item.program.title)
-    streams.set(item.streamId, item.streamTitle ?? streams.get(item.streamId) ?? { en: item.streamId, fr: item.streamId })
+  const choices = (kind: 'program' | 'stream') => catalogue.rows.filter(row => row.kind === kind)
+    .map(({ id, title }) => category.parse({ id, title }))
+  return {
+    categories: categories.rows, submissions: submissions.rows.slice(0, 100), hasMoreSubmissions: submissions.rows.length > 100,
+    programs: choices('program'), streams: choices('stream'),
   }
-  const choices = (values: typeof programs) => [...values].map(([id, title]) => ({ id, title }))
-  return { categories: categories.rows, submissions: submissions.rows.slice(0, 100), hasMoreSubmissions: submissions.rows.length > 100, programs: choices(programs), streams: choices(streams) }
 }
 
 export async function saveOtherFormCategory(event: H3Event, agencyId: string) {
   requireSameOrigin(event)
   const input = await body(event, category)
-  return transaction(getAuthDb(), async db => {
-    await lock(db, 'agency', agencyId)
-    const actor = await requireAdminAccess(event, { action: 'write', agencyId }, db)
+  return agencyTransaction(event, agencyId, async (db, admin, actor) => {
     const result = await db.query(
       'INSERT INTO business.other_form_categories VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
       [agencyId, input.id, JSON.stringify(input.title)],
     )
     if (result.rowCount) {
-      await auditAdminAccess(db, { actorId: actor.userId, action: 'category.create', targetId: input.id, agencyId })
+      await auditAdminAccess(admin, { actorId: actor.userId, action: 'category.create', targetId: input.id, agencyId })
     } else {
       const stored = (await db.query('SELECT id,title FROM business.other_form_categories WHERE agency_id=$1 AND id=$2',
         [agencyId, input.id])).rows[0]

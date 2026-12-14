@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { submissionStatus } from '../app/domain/submission-status'
 
-test('staff and the extension supply two labels, an allowed colour and an explicit terminal flag', () => {
+test('staff supply two labels, an allowed colour and an explicit terminal flag', () => {
   const status = { label: { en: ' Reviewed ', fr: ' Examiné ' }, colour: 'green', terminal: false }
   expect(submissionStatus.parse(status)).toEqual({
     label: { en: 'Reviewed', fr: 'Examiné' }, colour: 'green', terminal: false,

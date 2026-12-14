@@ -1,26 +1,3 @@
-.funding-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem;
-  border-bottom: 1px solid #b8bfc5;
-  margin-block: 1.5rem 2rem;
-}
-
-.funding-tabs a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  padding: .5rem .85rem;
-  background: #f2f3f4;
-}
-
-.funding-tabs a[aria-current] {
-  box-shadow: inset 0 -4px var(--gcds-link-default, #284162);
-  background: #e8edf4;
-  font-weight: 700;
-  text-decoration: none;
-}
-
 .funding-facts { margin-block: 1.25rem; }
 .funding-facts div {
   display: grid;
@@ -38,9 +15,6 @@
 .funding-intro aside h2 { font: var(--gcds-heading-h5-desktop); margin: 0; }
 .funding-date { margin-block: .35rem; }
 .funding-primary { display: inline-block; margin-block: 1.25rem .5rem; }
-.funding-detail-tabs { margin-block-end: 0; }
-.funding-detail-panel { padding: 1.5rem; border: 1px solid #b8bfc5; border-top: 0; }
-.funding-detail-panel h2 { margin-block-start: 0; }
 .funding-storage { padding: .75rem 1rem; border-inline-start: 4px solid #a66a13; }
 .funding-application { max-width: 55rem; }
 .funding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1.75rem; }
@@ -51,5 +25,4 @@
 
 @media (width < 32em) {
   .funding-facts div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
-  .funding-detail-panel { padding: 1rem; }
 }

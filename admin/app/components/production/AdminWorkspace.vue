@@ -1,20 +1,24 @@
 <script setup lang="ts">
+import AdminAgencyFiscalYears from './AdminAgencyFiscalYears.vue'
+import AdminOpportunities from './AdminOpportunities.vue'
 import AdminAudit from './AdminAudit.vue'
 import AdminProvisioning from './AdminProvisioning.vue'
 import AdminAgencyWorkspace from './AdminAgencyWorkspace.vue'
 import AdminRequestError from './AdminRequestError.vue'
+import { fundingCopy } from '~/locales/funding'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ section: 'home' | 'access-log' | 'audit' | 'access' | 'funding' | 'organizations' | 'forms' | 'unavailable' }>()
+const props = defineProps<{ section: 'home' | 'configuration' | 'access-log' | 'audit' | 'access' | 'funding' | 'opportunities' | 'organizations' | 'forms' | 'unavailable' }>()
 const { locale, t, localePath } = useLocale()
 const route = useRoute()
 const { profile } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const agencies = computed(() => profile.value?.agencies ?? [])
 const agency = useFundingAgency()
-const fundingTasks = ['funding', 'organizations', 'forms'] as const
+const fundingTasks = ['funding', 'opportunities', 'organizations', 'forms'] as const
 const fundingLabels = computed(() => ({
   funding: copy.value.fundingCatalogueTitle,
+  opportunities: t('opportunities'),
   organizations: copy.value.organizationLinks,
   forms: t('forms'),
 }))
@@ -29,8 +33,11 @@ const fundingLinks = computed(() => fundingTasks.map(task => ({
   current: props.section === task,
   to: agencyDestination('/' + task, task === 'funding' ? 'catalogue' : undefined),
 })))
+const opportunityDescription = computed(() => writable.value
+  ? copy.value.opportunitiesStart : copy.value.opportunitiesBrowse)
 const workspaceTasks = computed(() => [
   { title: t('funding'), description: copy.value.fundingStart, to: agencyDestination('/funding', 'catalogue') },
+  { title: t('opportunities'), description: opportunityDescription.value, to: agencyDestination('/opportunities') },
   { title: t('forms'), description: copy.value.formsStart, to: agencyDestination('/forms') },
   { title: t('portalSetup'), description: copy.value.portalSetupUnavailable },
   { title: t('access'), description: profile.value?.isRoot ? copy.value.workspaceAccess : copy.value.workspaceAccessUnavailable,
@@ -47,7 +54,7 @@ const formLinks = computed(() => {
   const query = new URLSearchParams({ agency: agency.value?.id ?? '' })
   const library = localePath('/forms?' + query)
   const other = localePath('/forms?' + query + '&view=other')
-  for (const key of ['context', 'source']) {
+  for (const key of ['context']) {
     const value = route.query[key]
     if (typeof value === 'string') query.set(key, value)
   }
@@ -60,19 +67,16 @@ const formLinks = computed(() => {
 })
 const fundingTitle = computed(() => fundingLinks.value.find(item => item.current)?.label ?? '')
 const fundingDescription = computed(() => {
-  if (props.section === 'funding' && !route.query.record && !route.query.group) return copy.value.fundingStart
+  if (props.section === 'funding' && !route.query.record) return copy.value.fundingStart
   if (props.section === 'organizations' && !route.query.context) return copy.value.organizationStart
   if (props.section === 'forms' && !route.query.context && !route.query.view) return copy.value.formsStart
   return undefined
 })
 const fundingTrail = useFundingBreadcrumbs()
-const streamDetail = computed(() => props.section === 'funding' && (Boolean(route.query.group && route.query.stream)
-  || Boolean(fundingTrail.value?.path === route.fullPath && fundingTrail.value.stream)))
+const streamDetail = computed(() => props.section === 'funding' && fundingTrail.value?.path === route.fullPath && fundingTrail.value.workspace)
 const recordDetail = computed(() => streamDetail.value || (props.section === 'forms' && Boolean(route.params.id))
-  || (props.section === 'funding' && route.query.record !== undefined && agency.value?.source === 'manual'))
-const fundingIndex = computed(() => props.section === 'funding' && route.query.record === undefined
-  && route.query.group === undefined && route.query.stream === undefined)
-const fundingLanding = computed(() => fundingIndex.value && Boolean(agency.value) && route.query.view !== 'catalogue')
+  || (props.section === 'funding' && route.query.record !== undefined))
+const fundingView = computed(() => props.section === 'funding' ? fundingPage(route.query) : undefined)
 </script>
 
 <template>
@@ -105,10 +109,27 @@ const fundingLanding = computed(() => fundingIndex.value && Boolean(agency.value
     <DemoPageHeading :title="copy.unavailableRoute" />
     <p><NuxtLink :to="localePath('/home')">{{ t('home') }}</NuxtLink></p>
   </template>
-  <template v-else-if="fundingLanding && agency">
-    <DemoPageHeading :title="copy.workspaceTitle" :description="agency.name[locale]" />
-    <section class="funding-tasks" aria-labelledby="funding-tasks">
-      <gcds-heading id="funding-tasks" tag="h2">{{ copy.workspaceTasks }}</gcds-heading>
+  <template v-else-if="section === 'configuration'">
+    <div v-if="agency" class="funding-workspace">
+      <div class="funding-sidebar">
+        <WorkspaceSectionNav :label="t('agency')" :items="[
+          { label: fundingCopy[locale].fiscalYears, current: true, to: agencyDestination('/configuration/agency') },
+        ]" />
+      </div>
+      <div class="funding-content">
+        <AdminAgencyFiscalYears :key="agency.id" :agency-id="agency.id" :writable="writable"
+          :funding-link="agencyDestination('/funding', 'catalogue')" />
+      </div>
+    </div>
+    <template v-else>
+      <DemoPageHeading :title="t('agency')" />
+      <AdminRequestError v-if="route.query.agency !== undefined" code="forbidden" />
+      <NuxtLink :to="localePath('/home')">{{ copy.chooseAgencyOnHome }}</NuxtLink>
+    </template>
+  </template>
+  <template v-else-if="fundingView === 'workspace' && agency">
+    <DemoPageHeading :title="agency.name[locale]" />
+    <div class="funding-tasks">
       <DemoTaskPanel>
         <template v-for="item in workspaceTasks" :key="item.title">
           <DemoTaskLink v-if="item.to" :title="item.title" :description="item.description" :to="item.to" />
@@ -118,19 +139,21 @@ const fundingLanding = computed(() => fundingIndex.value && Boolean(agency.value
           </div>
         </template>
       </DemoTaskPanel>
-    </section>
+    </div>
   </template>
   <template v-else>
     <DemoPageHeading v-if="!recordDetail || !agency" :title="fundingTitle" :description="fundingDescription" />
     <div class="funding-workspace">
-      <div v-if="agency && !fundingIndex && !streamDetail" class="funding-sidebar">
+      <div v-if="agency && section !== 'opportunities' && (section !== 'funding' || fundingView === 'detail') && !streamDetail" class="funding-sidebar">
         <WorkspaceSectionNav :label="copy.fundingWorkspace" :items="fundingLinks" />
         <WorkspaceSectionNav v-if="section === 'forms'" :label="t('forms')" :items="formLinks" />
       </div>
       <div class="funding-content">
         <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
         <template v-else>
-          <AdminAgencyWorkspace v-if="agency" :key="section + agency.id" :agency="agency" :writable="writable" :section="section" :form-view="formView" />
+          <AdminOpportunities v-if="section === 'opportunities' && agency" :key="agency.id"
+            :agency-id="agency.id" :writable="writable" />
+          <AdminAgencyWorkspace v-else-if="agency && section !== 'opportunities'" :key="section + agency.id" :agency="agency" :writable="writable" :section="section" :form-view="formView" />
           <template v-else>
             <AdminRequestError v-if="route.query.agency !== undefined" code="forbidden" />
             <NuxtLink :to="localePath('/home')">{{ copy.chooseAgencyOnHome }}</NuxtLink>
@@ -159,7 +182,7 @@ const fundingLanding = computed(() => fundingIndex.value && Boolean(agency.value
   list-style: none;
   padding: 0;
 }
+.agency-cards gcds-card[data-source='connected'] { --gcds-card-badge-background-color: #25643c; }
 .agency-cards gcds-card { height: 100%; overflow-wrap: anywhere; }
 .agency-card-name { display: block; margin-block-end: var(--gcds-spacing-100); }
-.agency-cards gcds-card[data-source='extension'] { --gcds-card-badge-background-color: #25643c; }
 </style>

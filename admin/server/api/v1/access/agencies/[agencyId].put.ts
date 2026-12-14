@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
 import { agencyAcronymSchema, agencyIdSchema, agencyNameSchema } from '../../../../auth/agencies'
-import type { AgencySource } from '../../../../auth/agencies'
+import type { AgencySource } from '../../../../../../shared/auth/admin'
 import { requireSameOrigin, withAuthTransaction } from '../../../../auth/request'
 
 const bodySchema = z.strictObject({ acronym: agencyAcronymSchema, name: agencyNameSchema })

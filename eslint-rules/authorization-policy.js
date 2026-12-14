@@ -94,6 +94,7 @@ const checkBetterAuth = matchesRuntime => (handler, { importDefinition, isHandle
 export default createAuthorizationGuard({
   messages: {
     missing: 'Await {{guard}} from the owning server/auth/access.ts before protected work. Pass the exported handler event.',
+    integration: 'Only the Admin connection check may use the integration API.',
     version: 'Place API handlers under server/api/v1/ so they are served at /v1/.',
     delegation: 'Delegate this exact catch-all to the owning Better Auth handler with the current H3 request.'
   },
@@ -111,6 +112,7 @@ export default createAuthorizationGuard({
     }
 
     const integration = directory === 'api' && routePath.startsWith('v1/integration/')
+    if (integration && (app !== 'admin' || routePath !== 'v1/integration/connection.get.ts')) return { report: 'integration' }
     const guard = app === 'portal' ? 'requirePortalAccess' : integration ? 'requireIntegrationAccess' : 'requireAdminAccess'
     return {
       guard,

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { routeRecordId } from 'portal-portail-record-ids'
 
 const origin = process.env.TEST_ADMIN_DEV_ORIGIN
-test.skip(!origin, 'Requires an Administration dev server launched with --seed')
+test.skip(!origin, 'Requires an Administration dev server using the local demo fixtures')
 
 test('Administration switches between root and agency staff', async ({ page }) => {
   if (!origin) throw new Error('Set TEST_ADMIN_DEV_ORIGIN')
@@ -58,7 +58,15 @@ test('Administration switches between root and agency staff', async ({ page }) =
   })
   expect((await page.request.get(catalogue)).status()).toBe(200)
   expect((await page.request.put(catalogue, { headers: { origin }, data: {} })).status()).toBe(403)
-  const query = new URLSearchParams({ agency: routeRecordId('agency', '1301'), view: 'catalogue' })
+  await page.getByRole('link', { name: 'CAA', exact: true }).press('Enter')
+  const tasks = page.locator('.funding-tasks')
+  await tasks.getByRole('link', { name: 'Appels de propositions', exact: true }).press('Enter')
+  const agency = routeRecordId('agency', '1301')
+  await expect(page).toHaveURL(url => url.pathname === '/fr/appels-de-propositions' && url.searchParams.get('agency') === agency)
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Rechercher des occasions' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Ajouter un appel de propositions|Modifier · )/ })).toHaveCount(0)
+  const query = new URLSearchParams({ agency, view: 'catalogue' })
   await page.goto(pageUrl(origin + '/funding?' + query, 'fr'))
   for (const title of ['Investissement communautaire', 'Espaces communautaires', 'Résilience locale', 'Sensibilisation régionale']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
@@ -69,4 +77,7 @@ test('Administration switches between root and agency staff', async ({ page }) =
   await expect(page).toHaveURL(url => url.searchParams.get('record') === 'R-ENT3')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Installations accessibles', level: 1 })).toBeVisible()
+  const streamProfile = page.getByRole('region', { name: 'Profil', exact: true })
+  await expect(streamProfile.getByText('Installations accessibles', { exact: true })).toBeVisible()
+  await expect(streamProfile.getByRole('textbox')).toHaveCount(0)
 })

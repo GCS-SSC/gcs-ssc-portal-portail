@@ -57,9 +57,28 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(publish).toBeFocused()
+  const endpoint = adminOrigin + '/v1/business/agencies/1301/publications'
+  const attempts: string[] = []
+  await page.route(endpoint, async route => {
+    attempts.push(route.request().postDataJSON().publicationId)
+    if (attempts.length === 2) expect((await route.fetch()).ok()).toBe(true)
+    await route.fulfill({ status: 503, json: {} })
+  }, { times: 2 })
   await publish.click()
   await dialog.getByRole('button', { name: 'Publish bundle', exact: true }).click()
-  await expect(page.getByText('Publication delivered to Portal.', { exact: true }).first()).toBeVisible()
+  const retry = page.getByRole('button', { name: 'Retry publication', exact: true })
+  await expect(retry).toBeVisible()
+  const lostResponse = page.waitForResponse(response => response.url() === endpoint && response.status() === 503)
+  await retry.press('Enter')
+  await lostResponse
+  await expect(page.getByText('Publication could not be confirmed. Check the result or retry with the same reference.', { exact: true })).toBeVisible()
+  const check = page.getByRole('button', { name: 'Check publication', exact: true })
+  await expect(check).toBeEnabled()
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1]).toBe(attempts[0])
+  await check.press('Enter')
+  await expect(page.getByText('Published in Portal.', { exact: true })).toBeVisible()
+  await expect(retry).toHaveCount(0)
 
   const portal = await browser.newPage()
   try {
@@ -69,7 +88,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
       '/v1/business/organizations/1305/agreements/1304/subjects/agreement/publication')
     expect(response.ok()).toBe(true)
     const publication = await response.json()
-    expect(publication.publicationId).not.toBe('1302')
+    expect(publication.publicationId).toBe(attempts[0])
     expect(publication.bundles[0].forms[0]).toMatchObject({ formId: '1308', revision: 1 })
   } finally {
     await portal.close()

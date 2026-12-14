@@ -25,6 +25,7 @@ const context = z.object({
   program: z.object({ id, title: label }).optional(),
   streamId: id.optional(),
   streamTitle: label.optional(),
+  streams: z.array(opportunityOption).optional(),
   financial: z.array(z.object({ fiscalYearId: id, balance: financialConfigSchema })).optional(),
   information: z.object({
     summary: label.optional(),
@@ -57,8 +58,6 @@ export const publicationSchema = z.object({
   bundles: z.array(bundle),
   atCapacity: z.boolean().optional(),
   subjectRole: subjectGrantRole.optional(),
-  hasSharedApplications: z.boolean().optional(),
-  nativeApplications: z.array(z.object({ id, sharedAt: z.iso.datetime(), status: businessStatus.nullable() })).optional(),
   otherFormCategories: z.array(formCategory).optional(),
 })
 export type ApplicantPublication = z.infer<typeof publicationSchema>
@@ -119,8 +118,6 @@ export const reviewSchema = z.object({
 export const receiptSchema = z.object({
   ...lifecycle, submissionState: z.enum(['submitted', 'withdrawn', 'cancelled']),
   submissionId: id, revision, context, publicationId: id, submittedAt: z.iso.datetime(),
-  statusBadge: businessStatus.optional(),
-  nativeId: z.string().regex(/^[1-9][0-9]{0,18}$/).nullable().optional(),
   items: z.array(formAnswer.extend({
     formRevision: revision, definition: surveyV6Schema,
   })),
@@ -221,7 +218,6 @@ const followUpPayload = z.discriminatedUnion('action', [
 ])
 export const followUpsSchema = z.object({
   revision, sequence: z.number().int().nonnegative(), linkId: id, linkRevision: revision,
-  nativeId: id.nullable(), nativeSubmissionId: id.nullable(),
   canRespond: z.boolean(),
   entries: z.array(z.object({ revision, sequence: revision, payload: followUpPayload, createdAt: z.iso.datetime() })),
 })

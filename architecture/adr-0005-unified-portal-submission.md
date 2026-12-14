@@ -12,7 +12,7 @@ Enforce future cross-form prerequisites in that transaction, after review valida
 
 ## Consequences
 
-Each workspace keeps its own draft and review journey and sends the final write through the same endpoint. Portal owns the submission decision and its evidence. Admin owns publication, and the GCS extension consumes the resulting export through the Admin integration API.
+Each workspace keeps its own draft and review journey and sends the final write through the same endpoint. Portal owns the submission decision and its evidence. Admin owns publication. API keys cannot retrieve submissions.
 
 Prerequisite rules are future work. A required organization form will apply to the submission types the editor selects for that organization and publishing agency. The [organization form publishing proposal](organization-form-publication.md) tracks the submission evidence needed to satisfy the rule.
 

@@ -26,9 +26,14 @@ const navigation = [
     label: 'funding',
     items: [
       { path: '/funding', label: 'funding' },
+      { path: '/opportunities', label: 'opportunities' },
       { path: '/organizations', label: 'organizations' },
       { path: '/forms', label: 'forms' },
     ],
+  },
+  {
+    label: 'configuration',
+    items: [{ path: '/configuration/agency', label: 'agency' }],
   },
   {
     label: 'navigation',
@@ -48,39 +53,31 @@ function taskLabel(label: CommonKey) {
 const compactNavigation = ref(false)
 let navBreakpoint: MediaQueryList | undefined
 function updateNavBreakpoint() { compactNavigation.value = navBreakpoint?.matches ?? false }
-const visibleNavigation = computed(() => navigation.filter(group => 'root' in group ? auth.profile.value?.isRoot : hasAgencySwitch.value))
+const visibleNavigation = computed(() => navigation.filter(group => {
+  if ('root' in group) return auth.profile.value?.isRoot
+  return hasAgencySwitch.value
+}))
 const fundingBreadcrumbs = useFundingBreadcrumbs()
 const breadcrumbs = computed(() => {
   const { fullPath, query } = route.value
   const path = currentPath.value
   if (!auth.profile.value || login.value || path === '/home') return []
   const trail = [{ label: t('home'), to: destination('/home') }]
+  const agency = fundingAgency.value
+  if (agency && (path !== '/funding' || fundingPage(query) !== 'workspace')) {
+    trail.push({ label: copy.value.workspaceTitle, to: localePath('/funding?agency=' + encodeURIComponent(agency.id)) })
+  }
   if (path === '/funding') {
     if (query.record !== undefined) {
       const record = fundingBreadcrumbs.value
       if (record?.path === fullPath) trail.push(...record.items)
       else trail.push({ label: t('funding'), to: destination('/funding') })
-    } else if (typeof query.group === 'string') {
-      const parents = new URLSearchParams({ view: 'catalogue' })
-      for (const key of ['agency', 'catalogueSearch', 'cataloguePage']) {
-        const value = query[key]
-        if (typeof value === 'string') parents.set(key, value)
-      }
-      trail.push({ label: copy.value.fundingCatalogueTitle, to: localePath('/funding?' + parents) })
-      if (typeof query.stream === 'string') {
-        parents.set('group', query.group)
-        for (const key of ['streamSearch', 'streamPage']) {
-          const value = query[key]
-          if (typeof value === 'string') parents.set(key, value)
-        }
-        trail.push({ label: copy.value.fundingStreams, to: localePath('/funding?' + parents) })
-      }
     }
   }
   for (const section of [{ path: '/forms', label: 'forms' }, { path: '/organizations', label: 'organizations' }] as const) {
     if (!path.startsWith(section.path + '/')) continue
     const context = new URLSearchParams()
-    for (const key of ['agency', 'context', 'source']) {
+    for (const key of ['agency', 'context']) {
       const value = query[key]
       if (typeof value === 'string') context.set(key, value)
     }

@@ -33,7 +33,6 @@ function roleFor(userId: string, subject: string) {
 const columns = computed(() => [
   { field: 'person', header: t('Person', 'Personne'), rowHeader: true },
   ...subjects.map(subject => ({ field: subject, header: subjectLabel(subject) })),
-  ...(props.organization.role === 'owner' ? [{ field: 'actions', header: t('Actions', 'Actions'), slotted: true }] : []),
 ])
 const rows = computed(() => {
   if (props.organization.role !== 'owner') {
@@ -107,14 +106,13 @@ async function save() {
       </option>
     </gcds-select>
     <p v-if="feedback === 'saved'" role="status">{{ t('Permissions saved.', 'Permissions enregistrées.') }}</p>
-    <gcds-table :lang="locale" :columns.prop="columns" :data.prop="rows">
-      <template v-if="organization.role === 'owner'">
-        <div v-for="(row, index) in rows" :key="row.id" :slot="`cell-${index}-actions`">
-          <gcds-button :lang="locale" size="small" button-role="secondary" :aria-expanded="editor?.userId === row.id"
+    <WorkspaceTable mode="plain" :locale="locale" :caption="t('People', 'Personnes')" :columns="columns" :rows="rows"
+      :row-key="row => row.id" :actions-label="organization.role === 'owner' ? t('Actions', 'Actions') : undefined">
+      <template #actions="{ row }">
+        <gcds-button :lang="locale" size="small" button-role="secondary" :aria-expanded="editor?.userId === row.id"
             :disabled="pending" @gcdsClick="open($event, row.id)">{{ t('Edit', 'Modifier') }} · {{ row.person }}</gcds-button>
-        </div>
       </template>
-    </gcds-table>
+    </WorkspaceTable>
     <section v-if="editor && selectedMember" class="permission-editor" aria-labelledby="permission-editor-title">
       <h3 id="permission-editor-title" ref="editorHeading" tabindex="-1">{{ t('Edit permissions', 'Modifier les permissions') }}</h3>
       <p>{{ selectedMember.name }}</p>

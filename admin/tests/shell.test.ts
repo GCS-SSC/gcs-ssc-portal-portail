@@ -1,9 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import { bilingualPages, canonicalPagePath, localizedPagePath } from '../../shared/page-locales'
+import { fundingPage } from '../app/composables/useFundingBreadcrumbs'
 import { localePathFor } from '../app/locales/common'
 
 describe('Administration shell boundaries', () => {
+  test('the agency workspace is the parent of the catalogue and funding record detail', () => {
+    expect(fundingPage({ agency: 'G-7TA6' })).toBe('workspace')
+    expect(fundingPage({ view: 'catalogue', catalogueSearch: 'parks' })).toBe('catalogue')
+    expect(fundingPage({ record: 'reference' })).toBe('detail')
+    expect(fundingPage({ record: 'reference', view: 'catalogue' })).toBe('detail')
+  })
+  test('agency configuration retains the selected agency across languages', () => {
+    const agency = routeRecordId('agency', '1301')
+    const french = localePathFor('/configuration/agency?agency=1301', 'fr')
+    expect(french).toBe('/fr/configuration/organisme?agency=' + agency)
+    expect(localePathFor(french, 'en')).toBe('/en/configuration/agency?agency=' + agency)
+  })
   test('language changes retain the same record, unrelated query and section', () => {
     const result = localePathFor('/forms/form-local?view=configure&lang=en#q_4', 'fr')
     const url = new URL(result, 'https://admin.example.invalid')

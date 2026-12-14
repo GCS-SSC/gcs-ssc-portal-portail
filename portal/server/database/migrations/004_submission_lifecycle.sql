@@ -11,8 +11,7 @@ ALTER TABLE business.submissions
     AND business_status->>'colour' IN ('neutral', 'blue', 'green', 'amber', 'red')
     AND jsonb_typeof(business_status->'terminal')='boolean'
   ) IS TRUE);
-GRANT UPDATE (business_status, submission_state) ON business.submissions TO portal_publisher;
-DROP TABLE business.other_form_acceptances;
+GRANT UPDATE (business_status) ON business.submissions TO portal_publisher;
 
 CREATE VIEW business.submission_lifecycle AS
 SELECT s.id, s.submission_state AS "submissionState", s.business_status AS status,

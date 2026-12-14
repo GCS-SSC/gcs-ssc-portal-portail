@@ -56,8 +56,7 @@ CREATE TABLE admin_root (
 CREATE TABLE admin_agency (
   id text PRIMARY KEY CHECK (id <> ''),
   name_en text NOT NULL,
-  name_fr text NOT NULL,
-  source text NOT NULL CHECK (source IN ('manual', 'extension'))
+  name_fr text NOT NULL
 );
 
 CREATE TABLE admin_agency_grant (
@@ -80,7 +79,7 @@ CREATE TABLE agency_integration_key (
   connection_id text NOT NULL CHECK (connection_id <> ''),
   token_hash text NOT NULL UNIQUE,
   operations text[] NOT NULL CHECK (
-    cardinality(operations) > 0 AND operations <@ ARRAY['context:write', 'submissions:read', 'submissions:ack']
+    cardinality(operations) > 0 AND operations <@ ARRAY['connection:read']
   ),
   issued_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,

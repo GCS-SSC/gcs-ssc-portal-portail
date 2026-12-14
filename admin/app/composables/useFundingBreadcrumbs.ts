@@ -1,3 +1,10 @@
+import type { LocationQuery } from 'vue-router'
+
+export function fundingPage(query: LocationQuery) {
+  if (query.record !== undefined) return 'detail'
+  return query.view === 'catalogue' ? 'catalogue' : 'workspace'
+}
+
 export function useFundingBreadcrumbs() {
-  return useState<{ path: string; stream: boolean; items: { label: string; to: string }[] } | undefined>('admin-funding-breadcrumbs')
+  return useState<{ path: string; workspace: boolean; items: { label: string; to: string }[] } | undefined>('admin-funding-breadcrumbs')
 }

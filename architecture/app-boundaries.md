@@ -10,24 +10,28 @@ The [shared package checkout](shared-packages.md) supplies runtime libraries to 
 
 ## Production runtime
 
-- Admin owns business configuration and connects to the Admin database and scoped Portal publication and export roles. Portal owns organization and applicant records and uses only the Portal business database. Both apps can write to the independent Access Log database. Admin root users read both apps’ audit evidence through Admin, using a dedicated read-only Portal credential. See [Production audit](audit.md). Each server uses its own Better Auth session.
-- The fresh GCS extension uses the scoped Admin API and the public SDK. See the [implementation plan](implementation-plan.md), [runtime setup](production-runtime.md), and [deferred host capabilities](../deferred.md).
+- Admin stores staff identities, agency administration and funding setup in the Admin database. The restricted Portal role lets Admin manage shared business records directly in Portal. [Data ownership](implementation-plan.md#data-ownership-and-access) lists the tables and grants. Portal uses only its own business database. Each server uses its own Better Auth session.
+- Both apps can write to the independent Access Log database. Admin root users read both apps’ audit evidence through Admin, using a dedicated read-only Portal credential. See [Production audit](audit.md).
+- Admin reads and edits agency opportunities at `/v1/business/agencies/:agencyId/opportunities`. GET requires read access and returns each latest agency revision, including unpublished work. PUT requires write access and checks the expected revision. Portal organization access depends on an active publication and subject grants. See [Admin opportunities](admin-funding.md#workspace-opportunities).
+- Staff author funding records in Admin. No external system supplies business data. See the [implementation plan](implementation-plan.md) and [runtime setup](production-runtime.md).
 
 ## HTTP API v1
 
-Admin and Portal keep their API handlers under `server/api/v1/` and mount them at `/v1/<endpoint>` on each app's own origin. Better Auth uses `/v1/auth` in both apps. The GCS connector calls Admin at `/v1/integration`. Clients can send `Accept: application/json` to request JSON errors. The authorization lint enforces handler placement and the exact Better Auth delegation. See the [API error contract](api-errors.md) for the shared package and recovery boundaries.
+Admin and Portal keep their API handlers under `server/api/v1/` and mount them at `/v1/<endpoint>` on each app's own origin. Better Auth uses `/v1/auth` in both apps. Clients can send `Accept: application/json` to request JSON errors. The authorization lint enforces handler placement and the exact Better Auth delegation. See the [API error contract](api-errors.md) for the shared package and recovery boundaries.
 
 | Actor and starting state | Entry and transition | Result and exits |
 | --- | --- | --- |
 | Admin staff or Portal applicant on the owning app, with or without a session | The browser uses `/v1/auth` for session and account actions, then calls the owning `/v1/` business API. | Existing authentication, authorization, validation, and persistence contracts apply. Reload and retry use the same versioned endpoints. |
-| GCS connector with an Admin connection and scoped key | Call `/v1/integration` to exchange context, submissions, or receipts. | Accepted operations persist under the existing contract. Invalid, denied, and replayed requests retain their existing outcomes. |
+| Caller with a Bearer key issued by Admin | `GET /v1/integration/connection` checks `connection:read`, the only key operation. | Returns only `agencyId`, `connectionId` and bilingual `agencyName` with `Cache-Control: no-store`. Missing, invalid or revoked credentials fail. No business access or writes. |
 | Caller still using a retired API URL | Request an old unversioned route or the old integration URL. | No API handler, API redirect, or database write. A retired GET can reach the ordinary SPA fallback. |
 
-The cutover uses fresh databases according to the [production runtime contract](production-runtime.md). The URL change does not alter the PostgreSQL schema.
+Root lists key metadata through `GET /v1/access`, issues through `POST /v1/access/keys` and revokes through `DELETE /v1/access/keys/:keyId`. A connection belongs to one agency. Reusing it for another conflicts. Only issuance returns the secret. Admin stores its hash.
+
+The cutover uses fresh databases according to the [production runtime contract](production-runtime.md).
 
 ## Development and verification
 
-Both apps run the same Nuxt server routes in development and in builds. The shared launcher selects a workspace. Each app owns its environment and PostgreSQL records. Fictional fixtures belong to automated tests. [Runtime setup](production-runtime.md)
+Both apps run the same Nuxt server routes in development and in builds. The shared launcher selects a workspace. Each app has its own environment and database permissions. Fictional fixtures belong to managed development and verification. [Runtime setup](production-runtime.md)
 
 ## Bilingual page URLs
 
@@ -39,7 +43,7 @@ Both apps run the same Nuxt server routes in development and in builds. The shar
 
 Use the shared record-ID package for displayed IDs and browser routes. Both surfaces use a single uppercase entity prefix followed by a hyphen and an uppercase Sqid body, such as `C-<sqid>` for claims and `F-<sqid>` for forecasts. The body uses the alphabet `ACDEFHJKMNPQRTUVWXY34679` with a four-character minimum. PostgreSQL allocates new app-owned record IDs as decimal numbers. Sqids start at four characters and grow as needed. String IDs are reversible and may need longer bodies. Decode using the expected entity kind. Previous browser formats are retired.
 
-Encode IDs in visible text, route segments and query filters. Decode at the browser route boundary before resolving records. Program folders and form categories use their own prefixes, and the audit detail view formats known identity fields before rendering. Business reference numbers and opaque request and invitation tokens retain their defined formats. Form revisions, event counts, and workflow state remain ordinary values. Auth sessions, foreign keys, export cursors and integration identifiers stay in their owning data contracts. The Portal displays imported Intake IDs as Sqids. Keep database identities, API and extension payloads, invitation tokens, revision numbers, and business reference labels in their existing formats. Sqids provide a presentation format. The owning authorization guards still control record access.
+Encode IDs in visible text, route segments and query filters. Decode at the browser route boundary before resolving records. Program folders and form categories use their own prefixes, and the audit detail view formats known identity fields before rendering. Business reference numbers and opaque request and invitation tokens retain their defined formats. Form revisions, event counts, and workflow state remain ordinary values. Auth sessions, foreign keys, export cursors and integration identifiers stay in their owning data contracts. Keep database identities, API payloads, invitation tokens, revision numbers, and business reference labels in their existing formats. Sqids provide a presentation format. The owning authorization guards still control record access.
 
 Use small numeric IDs in PostgreSQL test fixtures so the displayed Sqid bodies start at four characters. Use Nano ID for opaque command keys and locally generated schema keys. Applicants and administrators can follow a new record link and reload it under the same authorization scope. Submitted evidence keeps its original identity and revisions.
 

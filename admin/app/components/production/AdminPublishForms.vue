@@ -54,7 +54,7 @@ const compatibleForms = computed(() => props.forms.filter(form => !pins.value[su
   && form.definition.questions.every(question => question.type !== 'claim' && question.type !== 'forecast')))
 function selectLink(event: Event) {
   linkId.value = adminInput(event)
-  const current = props.publications.find(item => item.deliveredAt && item.payload.link.active
+  const current = props.publications.find(item => item.payload.link.active
     && item.payload.link.id === linkId.value && item.payload.link.revision === link.value?.revision)
   forecastCadence.value = 'monthly'
   for (const item of financialSubjects) {
@@ -120,10 +120,6 @@ function recordResult(next: PublicationStatus) {
   result.value = next
   emit('published')
 }
-async function create(command: PublicationCommand) {
-  const next = await run(() => adminRequest(path.value, publicationStatus, { method: 'POST', body: command }))
-  if (next) recordResult(next)
-}
 async function publish() {
   publishDialog.value?.close()
   const selected = link.value
@@ -140,13 +136,13 @@ async function publish() {
   })
   if (next) recordResult(next)
 }
-async function recover(retry: boolean) {
+async function recover(action: 'retry' | 'check') {
   const command = attempt.value
   if (!command || busy.value) return
-  const endpoint = `${path.value}/${command.publicationId}`
-  const next = await run(() => adminRequest(endpoint, publicationStatus, retry ? { method: 'POST', body: {} } : undefined))
+  const next = await run(() => action === 'retry'
+    ? adminRequest(path.value, publicationStatus, { method: 'POST', body: command })
+    : adminRequest(`${path.value}/${command.publicationId}`, publicationStatus))
   if (next) recordResult(next)
-  else if (retry && failure.value === 'missing') await create(command)
 }
 function clear() {
   result.value = undefined
@@ -225,14 +221,14 @@ function clear() {
     <p v-if="!canPublish">{{ copy.emptyPins }}</p>
     <div v-if="!attempt"><gcds-button type="submit" :lang="locale" :disabled="!link || !canPublish || busy">{{ publishLabel }}</gcds-button></div>
   </form>
+  <AdminRequestError :code="failure" />
   <div v-if="attempt" :aria-busy="busy">
-    <AdminRequestError :code="failure" />
     <p v-if="!result && !busy" role="status">{{ copy.publicationUncertain }}</p>
-    <p v-if="result" role="status">{{ copy[result.status === 'published' ? 'publicationDelivered' : result.status === 'superseded' ? 'publicationSuperseded' : 'publicationPending'] }}</p>
+    <p v-if="result" role="status">{{ copy.publicationConfirmed }}</p>
     <p>{{ displayRecordId('publication', attempt.publicationId) }}</p>
     <div class="production-actions">
-      <gcds-button button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover(false)">{{ copy.checkPublication }}</gcds-button>
-      <gcds-button v-if="result?.status !== 'published'" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover(true)">{{ copy.retryPublication }}</gcds-button>
+      <gcds-button v-if="!result" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover('check')">{{ copy.checkPublication }}</gcds-button>
+      <gcds-button v-if="!result" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover('retry')">{{ copy.retryPublication }}</gcds-button>
       <gcds-button button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="clear">{{ copy.newPublication }}</gcds-button>
     </div>
   </div>

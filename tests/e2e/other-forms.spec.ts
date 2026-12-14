@@ -52,7 +52,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(page.getByText('Enter a whole number from 1 to 2,147,483,647.')).toBeVisible()
     await runCount.fill('2')
     await page.getByRole('button', { name: 'Publish other form', exact: true }).click()
-    await expect(page.getByText('Queued agreement links · 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Published agreement links · 1', { exact: true })).toBeVisible()
 
     await page.locator('#other-form-select').selectOption('quarter-two-browser')
     await page.locator('#other-form-category').selectOption('')
@@ -61,11 +61,11 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await page.locator('#other-form-audience').selectOption('agreements')
     await page.locator('#other-form-numbers').fill('1304')
     await page.getByRole('button', { name: 'Publish other form', exact: true }).click()
-    await expect(page.getByText('Queued agreement links · 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Published agreement links · 1', { exact: true })).toBeVisible()
     await login(portal, portalOrigin, 'demo-applicant@example.test', password, 'fr')
 
     const catalogue = portalOrigin + '/v1/business/organizations/1305/agreements'
-    await expect.poll(async () => (await (await portal.request.get(catalogue)).text()).includes('quarter-two-browser'), { timeout: 20_000 }).toBe(true)
+    expect(await (await portal.request.get(catalogue)).text()).toContain('quarter-two-browser')
     await portal.goto(pageUrl(portalOrigin + '/agreements/' + routeRecordId('agreement', '1304') + '?lang=fr'))
     const navigation = portal.locator('gcds-side-nav')
     const menu = navigation.getByRole('button', { name: 'Menu', exact: true })

@@ -1,6 +1,5 @@
 import type { AdminRole, IntegrationOperation } from '../../../shared/auth/admin'
 import type { Pool, PoolClient } from 'pg'
-import type { AgencySource } from './agencies'
 
 type AgencyGrantTarget = { userId: string; agencyId: string }
 type AgencyGrantRow = { agencyId: string; role: AdminRole }
@@ -24,9 +23,8 @@ export async function readAgencyGrant(db: Pool | PoolClient, { userId, agencyId 
   return rows[0]
 }
 
-export async function readAgencySource(db: Pool | PoolClient, agencyId: string) {
-  const { rows } = await db.query<{ source: AgencySource }>('SELECT source FROM admin_agency WHERE id = $1', [agencyId])
-  return rows[0]?.source
+export async function agencyExists(db: Pool | PoolClient, agencyId: string) {
+  return Boolean((await db.query('SELECT id FROM admin_agency WHERE id = $1', [agencyId])).rowCount)
 }
 
 export async function readActiveIntegrationKey(db: Pool | PoolClient, tokenHash: string) {

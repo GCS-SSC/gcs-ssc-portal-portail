@@ -29,7 +29,7 @@ export default defineEventHandler(async event => {
         f.payload->>'returnId' AS "returnId",
         (f.revision=s.revision AND NOT l.terminal AND EXISTS (
           SELECT 1 FROM LATERAL (
-            SELECT payload->'link' AS link FROM business.publications
+            SELECT payload->'link' AS link FROM business.resolved_publications
             WHERE agency_id=s.agency_id AND organization_id=s.organization_id AND context_id=s.context_id
             ORDER BY sequence DESC LIMIT 1
           ) p WHERE p.link->>'active'='true' AND p.link->>'id'=s.link_id AND p.link->>'revision'=s.link_revision::text

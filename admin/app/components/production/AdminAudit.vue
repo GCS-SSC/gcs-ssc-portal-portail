@@ -26,24 +26,24 @@ const { locale, localePath, t } = useLocale()
 const copy = computed(() => locale.value === 'fr' ? {
   search: 'Rechercher dans le journal', submitSearch: 'Rechercher', clearSearch: 'Effacer la recherche',
   from: 'Du (UTC)', to: 'Au (UTC)', dateHint: 'AAAA-MM-JJ', invalidFilters: 'Vérifiez les dates, les identifiants et la longueur des champs.',
-  source: 'Application', admin: 'Administration', portal: 'Portail', operation: 'Opération', all: 'Toutes',
+  source: props.kind === 'change' ? 'Base de données' : 'Application', admin: 'Administration', portal: 'Portail', operation: 'Opération', all: 'Toutes',
   time: 'Date et heure', relation: 'Table', actor: 'Acteur', request: 'Identifiant de la requête',
   details: 'Détails', close: 'Fermer', before: 'Avant', after: 'Après', next: 'Suivant', previous: 'Précédent',
   empty: 'Aucune modification ne correspond aux filtres.', loading: 'Chargement du journal…',
   retry: 'Réessayer', filters: 'Filtres', cancel: 'Annuler', filter: 'Appliquer les filtres', clear: 'Effacer les filtres',
-  target: 'Application cible', outcome: 'Résultat', success: 'Réussite', failed: 'Échec',
+  target: 'Base de données cible', outcome: 'Résultat', success: 'Réussite', failed: 'Échec',
   transaction: 'Transaction', committed: 'Validée', rolled_back: 'Annulée', unknown: 'Inconnue',
   duration: 'Durée', count: 'Nombre de lignes', emptyAccess: 'Aucune requête ne correspond aux filtres.',
   INSERT: 'Création', UPDATE: 'Modification', DELETE: 'Suppression',
 } : {
   search: 'Search this log', submitSearch: 'Search', clearSearch: 'Clear search',
   from: 'From (UTC)', to: 'To (UTC)', dateHint: 'YYYY-MM-DD', invalidFilters: 'Check dates, identifiers and field lengths.',
-  source: 'Application', admin: 'Administration', portal: 'Portal', operation: 'Operation', all: 'All',
+  source: props.kind === 'change' ? 'Database' : 'Application', admin: 'Administration', portal: 'Portal', operation: 'Operation', all: 'All',
   time: 'Date and time', relation: 'Table', actor: 'Actor', request: 'Request ID',
   details: 'Details', close: 'Close', before: 'Before', after: 'After', next: 'Next', previous: 'Previous',
   empty: 'No changes match the filters.', loading: 'Loading audit history…',
   retry: 'Try again', filters: 'Filters', cancel: 'Cancel', filter: 'Apply filters', clear: 'Clear filters',
-  target: 'Target application', outcome: 'Outcome', success: 'Success', failed: 'Failed',
+  target: 'Target database', outcome: 'Outcome', success: 'Success', failed: 'Failed',
   transaction: 'Transaction', committed: 'Committed', rolled_back: 'Rolled back', unknown: 'Unknown',
   duration: 'Duration', count: 'Row count', emptyAccess: 'No queries match the filters.',
   INSERT: 'Create', UPDATE: 'Update', DELETE: 'Delete',
@@ -103,14 +103,13 @@ const columns = computed(() => [
   { field: 'relation', header: props.kind === 'change' ? copy.value.relation : copy.value.target },
   { field: 'operation', header: copy.value.operation },
   ...(props.kind === 'access' ? [{ field: 'outcome', header: copy.value.outcome }] : []),
-  { field: 'details', header: copy.value.details, slotted: true },
 ])
 const rows = computed(() => {
   const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
   return result.value?.items.map(item => ({
     time: format.format(new Date(item.occurred_at)), relation: 'relation' in item ? item.relation : copy.value[item.target],
     operation: 'relation' in item ? copy.value[item.operation] : item.operation,
-    outcome: 'outcome' in item ? copy.value[item.outcome] : '', details: '',
+    outcome: 'outcome' in item ? copy.value[item.outcome] : '', item,
   })) ?? []
 })
 
@@ -255,11 +254,12 @@ onBeforeUnmount(() => { requestNumber += 1 })
     <gcds-button :lang="locale" button-role="secondary" @gcdsClick="load">{{ copy.retry }}</gcds-button>
   </template>
   <p v-else-if="!rows.length" role="status">{{ kind === 'change' ? copy.empty : copy.emptyAccess }}</p>
-  <gcds-table v-else :lang="locale" :columns.prop="columns" :data.prop="rows">
-    <div v-for="(item, index) in result?.items" :key="item.id" :slot="`cell-${index}-details`">
-      <gcds-button :lang="locale" size="small" button-role="secondary" @gcdsClick="open(item, $event)">{{ copy.details }}<span class="audit-sr-only"> · {{ rows[index]?.relation }} · {{ rows[index]?.time }}</span></gcds-button>
-    </div>
-  </gcds-table>
+  <WorkspaceTable v-else mode="plain" :locale="locale" :caption="title" :columns="columns" :rows="rows"
+    :row-key="row => row.item.id" :actions-label="copy.details">
+    <template #actions="{ row }">
+      <gcds-button :lang="locale" size="small" button-role="secondary" @gcdsClick="open(row.item, $event)">{{ copy.details }}<span class="audit-sr-only"> · {{ row.relation }} · {{ row.time }}</span></gcds-button>
+    </template>
+  </WorkspaceTable>
   <nav v-if="!loading && (cursors.length || result?.next)" class="audit-actions" :aria-label="title">
     <gcds-button v-if="cursors.length" :lang="locale" button-role="secondary" @gcdsClick="cursors.pop(); load()">{{ copy.previous }}</gcds-button>
     <gcds-button v-if="result?.next" :lang="locale" button-role="secondary" @gcdsClick="cursors.push(result.next); load()">{{ copy.next }}</gcds-button>

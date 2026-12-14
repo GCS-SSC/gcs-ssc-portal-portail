@@ -9,7 +9,7 @@ export const audience = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('agreements'), numbers: z.array(agreementNumber).min(1).max(1000) }),
 ])
 
-type Agreement = { contextId: string; connectionId: string | null; number: string; programId?: string; streamId: string }
+type Agreement = { contextId: string; number: string; programId?: string; streamId: string }
 
 export function selectOtherFormAudience<T extends Agreement>(agreements: T[], target: z.infer<typeof audience>) {
   switch (target.kind) {
@@ -21,7 +21,7 @@ export function selectOtherFormAudience<T extends Agreement>(agreements: T[], ta
       const matches = agreements.filter(item => numbers.has(item.number))
       for (const number of numbers) {
         const identities = new Set(matches.filter(item => item.number === number)
-          .map(item => JSON.stringify([item.contextId, item.connectionId])))
+          .map(item => item.contextId))
         if (identities.size !== 1) return undefined
       }
       return matches

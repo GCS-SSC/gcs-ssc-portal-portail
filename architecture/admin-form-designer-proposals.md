@@ -1,6 +1,6 @@
 # Portal form designer proposals
 
-This records the approved direction for the simulated forms. See the [current Admin implementation](admin-forms.md#implemented-editor-catalogue) and [Portal test fixtures](portal-forms.md#simulated-designer-authored-forms) for the shipped simulation. They apply to forms authored in the Admin designer and their corresponding Portal respondent journey. The dedicated Claim and Forecast submission workflows are outside this scope. Claim and Forecast remain configurable fields with their current behavior when included in a designed form. The demo uses fictional fixtures, app-owned local state, and simulated publication and access. See [current Admin form behavior](admin-forms.md) and [app boundaries](app-boundaries.md).
+This historical proposal records the approved simulation. External mappings are [deferred](../deferred.md). See [Admin forms](admin-forms.md) and [Portal forms](portal-forms.md) for the implementation and scope of the financial workflows.
 
 ## Fields and layout
 
@@ -10,15 +10,15 @@ This records the approved direction for the simulated forms. See the [current Ad
 | Add choice presentations | A single-choice answer stores one stable option ID and can appear as a dropdown or radio group. A multi-select answer stores multiple option IDs and can appear as a multi-select control or checkbox group. A checkbox group shows all choices inline. Keep bilingual labels separate from stored IDs. |
 | Add date | A calendar date for a proposed start date or similar question. Use localized entry and display with a stable date-only value such as `2026-12-01`. Support optional minimum and maximum dates. |
 | Add currency | A monetary amount such as requested funding. Reuse the Portal currency control and store the configured currency with a normalized decimal amount. Support English and French number entry and preserve zero as a valid amount. |
-| Add address | A structured address that maps to the sibling GCS common address model. Include street lines 1–3, city, country, subdivision, postal or ZIP code, main phone, and extension. Match the country-dependent subdivision rules. The simulation accepts a fictional federal riding ID by manual entry. The upstream lookup and production mapping remain future work. |
-| Add contact | A structured contact that maps to the sibling GCS common contact model. Include name, optional title, business phone and extension, preferred language, English and French job titles, primary account flag, and email. Match the upstream value conventions at the mapping boundary. |
+| Add address | A structured address. Include street lines 1–3, city, country, subdivision, postal or ZIP code, main phone, and extension. Match the country-dependent subdivision rules. The simulation accepts a fictional federal riding ID by manual entry. The upstream lookup and production mapping remain future work. |
+| Add contact | A structured contact. Include name, optional title, business phone and extension, preferred language, English and French job titles, primary account flag, and email. Match the upstream value conventions at the mapping boundary. |
 | Add attestation | A respondent explicitly confirms a bilingual statement. Use an unchecked acknowledgement control with a required affirmative response when configured. Keep the exact statement in the published revision and capture the affirmative answer in the submission snapshot. |
 | Add upload field | A field represents a requested document and has its own bilingual label, required setting, and attachment rules. Allow placement wherever ordinary fields are supported, including existing repeating sets. Give each repeated upload its own instance identity. Simulate selection and validation with file metadata. |
 | Keep funding fields | Preserve current Claim and Forecast configuration and answer behavior. |
 | Add pages, sections, and subsections | A page is a respondent navigation step. Sections and subsections are named groups within a page. Give each stable IDs and bilingual headings, and allow authors to order groups and place fields within them. |
 | Add intro, privacy, and GC branding | Provide bilingual introduction and privacy content for each form and use the existing GC design conventions for branding. Render them in the author preview and at the start of the respondent journey. |
 
-The GCS development reference is `shared/types/schemas/admin-common.ts` in the sibling `gcs-ssc` checkout, specifically `CommonAddressCreateSchema` and `CommonContactCreateSchema`. Use local definitions and fixtures in the demo.
+Use local definitions and fictional fixtures for address and contact fields.
 
 ## Rules and validation
 
@@ -42,7 +42,7 @@ The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com
 | Add per-form confirmation | Reuse the Portal review, correction links, and receipt pattern. Let the author provide a bilingual confirmation message for the published form. Show it with the existing receipt after a successful simulated submission. |
 | Add submission dates | Configure opening and closing dates per published form. Use a documented time zone and date-boundary rule. Evaluate availability on entry and again at submission. If a window closes while someone is editing, preserve the saved draft and explain that submission is closed. |
 | Add audience rules | Choose specific organizations or organization types, optionally constrained by programs, streams, and agreement relationships. Model agreement status explicitly so authors can distinguish an inactive agreement from no matching agreement. Evaluate the rule against the acting organization and the configured organization or type on the agreement. |
-| Add organization types | Provide a bilingual type catalogue. Use read-only GCS-aligned fictional fixtures for the extension pathway and Admin-managed entries for the manual pathway. Give types stable IDs for audience rules. The demo uses fictional type IDs. The future GCS mapping needs to account for applicant/recipient types and agency-specific subtypes. |
+| Add organization types | Provide a bilingual type catalogue. Use Admin-managed entries. Give types stable IDs for audience rules. The demo uses fictional type IDs. |
 | Keep existing authoring and operations | Preserve translation, draft and revision handling, preview and testing, simulated publication, distribution, responses and exports, and notifications and integrations. |
 
 [Qualtrics incomplete responses](https://www.qualtrics.com/support/survey-platform/survey-module/survey-options/partial-completion/) is the save-and-resume reference. The [Portal lifecycle](portal-state.md) describes the current review and receipt pattern.
