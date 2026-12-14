@@ -1,3 +1,4 @@
+import { opportunityOptionKey } from '../../../shared/opportunitySetup'
 import { z } from 'zod'
 import { fiscalYearNumber } from './agencyFiscalYears'
 
@@ -29,15 +30,19 @@ export const fundingFields = z.strictObject({
   amountCents: z.number().int().min(0).max(999_999_999).nullable(),
 })
 
+const opportunityInstant = z.iso.datetime().refine(value => !/\.\d{7}/.test(value)).transform(value =>
+  value.replace(/\.([0-9]+)Z$/, (_, fraction: string) => {
+    const digits = fraction.replace(/0+$/, '')
+    return digits ? '.' + digits + 'Z' : 'Z'
+  }))
+
 export const opportunityWindow = z.strictObject({
-  opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+  opensAt: opportunityInstant, closesAt: opportunityInstant,
 }).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt))
 
 type OpportunityTitle = z.infer<typeof fundingFields.shape.title>
 
-export function opportunityOptionKey(value: OpportunityTitle) {
-  return JSON.stringify([value.en, value.fr].map(label => label.trim().normalize().toLowerCase().replace(/\s+/g, ' ')))
-}
+export { opportunityOptionKey }
 
 export async function opportunityOption(value: OpportunityTitle) {
   const label = fundingFields.shape.title.parse(value)
@@ -46,17 +51,6 @@ export async function opportunityOption(value: OpportunityTitle) {
   const id = Array.from(new Uint8Array(hash, 0, 16), byte => byte.toString(16).padStart(2, '0')).join('')
   return { id, title: label }
 }
-
-const filterOption = z.strictObject({ id: z.string().regex(/^[a-f0-9]{32}$/), title: fundingFields.shape.title })
-const filterOptions = z.array(filterOption).min(1).max(50).refine(items =>
-  new Set(items.map(item => item.id)).size === items.length
-  && new Set(items.map(item => opportunityOptionKey(item.title))).size === items.length)
-export const opportunityInformation = z.strictObject({
-  applicants: filterOptions.optional(),
-  regions: filterOptions.optional(),
-  funder: filterOption.optional(),
-  maximumCents: fundingFields.shape.amountCents.unwrap().optional(),
-})
 
 const record = fundingFields.extend({
   id: z.string().min(1),

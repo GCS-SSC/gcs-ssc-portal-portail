@@ -62,6 +62,7 @@ export type CatalogueEntry = {
   reference?: string
   context: {
     title: Record<Locale, string>
+    intakePaused?: boolean
     opensAt?: string
     closesAt?: string
     streams?: Option[]
@@ -73,6 +74,35 @@ export type CatalogueEntry = {
   }
 }
 
-export function isOpportunityOpen({ opensAt, closesAt }: Pick<CatalogueEntry['context'], 'opensAt' | 'closesAt'>, now: number) {
-  return Boolean(opensAt && closesAt && Date.parse(opensAt) <= now && now < Date.parse(closesAt))
+type Schedule = Pick<CatalogueEntry['context'], 'opensAt' | 'closesAt' | 'intakePaused'>
+
+export function opportunityState({ opensAt, closesAt, intakePaused }: Schedule, now: number) {
+  const start = Date.parse(opensAt ?? '')
+  const end = Date.parse(closesAt ?? '')
+  if (!(start < end) || !Number.isFinite(now)) return 'unavailable'
+  if (now >= end) return 'closed'
+  if (intakePaused) return 'paused'
+  return now < start ? 'scheduled' : 'open'
+}
+
+export function isOpportunityOpen(schedule: Schedule, now: number) {
+  return opportunityState(schedule, now) === 'open'
+}
+
+export function opportunityStatus(state: ReturnType<typeof opportunityState>, locale: Locale) {
+  const labels = {
+    en: { scheduled: 'Scheduled', paused: 'Applications paused', closed: 'Closed', unavailable: 'Applications unavailable', open: undefined },
+    fr: { scheduled: 'Ouverture prévue', paused: 'Réception des demandes suspendue', closed: 'Fermé', unavailable: 'Demandes indisponibles', open: undefined },
+  }
+  return labels[locale][state]
+}
+
+export function opportunityDate(value: string, locale: Locale) {
+  const instant = new Date(value)
+  return new Intl.DateTimeFormat(locale + '-CA', {
+    year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    second: instant.getUTCSeconds() || instant.getUTCMilliseconds() ? '2-digit' : undefined,
+    fractionalSecondDigits: instant.getUTCMilliseconds() ? 3 : undefined,
+    timeZone: 'UTC', timeZoneName: 'short',
+  }).format(instant)
 }

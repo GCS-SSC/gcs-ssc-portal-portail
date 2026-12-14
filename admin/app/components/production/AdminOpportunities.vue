@@ -1,37 +1,83 @@
 <script setup lang="ts">
+import { previewKey, previewLanguage, readOpportunity } from '~/domain/opportunityWorkspace'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { z } from 'zod'
-import { fundingCatalogue, fundingFields, opportunityOption, opportunityOptionKey, opportunityWindow, parseFundingAmount } from '~/domain/agencyFunding'
-import type { FundingCatalogueSnapshot, FundingRecord } from '~/domain/agencyFunding'
-import { agencyBusinessPath, sharedOpportunities, sharedOpportunity } from '~/domain/production'
+import { fundingCatalogue, fundingFields } from '~/domain/agencyFunding'
+import type { FundingCatalogueSnapshot } from '~/domain/agencyFunding'
+import { agencyBusinessPath, agencyRecords, sharedOpportunities, sharedOpportunity } from '~/domain/production'
+import type { AgencyRecords } from '~/domain/production'
+import { applicationSetup } from '~/domain/applicationSetup'
+import type { ApplicationSetup } from '~/domain/applicationSetup'
+import { opportunitySummaryWrite, referenceUsed } from '~/domain/opportunitySummary'
+import { opportunityPath, opportunitySelection } from '~/domain/opportunityNavigation'
+import type { OpportunitySection } from '~/domain/opportunityNavigation'
+import { opportunityIdentity } from '../../../../shared/opportunitySetup'
 import { fundingCopy } from '~/locales/funding'
-import { opportunityMetadata, productionCopy } from '~/locales/production'
+import { productionCopy } from '~/locales/production'
+import { listingCopy } from '~/locales/opportunityListing'
+import { opportunityOverview } from '~/locales/opportunityOverview'
 import AdminRequestError from './AdminRequestError.vue'
+import AdminOpportunityOverview from './AdminOpportunityOverview.vue'
+import AdminOpportunityListing from './AdminOpportunityListing.vue'
+import AdminOpportunityApplication from './AdminOpportunityApplication.vue'
+import AdminOpportunityAudience from './AdminOpportunityAudience.vue'
+import AdminOpportunityReports from './AdminOpportunityReports.vue'
 
 const props = defineProps<{ agencyId: string; writable: boolean }>()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const path = agencyBusinessPath(props.agencyId) + '/catalogue'
-const catalogue = shallowRef<FundingCatalogueSnapshot>()
-const opportunityPath = agencyBusinessPath(props.agencyId) + '/opportunities'
-const items = shallowRef<z.infer<typeof sharedOpportunities>>([])
-const read = useAdminAction()
+type Snapshot = {
+  catalogue: FundingCatalogueSnapshot
+  items: z.infer<typeof sharedOpportunities>
+  details?: { records: AgencyRecords; setup: ApplicationSetup }
+}
+const snapshot = shallowRef<Snapshot>()
+const catalogue = computed(() => snapshot.value?.catalogue)
+const endpoint = agencyBusinessPath(props.agencyId) + '/opportunities'
+const route = useRoute()
+const router = useRouter()
+const labels = computed(() => opportunityOverview[locale.value])
+const selection = computed(() => opportunitySelection(route.query))
+provide(previewKey, previewLanguage(() => locale.value, () => selection.value.id))
+const section = computed(() => selection.value.section)
+const destination = (id?: string, view?: OpportunitySection, task?: string) => localePath(opportunityPath(route.query, id, view, task))
+const items = computed(() => snapshot.value?.items ?? [])
 const write = useAdminAction()
-const list = useTemplateRef('list')
+const trail = useFundingBreadcrumbs()
 const saved = ref(false)
+const reviewOrganization = ref('')
+const confirmed = ref('')
+function reviewAudience(organizationId: string) {
+  reviewOrganization.value = organizationId
+  return navigate('publish')
+}
+watch(() => selection.value.tab, tab => {
+  saved.value = false
+  if (tab !== 'audience') confirmed.value = ''
+})
+watch(section, view => {
+  if (view !== 'publish') reviewOrganization.value = ''
+  else confirmed.value = ''
+})
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const session = ref(0)
+function activeControl(event: Event) {
+  return dialog.value?.open && event.currentTarget instanceof Element && dialog.value.contains(event.currentTarget)
+}
 const selected = shallowRef<z.infer<typeof sharedOpportunity>>()
-const draft = reactive({ en: '', fr: '', streamIds: [] as string[], opensAt: '', closesAt: '' })
-const metadata = computed(() => opportunityMetadata[locale.value])
-const metadataGroups = ['applicants', 'regions', 'funder'] as const
-type MetadataGroup = typeof metadataGroups[number]
-type OptionTitle = FundingRecord['title']
-const names = reactive<Record<MetadataGroup, OptionTitle[]>>({ applicants: [], regions: [], funder: [] })
-const maximum = ref('')
-const maximumCents = computed(() => maximum.value.trim() ? parseFundingAmount(maximum.value) : undefined)
+const draft = reactive({ en: '', fr: '', streamIds: [] as string[], businessReference: '', supportEmail: '' })
+const identityFields = ['businessReference', 'supportEmail'] as const
+const identity = z.object(opportunityIdentity)
+const duplicate = computed(() => referenceUsed(items.value, draft.businessReference, selected.value?.id))
 const attempted = ref(false)
 const streamSearch = ref('')
+function updateField(event: Event, field: Exclude<keyof typeof draft, 'streamIds'> | 'stream-search') {
+  if (!activeControl(event)) return
+  if (field === 'stream-search') streamSearch.value = adminInput(event)
+  else draft[field] = adminInput(event)
+}
 let allocatedId: string | undefined
 const records = computed(() => catalogue.value?.records ?? [])
 const byId = computed(() => new Map(records.value.map(item => [item.id, item])))
@@ -39,23 +85,24 @@ const streams = computed(() => records.value.filter(item => item.kind === 'strea
 function streamLabel(id: string, language = locale.value) {
   const stream = byId.value.get(id)
   const program = byId.value.get(stream?.parentId ?? '')
-  return [stream?.title[language], program?.title[language]].join(' · ')
+  if (!stream) return ''
+  return [stream.title[language], program?.title[language]].join(' · ')
 }
-const options = computed(() => streams.value.map(stream => ({
-  id: 'stream-' + stream.id, value: stream.id, label: streamLabel(stream.id),
-})).filter(option => option.label.toLowerCase().includes(streamSearch.value.trim().toLowerCase())))
-const visibleIds = computed(() => new Set(options.value.map(option => option.value)))
-const visibleSelections = computed(() => draft.streamIds.filter(id => visibleIds.value.has(id)))
-function selectStreams(event: Event) {
-  if (!(event instanceof CustomEvent)) return
+const groups = computed(() => records.value.filter(item => item.kind === 'program').map(program => {
+  const options = streams.value.filter(stream => stream.parentId === program.id
+    && streamLabel(stream.id).toLowerCase().includes(streamSearch.value.trim().toLowerCase()))
+    .map(stream => ({ id: 'stream-' + stream.id, value: stream.id, label: stream.title[locale.value] }))
+  const ids = options.map(option => option.value)
+  return { program, options, ids, checked: draft.streamIds.filter(id => ids.includes(id)) }
+}).filter(group => group.options.length))
+function selectStreams(event: Event, ids: string[]) {
+  if (!activeControl(event) || !(event instanceof CustomEvent)) return
   const checked = z.array(z.string()).safeParse(event.detail)
-  if (!checked.success) return
-  const hidden = draft.streamIds.filter(id => !visibleIds.value.has(id))
-  draft.streamIds = [...hidden, ...checked.data]
+  if (checked.success) draft.streamIds = [...draft.streamIds.filter(id => !ids.includes(id)), ...checked.data]
 }
 const opportunitiesById = computed(() => new Map(items.value.map(item => [item.id, item])))
 const opportunities = computed(() => items.value.map(({ id, context }) => ({
-  id, agencyId: props.agencyId, reference: displayRecordId('opportunity', id),
+  id, to: destination(id), agencyId: props.agencyId, reference: displayRecordId('opportunity', id),
   context: {
     ...context,
     streams: context.streams.map(stream => byId.value.has(stream.id)
@@ -63,48 +110,121 @@ const opportunities = computed(() => items.value.map(({ id, context }) => ({
       : stream),
   },
 })))
-function contextPath(section: 'forms' | 'organizations', id: string) {
-  const query = new URLSearchParams({ agency: props.agencyId, context: id })
-  if (section === 'forms') query.set('view', 'publish')
-  return localePath('/' + section + '?' + query)
+const current = computed(() => opportunitiesById.value.get(selection.value.id ?? ''))
+const details = computed(() => snapshot.value?.details)
+const child = computed(() => current.value && details.value ? {
+  ...props, opportunity: current.value, ...details.value,
+} : undefined)
+watchEffect(() => {
+  if (!current.value) return
+  const links = [{ label: t('opportunities'), to: destination() }]
+  if (section.value !== 'overview') links.push({ label: current.value.context.title[locale.value], to: destination(current.value.id) })
+  trail.value = { path: route.fullPath, workspace: false, items: links }
+})
+function navigate(view: OpportunitySection, task?: string) {
+  if (!current.value) return
+  if (section.value === 'listing' && selection.value.tab === 'audience' && view === 'listing' && !task) view = 'overview'
+  if (route.query.returnTo === 'application' && section.value === 'listing' && (view === 'overview' || (view === 'listing' && !task))) view = 'application'
+  if (route.query.returnTo === 'listing' && section.value === 'preview' && view === 'application')
+    return router.push(destination(current.value.id, 'listing', 'preview'))
+  if (route.query.returnTo === 'destination' && section.value === 'application' && view === 'listing' && !task) task = 'destination'
+  return router.push(destination(current.value.id, view, task))
 }
+const loading = ref(false)
+const failure = ref<ReturnType<typeof adminFailure>>()
+const controls = useTemplateRef<HTMLElement>('controls')
+function activeOverviewTab() {
+  return controls.value?.querySelector<HTMLAnchorElement>('.funding-tabs a[aria-current="page"]')
+}
+let request = 0
+let listingOpener: string | undefined
 async function load() {
-  const result = await read.run(() => Promise.all([
-    adminRequest(path, fundingCatalogue),
-    adminRequest(opportunityPath, sharedOpportunities),
-  ]))
-  if (result) {
-    catalogue.value = result[0]
-    items.value = result[1]
-    write.failure.value = undefined
+  const token = ++request
+  const id = selection.value.id
+  if (!failure.value) listingOpener = selection.value.task
+  const active = document.activeElement
+  const opener = active instanceof HTMLElement && controls.value?.contains(active) ? active : undefined
+  loading.value = true
+  failure.value = undefined
+  try {
+    await readOpportunity(id, adminRequest(path, fundingCatalogue), adminRequest(endpoint, sharedOpportunities), async key => {
+      const [data, setup] = await Promise.all([
+        adminRequest(agencyBusinessPath(props.agencyId) + '?' + new URLSearchParams({ context: key, browse: 'none' }), agencyRecords),
+        adminRequest(endpoint + '/' + key + '/application', applicationSetup),
+      ])
+      return { records: data, setup }
+    }, value => {
+      if (token === request) snapshot.value = value
+    })
+  } catch (error) {
+    if (token === request) failure.value = adminFailure(error)
+  } finally {
+    if (token === request) loading.value = false
   }
+  await nextTick()
+  if (token !== request || failure.value || document.activeElement !== document.body) return
+  const target = section.value === 'overview' && listingOpener ? activeOverviewTab()
+    : listingOpener ? document.getElementById('listing-task-' + listingOpener)
+    : section.value === 'application' ? controls.value?.querySelector<HTMLElement>('h2') : opener
+  const button = target?.shadowRoot?.querySelector('button')
+  if (button) button.focus()
+  else target?.focus()
 }
 onMounted(load)
+onBeforeUnmount(() => { request++ })
+watch(() => selection.value.id, async (id, previous) => {
+  request++
+  if (loading.value || failure.value) snapshot.value = undefined
+  loading.value = false
+  failure.value = undefined
+  if (snapshot.value) snapshot.value = { ...snapshot.value, details: undefined }
+  dialog.value?.close()
+  saved.value = false
+  reviewOrganization.value = ''
+  confirmed.value = ''
+  if (id !== undefined || !catalogue.value) await load()
+  if (id === undefined && previous && selection.value.id === undefined) {
+    await nextTick()
+    const result = document.querySelector<HTMLElement>('[data-result="' + displayRecordId('opportunity', previous) + '"] h3 a')
+    if (result) result.focus()
+    else document.getElementById('main-content')?.focus()
+  }
+})
+watch([current, section], async ([item, view], [old, last]) => {
+  if (!item || (old?.id === item.id && last === view)) return
+  await nextTick()
+  if (old?.id === item.id && view === 'overview') {
+    const tab = activeOverviewTab()
+    if (tab) return tab.focus()
+  }
+  const heading = document.querySelector<HTMLElement>('gcds-heading[tag="h1"]')
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus()
+})
 const missingStreams = ref(false)
-async function open(id?: string) {
+async function open(id?: string, field = 'en') {
   const item = id ? opportunitiesById.value.get(id) : undefined
   if (id && !item) return
   const assigned = item?.context.streams.map(stream => stream.id) ?? []
   const available = assigned.filter(stream => byId.value.get(stream)?.kind === 'stream')
   missingStreams.value = available.length !== assigned.length
+  const opening = ++session.value
   selected.value = item
   allocatedId = undefined
   saved.value = false
   attempted.value = false
   streamSearch.value = ''
   write.failure.value = undefined
-  const info = item?.context.information
-  names.applicants = info?.applicants?.map(option => ({ ...option.title })) ?? [{ en: '', fr: '' }]
-  names.regions = info?.regions?.map(option => ({ ...option.title })) ?? [{ en: '', fr: '' }]
-  names.funder = [info?.funder ? { ...info.funder.title } : { en: '', fr: '' }]
-  maximum.value = info?.maximumCents === undefined ? '' : (info.maximumCents / 100).toFixed(2).replace('.', locale.value === 'fr' ? ',' : '.')
   Object.assign(draft, {
-    en: item?.context.title.en ?? '', fr: item?.context.title.fr ?? '', streamIds: missingStreams.value ? [] : available,
-    opensAt: item?.context.opensAt ?? '', closesAt: item?.context.closesAt ?? '',
+    en: item?.context.title.en ?? '', fr: item?.context.title.fr ?? '', streamIds: available,
+    businessReference: item?.context.businessReference ?? '', supportEmail: item?.context.supportEmail ?? '',
   })
   await nextTick()
+  if (opening !== session.value || selection.value.id !== id) return
   dialog.value?.showModal()
-  focusField('en')
+  requestAnimationFrame(() => {
+    if (opening === session.value && dialog.value?.open) focusField(field)
+  })
 }
 function focusField(name: string) {
   const id = name === 'stream-search' ? name : 'opportunity-' + name
@@ -112,159 +232,106 @@ function focusField(name: string) {
   dialog.value?.querySelector(selector)?.shadowRoot?.querySelector('input')?.focus()
 }
 const titles = ['en', 'fr'] as const
-const dates = ['opensAt', 'closesAt'] as const
-const needsDates = computed(() => Boolean(selected.value?.context.opensAt || draft.opensAt.trim() || draft.closesAt.trim()))
-const schedule = computed(() => opportunityWindow.safeParse({ opensAt: draft.opensAt.trim(), closesAt: draft.closesAt.trim() }))
-const invalidWindow = computed(() => attempted.value && needsDates.value && !schedule.value.success)
-const windowErrorField = computed(() => z.iso.datetime().safeParse(draft.opensAt.trim()).success ? 'closesAt' : 'opensAt')
 function invalidTitle(key: 'en' | 'fr') {
   return attempted.value && !fundingFields.shape.title.shape[key].safeParse(draft[key]).success
-}
-function hasName(title: OptionTitle) {
-  return Boolean(title.en.trim() || title.fr.trim())
-}
-async function updateRows(group: Exclude<MetadataGroup, 'funder'>, removeIndex?: number) {
-  const rows = names[group]
-  if (removeIndex === undefined) rows.push({ en: '', fr: '' })
-  else rows.splice(removeIndex, 1)
-  await nextTick()
-  requestAnimationFrame(() => focusField(group + '-' + Math.min(removeIndex ?? rows.length - 1, rows.length - 1) + '-en'))
-}
-const nameErrors = computed(() => {
-  const errors = new Map<string, string>()
-  if (!attempted.value) return errors
-  for (const group of metadataGroups) {
-    const seen = new Set<string>()
-    names[group].forEach((title, index) => {
-      if (!hasName(title)) return
-      const prefix = group + '-' + index + '-'
-      for (const lang of titles) {
-        if (!fundingFields.shape.title.shape[lang].safeParse(title[lang]).success) errors.set(prefix + lang, metadata.value.missing)
-      }
-      const key = opportunityOptionKey(title)
-      if (seen.has(key)) errors.set(prefix + 'en', metadata.value.duplicate)
-      seen.add(key)
-    })
-  }
-  return errors
-})
-async function readInformation() {
-  const applicants = await Promise.all(names.applicants.filter(hasName).map(opportunityOption))
-  const regions = await Promise.all(names.regions.filter(hasName).map(opportunityOption))
-  const funder = names.funder.find(hasName)
-  const cents = maximumCents.value ?? undefined
-  if (!applicants.length && !regions.length && !funder && cents === undefined) return undefined
-  return {
-    applicants: applicants.length ? applicants : undefined,
-    regions: regions.length ? regions : undefined,
-    funder: funder ? await opportunityOption(funder) : undefined,
-    maximumCents: cents,
-  }
 }
 async function save() {
   if (!catalogue.value || !props.writable || write.busy.value) return
   attempted.value = true
   const title = fundingFields.shape.title.safeParse({ en: draft.en, fr: draft.fr })
-  const invalidName = nameErrors.value.keys().next().value
-  if (!title.success || !draft.streamIds.length || invalidWindow.value || invalidName || maximumCents.value === null) {
+  const contact = identity.safeParse(draft)
+  if (!title.success || !draft.streamIds.length || !contact.success || duplicate.value) {
     await nextTick()
     const invalid = titles.find(invalidTitle)
     if (invalid) focusField(invalid)
-    else if (!draft.streamIds.length) focusField(options.value.length ? 'streams' : 'stream-search')
-    else if (invalidWindow.value) focusField(windowErrorField.value)
-    else focusField(invalidName ?? 'maximum')
+    else if (!draft.streamIds.length) focusField(groups.value.length ? 'streams' : 'stream-search')
+    else focusField(duplicate.value || !opportunityIdentity.businessReference.safeParse(draft.businessReference).success ? 'businessReference' : 'supportEmail')
     return
   }
+  const item = selected.value
+  const original = selection.value.id
+  const summary = { title: title.data, ...contact.data, streamIds: [...draft.streamIds] }
   const result = await write.run(async () => {
-    const id = selected.value?.id ?? (allocatedId ??= await allocateAdminRecordId(props.agencyId))
-    return adminRequest(opportunityPath, sharedOpportunity, { method: 'PUT', body: {
-      id, expectedRevision: selected.value?.revision ?? 0, title: title.data,
-      streamIds: draft.streamIds, window: schedule.value.data, information: await readInformation(),
-    } })
+    const id = item?.id ?? (allocatedId ??= await allocateAdminRecordId(props.agencyId))
+    return adminRequest(endpoint, sharedOpportunity, { method: 'PUT', body: opportunitySummaryWrite(id, summary, item) })
   })
   if (!result) {
     await nextTick()
     dialog.value?.scrollTo(0, 0)
     return
   }
-  items.value = [result, ...items.value.filter(item => item.id !== result.id)]
-  saved.value = true
-  await nextTick()
-  list.value?.reveal(result.id)
+  if (original !== selection.value.id || !dialog.value?.open) return
   dialog.value?.close()
+  if (!original) await router.push(destination(result.id))
+  else await load()
+  saved.value = true
 }
 </script>
 
 <template>
-  <p v-if="read.busy.value" role="status">{{ copy.loading }}</p>
-  <AdminRequestError :code="read.failure.value" />
-  <gcds-button v-if="read.failure.value || write.failure.value === 'conflict'" :lang="locale" button-role="secondary"
-    :disabled="read.busy.value" @gcdsClick="load">{{ funding.reloadCatalogue }}</gcds-button>
-  <template v-if="catalogue && !read.failure.value">
-    <p v-if="saved" role="status">{{ copy.opportunitySaved }}</p>
-    <FundingCatalogueList ref="list" :items="opportunities" kind="opportunity" :locale="locale" :empty="copy.noOpportunities" :page-size="25">
+  <template v-if="selection.id !== undefined">
+    <DemoPageHeading :title="current?.context.title[locale] ?? t('opportunities')" />
+    <NuxtLink v-if="section === 'overview' || !current" :to="destination()">{{ labels.back }}</NuxtLink>
+    <NuxtLink v-else-if="section === 'application' && route.query.returnTo === 'destination'" :to="destination(current.id, 'listing', 'destination')">
+      {{ listingCopy[locale].destination }}
+    </NuxtLink>
+    <NuxtLink v-else-if="section === 'listing' && route.query.returnTo === 'application'" :to="destination(current.id, 'application')">{{ labels.applicationBack }}</NuxtLink>
+    <NuxtLink v-else :to="destination(current.id)">{{ labels.overview }}</NuxtLink>
+    <p v-if="!loading && !failure && !current" role="alert">{{ labels.unavailable }}</p>
+  </template>
+  <p v-if="loading" role="status">{{ copy.loading }}</p>
+  <AdminRequestError :code="failure" />
+  <gcds-button v-if="failure" :lang="locale" button-role="secondary" @gcdsClick="load">{{ funding.reloadCatalogue }}</gcds-button>
+  <p v-if="saved" role="status">{{ copy.opportunitySaved }}</p>
+  <p v-if="confirmed && section === 'overview'" role="status">{{ copy.publicationConfirmed }} · {{ displayRecordId('publication', confirmed) }}</p>
+  <div v-if="child && !failure" v-show="!loading" ref="controls" :inert="loading" :aria-busy="loading" class="opportunity-controls">
+    <AdminOpportunityOverview v-if="section === 'overview'" v-bind="child" :tab="selection.tab" :stream-label="streamLabel"
+      @edit="open(child.opportunity.id, $event)" @navigate="navigate" @review="reviewAudience" />
+    <AdminOpportunityListing v-if="section === 'listing'" v-bind="child" :task="selection.task" @refresh="load" @navigate="navigate" />
+    <AdminOpportunityApplication v-if="section === 'application' || section === 'preview'" v-bind="child"
+      :preview="section === 'preview'" :from-overview="route.query.returnTo === 'overview'" @refresh="load" @navigate="navigate" />
+    <AdminOpportunityAudience v-if="section === 'publish'" v-bind="child" review :initial-choice="reviewOrganization"
+      @published="confirmed = $event" @refresh="load" @navigate="navigate" />
+    <AdminOpportunityReports v-if="section === 'submissions'" v-bind="child" detail @navigate="navigate" />
+  </div>
+  <template v-if="catalogue && !failure && selection.id === undefined">
+    <FundingCatalogueList :items="opportunities" kind="opportunity" :locale="locale" :empty="copy.noOpportunities" :page-size="25">
       <template v-if="writable" #actions>
         <p v-if="!streams.length">{{ copy.createStreamFirst }}
           <NuxtLink :to="localePath('/funding?view=catalogue&agency=' + agencyId)">{{ copy.fundingCatalogueTitle }}</NuxtLink>
         </p>
-        <gcds-button v-else type="button" :lang="locale" :disabled="read.busy.value" @gcdsClick="open()">{{ copy.addOpportunity }}</gcds-button>
-      </template>
-      <template #record-actions="{ id }">
-        <div class="production-actions">
-          <gcds-button v-if="writable" :key="opportunitiesById.get(id)?.context.title[locale]" type="button" size="small" button-role="secondary" :lang="locale"
-            :aria-label="copy.edit + ' · ' + opportunitiesById.get(id)?.context.title[locale]" @gcdsClick="open(id)">{{ copy.edit }}</gcds-button>
-          <template v-if="opportunitiesById.get(id)?.context.opensAt">
-            <NuxtLink :to="contextPath('organizations', id)">{{ copy.openLinks }}</NuxtLink>
-            <NuxtLink :to="contextPath('forms', id)">{{ copy.streamPublishForms }}</NuxtLink>
-          </template>
-          <span v-else-if="writable">{{ copy.opportunitySchedule }}</span>
-        </div>
+        <gcds-button v-else type="button" :lang="locale" :disabled="loading" @gcdsClick="open()">{{ copy.addOpportunity }}</gcds-button>
       </template>
     </FundingCatalogueList>
   </template>
   <dialog v-if="writable" ref="dialog" aria-labelledby="opportunity-heading" @cancel="write.busy.value && $event.preventDefault()">
     <h2 id="opportunity-heading">{{ selected ? copy.editOpportunity : copy.addOpportunity }}</h2>
-    <form class="production-form" novalidate :aria-busy="write.busy.value" @submit.prevent.stop="save">
+    <form :key="session" class="production-form" novalidate :aria-busy="write.busy.value" @submit.prevent.stop="save">
       <p v-if="write.failure.value === 'conflict'" role="alert">{{ funding.reloadConflict }}</p>
       <AdminRequestError v-else :code="write.failure.value" />
+      <gcds-button v-if="write.failure.value === 'conflict'" type="button" :lang="locale" button-role="secondary"
+        @gcdsClick="dialog?.close(); load()">{{ funding.reloadCatalogue }}</gcds-button>
       <gcds-input v-for="key in titles" :key="key" :name="key" :input-id="'opportunity-' + key" :lang="locale"
         :label="key === 'en' ? funding.english : funding.french" required maxlength="120" validate-on="other" :disabled="write.busy.value"
-        :error-message="invalidTitle(key) ? funding.required : ''" :value="draft[key]" @gcdsInput="draft[key] = adminInput($event)" />
+        :error-message="invalidTitle(key) ? funding.required : ''" :value="draft[key]" @gcdsInput="updateField($event, key)" />
+      <p>{{ copy.opportunityStreams }} · {{ copy.chooseStreams }}</p>
       <p v-if="missingStreams">{{ copy.reassignStreams }}</p>
       <gcds-input v-if="streams.length > 10" input-id="stream-search" name="stream-search" :label="copy.searchProgramsAndStreams"
         :lang="locale" validate-on="other" :value="streamSearch" :disabled="write.busy.value"
-        :error-message="attempted && !draft.streamIds.length && !options.length ? copy.chooseStreams : ''" @gcdsInput="streamSearch = adminInput($event)" />
-      <gcds-error-message v-if="attempted && !draft.streamIds.length && options.length" role="alert"
+        :error-message="attempted && !draft.streamIds.length && !groups.length ? copy.chooseStreams : ''" @gcdsInput="updateField($event, 'stream-search')" />
+      <gcds-error-message v-if="attempted && !draft.streamIds.length && groups.length" role="alert"
         message-id="opportunity-streams" :lang="locale">{{ copy.chooseStreams }}</gcds-error-message>
-      <gcds-checkboxes v-if="options.length" :key="streamSearch" name="streams" :lang="locale" :legend="copy.opportunityStreams"
-        :options="JSON.stringify(options)" :value.prop="visibleSelections" required validate-on="other" :disabled="write.busy.value"
-        :aria-invalid="attempted && !draft.streamIds.length" @gcdsChange="selectStreams" />
-      <p v-else role="status">{{ copy.noFundingMatches }}</p>
-      <p v-if="!selected?.context.opensAt">{{ copy.opportunitySchedule }}</p>
-      <gcds-input v-for="key in dates" :key="key" :name="key" :input-id="'opportunity-' + key" :lang="locale"
-        :label="copy[key]" :hint="copy.dateHint" :value="draft[key]" :required="needsDates" :disabled="write.busy.value"
-        validate-on="other" :error-message="invalidWindow && key === windowErrorField ? copy.invalidWindow : ''" @gcdsInput="draft[key] = adminInput($event)" />
-      <p>{{ metadata.bilingual }}</p>
-      <template v-for="group in metadataGroups" :key="group">
-        <gcds-fieldset v-for="(row, index) in names[group]" :key="index" :lang="locale" legend-size="h3"
-          :legend="metadata[group] + (names[group].length > 1 ? ' ' + (index + 1) : '')">
-          <div class="metadata-fields">
-            <gcds-input v-for="lang in titles" :key="lang" :name="group + '-' + index + '-' + lang"
-              :input-id="'opportunity-' + group + '-' + index + '-' + lang" :lang="locale" :label="metadata[lang]"
-              :value="row[lang]" :required="hasName(row)" maxlength="120" validate-on="other" :disabled="write.busy.value"
-              :error-message="nameErrors.get(group + '-' + index + '-' + lang) ?? ''" @gcdsInput="row[lang] = adminInput($event)" />
-            <gcds-button v-if="group !== 'funder' && names[group].length > 1" type="button" :lang="locale" size="small"
-              button-role="secondary" :disabled="write.busy.value" @gcdsClick="updateRows(group, index)">
-              {{ metadata.remove[group] }} {{ index + 1 }}
-            </gcds-button>
-          </div>
-        </gcds-fieldset>
-        <gcds-button v-if="group !== 'funder' && names[group].length < 50" type="button" :lang="locale" size="small"
-          button-role="secondary" :disabled="write.busy.value" @gcdsClick="updateRows(group)">{{ metadata.add[group] }}</gcds-button>
-      </template>
-      <gcds-input input-id="opportunity-maximum" name="maximum" :label="metadata.maximum" :hint="funding.amountHint" :lang="locale"
-        :value="maximum" :disabled="write.busy.value" validate-on="other" @gcdsInput="maximum = adminInput($event)"
-        :error-message="attempted && maximumCents === null ? funding.invalidAmount : ''" />
+      <gcds-checkboxes v-for="group in groups" :key="group.program.id + streamSearch" :name="'streams-' + group.program.id"
+        :lang="locale" :legend="group.program.title[locale]" :options="JSON.stringify(group.options)" :value.prop="group.checked"
+        validate-on="other" :disabled="write.busy.value" :aria-invalid="attempted && !draft.streamIds.length"
+        @gcdsChange="selectStreams($event, group.ids)" />
+      <p v-if="!groups.length" role="status">{{ copy.noFundingMatches }}</p>
+      <gcds-input v-for="key in identityFields" :key="key" :input-id="'opportunity-' + key" :name="key"
+        :type="key === 'supportEmail' ? 'email' : 'text'" :label="labels[key]" :lang="locale" required
+        :hint="key === 'supportEmail' ? labels.emailHint : undefined" :value="draft[key]" validate-on="other"
+        :disabled="write.busy.value" @gcdsInput="updateField($event, key)"
+        :error-message="!attempted ? '' : key === 'businessReference' && duplicate ? labels.duplicate
+          : opportunityIdentity[key].safeParse(draft[key]).success ? '' : key === 'supportEmail' ? labels.emailError : funding.required" />
       <div class="dialog-actions">
         <gcds-button type="submit" :disabled="write.busy.value" :lang="locale">{{ copy.saveOpportunity }}</gcds-button>
         <gcds-button type="button" button-role="secondary" :disabled="write.busy.value" :lang="locale" @gcdsClick="dialog?.close()">{{ t('cancel') }}</gcds-button>
@@ -274,7 +341,6 @@ async function save() {
 </template>
 
 <style scoped>
-.metadata-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gcds-spacing-200); }
-.production-actions { flex-wrap: wrap; }
+.opportunity-controls { display: contents; }
 gcds-checkboxes { display: block; max-block-size: 20rem; overflow: auto; padding: .25rem; }
 </style>

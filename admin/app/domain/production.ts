@@ -1,5 +1,6 @@
+import { opportunityDetailsSchema, opportunityIdentity, opportunityInformationSchema } from '../../../shared/opportunitySetup'
 import { z } from 'zod'
-import { fundingFields, opportunityInformation as editableInformation, opportunityWindow } from './agencyFunding'
+import { fundingFields, opportunityWindow } from './agencyFunding'
 import { adminRoles, agencySources, integrationOperations } from '../../../shared/auth/admin'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
 
@@ -10,25 +11,16 @@ export const agencyRole = z.enum(adminRoles)
 
 const contextFields = {
   title: bilingualName, streamId: productionId, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
-  proponentIds: z.array(productionId),
   program: z.object({ id: productionId, title: bilingualName }).optional(),
   streamTitle: bilingualName.optional(),
 }
 const opportunityOption = z.object({ id: productionId, title: bilingualName })
-const opportunityInformation = z.object({
-  summary: bilingualName.optional(),
-  applicants: z.array(opportunityOption).max(50).optional(),
-  regions: z.array(opportunityOption).max(50).optional(),
-  funder: opportunityOption.optional(),
-  maximumCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-  objectives: z.array(bilingualName).max(50).optional(),
-  support: bilingualName.optional(),
-}).optional()
 const opportunityContext = z.object({
-  kind: z.literal('opportunity'), title: bilingualName, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
-  proponentIds: z.array(productionId), streams: z.array(opportunityOption).min(1), information: opportunityInformation,
+  ...opportunityIdentity, kind: z.literal('opportunity'), title: bilingualName, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+  streams: z.array(opportunityOption).min(1), information: opportunityInformationSchema.optional(),
 })
 export const sharedOpportunity = z.object({
+  updatedAt: z.iso.datetime().optional(), updatedBy: z.string().optional(),
   id: productionId, revision: productionRevision,
   context: opportunityContext.partial({ opensAt: true, closesAt: true }).refine(value =>
     value.opensAt === undefined && value.closesAt === undefined || opportunityWindow.safeParse({
@@ -37,9 +29,11 @@ export const sharedOpportunity = z.object({
 })
 export const sharedOpportunities = z.array(sharedOpportunity)
 export const sharedOpportunityWrite = z.strictObject({
+  ...opportunityIdentity,
   id: productionId, expectedRevision: z.number().int().min(0).max(2147483647), title: fundingFields.shape.title,
   streamIds: z.array(productionId).min(1).refine(ids => new Set(ids).size === ids.length),
-  window: opportunityWindow.optional(), information: editableInformation.optional(),
+  window: opportunityWindow.optional(),
+  information: opportunityDetailsSchema.safeExtend({ funderId: productionId.optional() }).optional(),
 })
 export const businessContext = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: z.string().trim().min(1).max(128).optional(), financial: z.array(z.object({
@@ -47,19 +41,14 @@ export const businessContext = z.discriminatedUnion('kind', [
     lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
   })).default([]) }),
   opportunityContext,
-]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt) && (value.kind !== 'agreement' || value.proponentIds.length > 0))
+]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt))
 
 export const formRevision = z.object({ formId: productionId, revision: productionRevision, definition: designerSurveySchema })
-export const linkRevision = z.object({
-  id: productionId, revision: productionRevision, contextId: productionId,
-  organizationId: productionId, proponentId: productionId, active: z.boolean(),
-})
 export const contextRevision = z.object({
   contextId: productionId, revision: productionRevision, context: businessContext,
 })
 export const publicationSubject = z.enum(['agreement', 'claim', 'forecast', 'application'])
 export type FormRevision = z.infer<typeof formRevision>
-export type LinkRevision = z.infer<typeof linkRevision>
 export type ContextRevision = z.infer<typeof contextRevision>
 
 export function agencyBusinessPath(agencyId: string) {
@@ -91,7 +80,8 @@ export const publicationStatus = z.object({
 export type PublicationSubject = z.infer<typeof publicationSubject>
 export type PublicationStatus = z.infer<typeof publicationStatus>
 export type PublicationCommand = {
-  publicationId: string; linkId: string; linkRevision: number; contextRevision: number
+  applicationRevision?: number
+  publicationId: string; contextId: string; organizationId: string; contextRevision: number
   bundles: { subject: 'agreement' | 'application'; forms: Pick<FormRevision, 'formId' | 'revision'>[] }[]
   financialWorkflows?: {
     subject: 'claim' | 'forecast'; fiscalYearId: string; cadence: 'monthly' | 'quarterly'
@@ -102,18 +92,30 @@ export type PublicationCommand = {
 export const publicationEntry = z.object({
   publicationId: productionId, sequence: productionRevision, publishedAt: z.iso.datetime({ offset: true }),
   payload: z.object({
-    link: linkRevision, contextRevision: productionRevision,
+    context: z.object({ opensAt: z.iso.datetime(), closesAt: z.iso.datetime() }),
+    intakePaused: z.boolean().optional(), applicationRevision: productionRevision.optional(),
+    contextId: productionId, organizationId: productionId, retired: z.boolean().optional(), contextRevision: productionRevision,
     bundles: z.array(z.object({ subject: publicationSubject, forms: z.array(formRevision) })),
   }),
 })
 export type PublicationEntry = z.infer<typeof publicationEntry>
+
+export function currentPublications(entries: PublicationEntry[], contextId: string) {
+  const recipients = new Map<string, PublicationEntry>()
+  for (const entry of entries) {
+    if (entry.payload.contextId !== contextId) continue
+    const id = entry.payload.organizationId
+    if ((recipients.get(id)?.sequence ?? 0) < entry.sequence) recipients.set(id, entry)
+  }
+  return [...recipients.values()].filter(entry => !entry.payload.retired)
+}
 
 export const agencyRecords = z.object({
   contexts: z.array(contextRevision),
   hasMoreContexts: z.boolean(),
   selectedContext: contextRevision.nullable(),
   forms: z.array(formRevision),
-  links: z.array(linkRevision),
+  pinnedForms: z.array(formRevision).optional(),
   organizations: z.array(portalOrganization),
   publications: z.array(publicationEntry),
 })

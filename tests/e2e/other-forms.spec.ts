@@ -35,9 +35,14 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
       })).ok()).toBe(true)
     }
 
-    const library = adminOrigin + '/forms?agency=' + routeRecordId('agency', '1301')
-    await page.goto(pageUrl(library))
+    const agreementForms = adminOrigin + '/funding?' + new URLSearchParams({ agency: routeRecordId('agency', '1301'), record: routeRecordId('record', '1304'), section: 'forms' })
+    await page.goto(pageUrl(agreementForms))
     await page.getByRole('link', { name: 'Other forms and submissions', exact: true }).click()
+    await page.locator('#other-form-select').selectOption('quarter-one-browser')
+    await page.getByRole('link', { name: 'Edit selected form' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Q1 Report' })).toBeVisible()
+    await page.locator('gcds-breadcrumbs').getByRole('link', { name: 'Forms', exact: true }).click()
+    await expect(page).toHaveURL(url => url.searchParams.get('view') === 'other')
     await page.getByRole('button', { name: 'Create a form category', exact: true }).click()
     await page.locator('#other-category-en').fill('Quarterly Submissions')
     await page.locator('#other-category-fr').fill('Soumissions trimestrielles')
@@ -52,7 +57,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(page.getByText('Enter a whole number from 1 to 2,147,483,647.')).toBeVisible()
     await runCount.fill('2')
     await page.getByRole('button', { name: 'Publish other form', exact: true }).click()
-    await expect(page.getByText('Published agreement links · 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Publications · 1', { exact: true })).toBeVisible()
 
     await page.locator('#other-form-select').selectOption('quarter-two-browser')
     await page.locator('#other-form-category').selectOption('')
@@ -61,7 +66,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await page.locator('#other-form-audience').selectOption('agreements')
     await page.locator('#other-form-numbers').fill('1304')
     await page.getByRole('button', { name: 'Publish other form', exact: true }).click()
-    await expect(page.getByText('Published agreement links · 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Publications · 1', { exact: true })).toBeVisible()
     await login(portal, portalOrigin, 'demo-applicant@example.test', password, 'fr')
 
     const catalogue = portalOrigin + '/v1/business/organizations/1305/agreements'
@@ -96,7 +101,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await portal.goto(pageUrl(categoryPage))
     await expect(portal.getByRole('link', { name: 'Rapport du T1' })).toBeVisible()
 
-    await page.goto(pageUrl(library))
+    await page.goto(pageUrl(agreementForms))
     await page.getByRole('link', { name: 'Other forms and submissions', exact: true }).click()
     await page.getByRole('listitem').filter({ hasText: 'Q1 Report' }).getByRole('button', { name: 'Review submission' }).click()
     const review = page.getByRole('dialog', { name: 'Q1 Report' })

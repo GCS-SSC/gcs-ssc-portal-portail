@@ -1,8 +1,14 @@
 DO $$
 BEGIN
   IF (SELECT array_agg(tablename::text ORDER BY tablename) FROM pg_tables WHERE schemaname = 'business')
-      IS DISTINCT FROM ARRAY['agency_fiscal_years', 'manual_funding'] THEN
+      IS DISTINCT FROM ARRAY['agency_fiscal_years', 'application_setups', 'manual_funding'] THEN
     RAISE EXCEPTION 'Admin must store only staff configuration in business';
+  END IF;
+  IF NOT has_table_privilege('admin_runtime', 'business.application_setups', 'SELECT')
+     OR NOT has_table_privilege('admin_runtime', 'business.application_setups', 'INSERT')
+     OR has_any_column_privilege('admin_runtime', 'business.application_setups', 'UPDATE')
+     OR has_table_privilege('admin_runtime', 'business.application_setups', 'DELETE, TRUNCATE') THEN
+    RAISE EXCEPTION 'Invalid Admin application setup history grants';
   END IF;
 END;
 $$;

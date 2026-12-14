@@ -27,8 +27,6 @@ const navigation = [
     items: [
       { path: '/funding', label: 'funding' },
       { path: '/opportunities', label: 'opportunities' },
-      { path: '/organizations', label: 'organizations' },
-      { path: '/forms', label: 'forms' },
     ],
   },
   {
@@ -47,7 +45,6 @@ const navigation = [
 ] as const
 function taskLabel(label: CommonKey) {
   if (label === 'funding') return copy.value.fundingCatalogueTitle
-  if (label === 'organizations') return copy.value.organizationLinks
   return t(label)
 }
 const compactNavigation = ref(false)
@@ -67,6 +64,11 @@ const breadcrumbs = computed(() => {
   if (agency && (path !== '/funding' || fundingPage(query) !== 'workspace')) {
     trail.push({ label: copy.value.workspaceTitle, to: localePath('/funding?agency=' + encodeURIComponent(agency.id)) })
   }
+  if (path === '/opportunities' && agency && query.opportunity !== undefined) {
+    trail[1] = { label: agency.name[locale.value], to: localePath('/funding?agency=' + agency.id) }
+    if (fundingBreadcrumbs.value?.path === fullPath) trail.push(...fundingBreadcrumbs.value.items)
+    else trail.push({ label: t('opportunities'), to: destination('/opportunities') })
+  }
   if (path === '/funding') {
     if (query.record !== undefined) {
       const record = fundingBreadcrumbs.value
@@ -74,14 +76,13 @@ const breadcrumbs = computed(() => {
       else trail.push({ label: t('funding'), to: destination('/funding') })
     }
   }
-  for (const section of [{ path: '/forms', label: 'forms' }, { path: '/organizations', label: 'organizations' }] as const) {
-    if (!path.startsWith(section.path + '/')) continue
-    const context = new URLSearchParams()
+  if (path.startsWith('/forms/') && (query.context || query.view === 'other')) {
+    const context = new URLSearchParams({ view: query.view === 'other' ? 'other' : 'publish' })
     for (const key of ['agency', 'context']) {
       const value = query[key]
       if (typeof value === 'string') context.set(key, value)
     }
-    trail.push({ label: t(section.label), to: localePath(section.path + '?' + context) })
+    trail.push({ label: t('forms'), to: localePath('/forms?' + context) })
   }
   return trail
 })

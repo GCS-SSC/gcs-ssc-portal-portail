@@ -47,7 +47,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await page.goto(pageUrl(adminOrigin + '/forms?' + new URLSearchParams({ agency: routeRecordId('agency', '1301'), context: routeRecordId('context', '1304') })))
   await expect(page).toHaveURL(url => ['agency', 'context'].every(key =>
     /^[GX]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get(key) ?? '')))
-  await page.locator('gcds-select #publication-link').selectOption('1303')
+  await page.locator('gcds-select #publication-organization').selectOption('1305')
   await page.locator('gcds-select #publication-form').selectOption('1308')
   await page.getByRole('button', { name: 'Add form revision', exact: true }).click()
   const publish = page.getByRole('button', { name: 'Publish bundle', exact: true })

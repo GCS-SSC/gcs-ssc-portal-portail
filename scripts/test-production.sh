@@ -40,14 +40,33 @@ portal_pid=
 cleanup() {
   test_result=$?
   trap - EXIT
-  if [[ -n "$admin_pid" ]]; then kill "$admin_pid" 2>/dev/null || true; fi
-  if [[ -n "$portal_pid" ]]; then kill "$portal_pid" 2>/dev/null || true; fi
+  set +e
+  local pid attempt
+  local -a runtimes=()
+  for pid in "$admin_pid" "$portal_pid"; do
+    if [[ -n "$pid" ]] && kill "$pid" 2>/dev/null; then runtimes+=("$pid"); fi
+  done
+  if (( ${#runtimes[@]} )); then
+    for attempt in {1..100}; do
+      kill -0 "${runtimes[@]}" 2>/dev/null || break
+      sleep 0.1
+    done
+    for pid in "${runtimes[@]}"; do
+      if kill -KILL "$pid" 2>/dev/null; then
+        printf 'Test runtime %s exceeded the 10 second shutdown limit\n' "$pid" >&2
+      fi
+      wait "$pid" 2>/dev/null
+    done
+  fi
   if [[ -n "$database_container" ]]; then docker stop "$database_container" >/dev/null || true; fi
   if [[ -n "$access_container" ]]; then docker stop "$access_container" >/dev/null || true; fi
   if (( test_result != 0 )); then
     for runtime_log in "$run_dir"/*.log; do
       if [[ -f "$runtime_log" ]]; then cat "$runtime_log" >&2; fi
     done
+  else
+    grep -HF -e 'Audit access events dropped' -e 'Audit access batch could not be stored' \
+      -e 'Audit access events lost at shutdown' "$run_dir"/*.log >&2
   fi
   rm -f "$run_dir/admin.log" "$run_dir/portal.log"
   rmdir "$run_dir"

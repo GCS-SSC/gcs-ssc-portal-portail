@@ -10,15 +10,15 @@
 - [App boundaries](app-boundaries.md): ownership, runtime and deployment.
 - [API errors](api-errors.md) covers the portable GCS-compatible payload, client decoding and recovery.
 - [Portal scope](portal-scope.md): approved journeys, delivery stages, and exclusions.
-- [Administration scope](admin-scope.md): approved agency setup, delegation, forms, organization links, and routes.
-- [Administration funding](admin-funding.md) covers the catalogue, agreement context, agency opportunities, and manual catalogue edits.
-- [Funding opportunity and application setup proposal](funding-opportunity-setup.md) maps the recorded walkthrough to staff tasks, applicant checks, publication rules and acceptance cases.
+- [Administration scope](admin-scope.md): approved agency setup, delegation, forms and routes.
+- [Administration funding](admin-funding.md) covers the catalogue, agreement context, [opportunity overview tabs](admin-funding.md#opportunity-overview-tabs), [funding agency selection](admin-funding.md#funding-agency-selection), and manual catalogue edits.
+- [Funding opportunity and application setup](funding-opportunity-setup.md) separates [current behavior](funding-opportunity-setup.md#current-implementation) from the walkthrough, [implementation acceptance matrix](funding-opportunity-setup.md#implementation-acceptance-matrix) and [open policy decisions](funding-opportunity-setup.md#decisions-before-release).
 - [Shared packages](shared-packages.md) covers the Git pin, build access, and reusable lint rules.
 - [Forms package](../packages/portal-portail-forms/README.md) documents the reusable builder, renderer, JSON utilities and Vue integration.
-- [Administration forms](admin-forms.md): form configuration, versions, previews, and supported field types.
+- [Administration forms](admin-forms.md): [shared builder](admin-forms.md#shared-builder-acceptance-cases), versions, previews, and supported field types.
 - [Organization form publishing proposal](organization-form-publication.md) records the requested journey and the policy decisions needed for enforcement.
 - [Administration form designer proposals](admin-form-designer-proposals.md) records simulation decisions, test scenarios, and deferred items.
-- [Administration state](admin-state.md): agency and access state, organization links, and PostgreSQL persistence.
+- [Administration state](admin-state.md): agency and access state, [direct publication](admin-funding.md#direct-publication-to-portal-organizations) and PostgreSQL persistence.
 - [Portal permissions](portal-permissions.md): membership, grants, and subject visibility.
 - [Portal forms](portal-forms.md): survey provenance, configurable financial fields, and validation.
 - [Portal lifecycle and state](portal-state.md): drafts, immutable receipts, status and retry.
@@ -33,7 +33,7 @@
 
 - [Production runtime](production-runtime.md) owns server setup, database roles, migrations, and commands.
 - [Production audit](audit.md) owns evidence capture, audience and log-reader journeys.
-- [Implementation plan](implementation-plan.md) covers ownership, publication, authorization and receipts.
+- [Implementation plan](implementation-plan.md) covers ownership, [relational opportunity listings](implementation-plan.md#edit-shared-funding), [remaining business JSON](implementation-plan.md#business-data-stored-as-json), publication, authorization and receipts.
 - [Research evidence](implementation-evidence.md) records historical requirements and superseded designs.
 - [Deferred work](../deferred.md) tracks deferred exchange and form designer features.
 - [ADR 0003](adr-0003-portal-ui-and-shared-composition.md) records the approved Portal baseline, shared SFCs, and seeded dev journeys.

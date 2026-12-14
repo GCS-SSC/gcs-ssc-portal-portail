@@ -82,10 +82,10 @@ const breadcrumbs = computed(() => {
   if (agreementRoute.value) items.push({ label: copy.value.agreements, to: portalPath('/agreements') })
   const parent = agreementParent.value
   if (agreementWorkspace.value && parent
-    && parent.link.contextId === readRouteId('agreement', route.params.id)) {
+    && parent.contextId === readRouteId('agreement', route.params.id)) {
     items.push({
       label: parent.context.title[locale.value],
-      to: localizedPath(recordPath(parent), { organization: parent.link.organizationId, agency: parent.agencyId }),
+      to: localizedPath(recordPath(parent), { organization: parent.organizationId, agency: parent.agencyId }),
     })
   }
   if (pageName.value === 'funding-id' || pageName.value === 'funding-id-apply') items.push({ label: copy.value.fundingOpportunities, to: portalPath('/funding') })

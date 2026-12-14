@@ -6,7 +6,7 @@ import AdminManualContext from './AdminManualContext.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { fundingCatalogue, fundingCatalogueBrowse, fundingCatalogueView } from '~/domain/agencyFunding'
 import type { FundingCatalogueView, FundingRecord, SaveFunding } from '~/domain/agencyFunding'
-import { agencyBusinessPath } from '~/domain/production'
+import { agencyBusinessPath, currentPublications } from '~/domain/production'
 import type { AgencyEntry, AgencyRecords, ContextRevision } from '~/domain/production'
 import { fundingCopy } from '~/locales/funding'
 import { productionCopy } from '~/locales/production'
@@ -15,7 +15,7 @@ const props = defineProps<{
   agency: AgencyEntry
   writable: boolean
   contexts?: ContextRevision[]
-  publicationState?: Pick<AgencyRecords, 'publications' | 'links'>
+  publicationState?: Pick<AgencyRecords, 'publications'>
 }>()
 const emit = defineEmits<{ saved: [context: ContextRevision] }>()
 const route = useRoute()
@@ -117,7 +117,6 @@ function agreementProfile(item: Readonly<FundingRecord>, stream: Readonly<Fundin
     fields.push(
       { field: copy.value.opensAt, value: context.opensAt },
       { field: copy.value.closesAt, value: context.closesAt },
-      { field: copy.value.proponentIds, value: context.proponentIds.map(id => displayRecordId('proponent', id)).join(', ') },
     )
   }
   return fields
@@ -131,11 +130,9 @@ const formColumns = computed(() => [
 const publishedForms = computed(() => {
   const state = props.publicationState
   if (!state) return []
-  const activeLinks = new Set(state.links.filter(link => link.active && link.contextId === selectedRecord.value).map(link => link.id))
   const rows = new Map<string, { id: string; name: string; subject: string; revision: number }>()
-  for (const publication of state.publications) {
-    const { link, bundles } = publication.payload
-    if (!activeLinks.delete(link.id) || !link.active) continue
+  for (const publication of currentPublications(state.publications, selectedRecord.value ?? '')) {
+    const { bundles } = publication.payload
     for (const { subject, forms } of bundles) {
       for (const form of forms) {
         rows.set(JSON.stringify([subject, form.formId, form.revision]), {
@@ -149,10 +146,8 @@ const publishedForms = computed(() => {
   }
   return [...rows.values()]
 })
-function contextPath(section: 'forms' | 'organizations', contextId: string) {
-  const query = new URLSearchParams({ agency: props.agency.id, context: contextId })
-  if (section === 'forms') query.set('view', 'publish')
-  return localePath(`/${section}?${query}`)
+function publicationPath(contextId: string) {
+  return localePath('/forms?' + new URLSearchParams({ agency: props.agency.id, context: contextId, view: 'publish' }))
 }
 onMounted(() => {
   watch(selectedRecord, reload, { immediate: true })
@@ -168,17 +163,13 @@ onBeforeUnmount(() => { loadNumber += 1 })
     </template>
     <template #stream-record-actions="{ record }">
       <div v-if="configuredContextIds.has(record.id)" class="production-actions">
-        <NuxtLink :to="contextPath('forms', record.id)">{{ copy.streamPublishForms }}</NuxtLink>
-        <NuxtLink :to="contextPath('organizations', record.id)">{{ copy.openLinks }}</NuxtLink>
+        <NuxtLink :to="publicationPath(record.id)">{{ copy.streamPublishForms }}</NuxtLink>
       </div>
     </template>
     <template #agreement-profile="{ record, parent }">
       <template v-if="parent?.kind === 'stream'">
         <WorkspaceTable mode="plain" :locale="locale" :caption="copy.streamProfile"
           :columns="profileColumns" :rows="agreementProfile(record, parent)" />
-        <div v-if="contextFor(record.id)" class="production-actions">
-          <p><NuxtLink :to="contextPath('organizations', record.id)">{{ copy.openLinks }}</NuxtLink></p>
-        </div>
         <AdminManualContext v-if="writable && contexts" :key="record.id" :agency-id="agency.id"
           :record="record" :stream="parent" :current="contextFor(record.id)"
           :budgets="catalogue.records.filter(item => item.kind === 'budget' && item.parentId === record.id)"
@@ -186,8 +177,9 @@ onBeforeUnmount(() => { loadNumber += 1 })
       </template>
     </template>
     <template #agreement-forms="{ record }">
-      <p v-if="contextFor(record.id)"><NuxtLink :to="contextPath('forms', record.id)">{{ copy.streamPublishForms }}</NuxtLink></p>
+      <p v-if="contextFor(record.id)"><NuxtLink :to="publicationPath(record.id)">{{ copy.streamPublishForms }}</NuxtLink></p>
       <p v-else>{{ copy.agreementFormsSetup }}</p>
+      <p v-if="writable"><NuxtLink :to="localePath('/forms?agency=' + agency.id + '&view=other')">{{ copy.otherFormsWork }}</NuxtLink></p>
       <WorkspaceTable :locale="locale" :caption="copy.agreementPublishedForms" :columns="formColumns" :rows="publishedForms" />
     </template>
     <template #save-error>

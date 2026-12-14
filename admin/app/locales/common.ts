@@ -4,11 +4,11 @@ import { encodeRecordPath, routeRecordId, recordQueryKind } from 'portal-portail
 export type Locale = 'en' | 'fr'
 
 const en = {
-  administration: 'GCS–SSC Administration', forms: 'Forms', organizations: 'Organizations', navigation: 'Administration',
+  administration: 'GCS–SSC Administration', forms: 'Forms', navigation: 'Administration',
   configuration: 'Configuration', agency: 'Agency', opportunities: 'Opportunities',
   home: 'Home', access: 'Access', audit: 'Audit', accessLog: 'Access Log', funding: 'Funding', portalSetup: 'Portal setup',
   activePersona: 'Active persona', signOut: 'Sign out', signIn: 'Sign in',
-  demo: 'Local demo', demoHint: 'Fictional records. Saves, publications and organization links stay in this browser.',
+  demo: 'Local demo', demoHint: 'Fictional records. Saves and publications stay in this browser.',
   reset: 'Reset demo', cancel: 'Cancel', discardTitle: 'Discard unsaved changes?',
   discardDescription: 'Changes to this record will be discarded. Saved work will remain.', discardConfirm: 'Discard changes',
   resetTitle: 'Reset Administration demo?',
@@ -18,11 +18,11 @@ const en = {
   resetTemporary: 'The starting records have been restored while this page is open. This browser prevented clearing saved data, so changes may return after reload.'
 }
 const fr: typeof en = {
-  administration: 'Administration GCS–SSC', forms: 'Formulaires', organizations: 'Organisations', navigation: 'Administration',
+  administration: 'Administration GCS–SSC', forms: 'Formulaires', navigation: 'Administration',
   configuration: 'Configuration', agency: 'Organisme', opportunities: 'Appels de propositions',
   home: 'Accueil', access: 'Accès', audit: 'Journal d’audit', accessLog: 'Journal des accès', funding: 'Financement', portalSetup: 'Configuration du portail',
   activePersona: 'Identité active', signOut: 'Se déconnecter', signIn: 'Se connecter',
-  demo: 'Démo locale', demoHint: 'Dossiers fictifs. Les enregistrements, publications et liens d’organisation restent dans ce navigateur.',
+  demo: 'Démo locale', demoHint: 'Dossiers fictifs. Les enregistrements et les publications restent dans ce navigateur.',
   reset: 'Réinitialiser la démo', cancel: 'Annuler', discardTitle: 'Abandonner les modifications non enregistrées?',
   discardDescription: 'Les modifications à ce dossier seront abandonnées. Le travail enregistré sera conservé.', discardConfirm: 'Abandonner les modifications',
   resetTitle: 'Réinitialiser la démo Administration?',

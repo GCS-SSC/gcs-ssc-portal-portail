@@ -1,3 +1,5 @@
+import { applicationChecksSchema } from '../../../shared/applicationChecks'
+import { opportunityIdentity, opportunityInformationSchema } from '../../../shared/opportunitySetup'
 import { subjectGrantRole } from './applicant-organization'
 import { readApiError } from 'gcs-common-api-errors'
 import { z } from 'zod'
@@ -27,15 +29,9 @@ const context = z.object({
   streamTitle: label.optional(),
   streams: z.array(opportunityOption).optional(),
   financial: z.array(z.object({ fiscalYearId: id, balance: financialConfigSchema })).optional(),
-  information: z.object({
-    summary: label.optional(),
-    applicants: z.array(opportunityOption).optional(),
-    regions: z.array(opportunityOption).optional(),
-    funder: opportunityOption.optional(),
-    maximumCents: z.number().int().nonnegative().optional(),
-    objectives: z.array(label).optional(),
-    support: label.optional(),
-  }).optional(),
+  businessReference: opportunityIdentity.businessReference.optional(),
+  supportEmail: opportunityIdentity.supportEmail.optional(),
+  information: opportunityInformationSchema.optional(),
   opensAt: z.iso.datetime(),
   closesAt: z.iso.datetime(),
 })
@@ -53,9 +49,10 @@ const businessStatus = z.object({
 export const publicationSchema = z.object({
   publicationId: id,
   agencyId: id,
-  link: z.object({ contextId: id, organizationId: id }),
+  contextId: id, organizationId: id,
   context,
   bundles: z.array(bundle),
+  intakePaused: z.boolean().optional(), applicationRevision: revision.optional(),
   atCapacity: z.boolean().optional(),
   subjectRole: subjectGrantRole.optional(),
   otherFormCategories: z.array(formCategory).optional(),
@@ -103,6 +100,7 @@ export type DraftSummary = z.infer<typeof draftSummariesSchema>[number]
 export const draftSchema = z.object({
   ...lifecycle, submissionState: z.enum(['draft', 'submitted', 'cancelled']),
   id, revision, publicationId: id,
+  applicationChecks: applicationChecksSchema.optional(),
   forms: z.array(formAnswer), bundle: bundle.optional(),
   reviewToken: z.string().nullable(),
   submissionId: id.nullable(),
@@ -117,7 +115,8 @@ export const reviewSchema = z.object({
 })
 export const receiptSchema = z.object({
   ...lifecycle, submissionState: z.enum(['submitted', 'withdrawn', 'cancelled']),
-  submissionId: id, revision, context, publicationId: id, submittedAt: z.iso.datetime(),
+  submissionId: id, revision, context, contextRevision: revision, publicationId: id, originatingPublicationId: id.optional(), submittedAt: z.iso.datetime(),
+  applicationChecks: applicationChecksSchema.optional(), eligibility: label.optional(), applicationRevision: revision.optional(),
   items: z.array(formAnswer.extend({
     formRevision: revision, definition: surveyV6Schema,
   })),
@@ -168,7 +167,7 @@ export function applicantStatus(error: unknown) {
 
 export function recordPath(publication: ApplicantPublication) {
   const collection = publication.context.kind === 'agreement' ? '/agreements' : '/funding'
-  return `${collection}/${encodeURIComponent(publication.link.contextId)}`
+  return `${collection}/${encodeURIComponent(publication.contextId)}`
 }
 
 export function bundlePath(publication: ApplicantPublication, bundle: ApplicantBundle) {
@@ -217,7 +216,7 @@ const followUpPayload = z.discriminatedUnion('action', [
   z.object({ action: z.literal('information-reply'), ...questionId, message }),
 ])
 export const followUpsSchema = z.object({
-  revision, sequence: z.number().int().nonnegative(), linkId: id, linkRevision: revision,
+  revision, sequence: z.number().int().nonnegative(), publicationId: id,
   canRespond: z.boolean(),
   entries: z.array(z.object({ revision, sequence: revision, payload: followUpPayload, createdAt: z.iso.datetime() })),
 })

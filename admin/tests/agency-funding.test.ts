@@ -177,9 +177,9 @@ test('shared opportunities accept bilingual filter metadata and preserve the max
   const option = await opportunityOption({ en: 'Local groups', fr: 'Groupes locaux' })
   expect((await opportunityOption({ en: ' local  GROUPS ', fr: 'Groupes locaux' })).id).toBe(option.id)
   expect((await opportunityOption({ en: 'Local groups', fr: 'Autres groupes' })).id).not.toBe(option.id)
-  const information = { applicants: [option], regions: [option], funder: option, maximumCents: 5_000_001 }
+  const information = { applicants: [option], regions: [option], funderId: '1301', maximumCents: 5_000_001 }
   const input = (value: unknown) => ({
-    id: '1312', expectedRevision: 1, title: option.title, streamIds: ['1307'], information: value,
+    businessReference: 'A', supportEmail: 'help@example.org', id: '1312', expectedRevision: 1, title: option.title, streamIds: ['1307'], information: value,
   })
   expect(sharedOpportunityWrite.parse(input(information)).information).toEqual(information)
   for (const invalid of [

@@ -4,7 +4,7 @@ Static-demo descriptions below are historical. The current server-only runtime a
 
 The user approved the standalone Portal UX demo. This document records requirements; source and verification establish delivery status.
 
-On 2026-11-11, the user additionally approved Administration form development and explicit Portal-organization/internal-GCS-organization linking. [Administration scope](admin-scope.md) owns that later amendment. It supersedes the original Administration placeholder and form-authoring deferral for those Administration tasks; the Portal requirements and other exclusions remain. [Delivery status](delivery-status.md) separates verified results from unfinished coverage.
+On 2026-11-11, the user additionally approved Administration form development and explicit Portal-organization/internal-GCS-organization linking. The later [shared directory request](admin-funding.md#direct-publication-to-portal-organizations) replaces separate linking with direct publication. [Administration scope](admin-scope.md) owns that later amendment. It supersedes the original Administration placeholder and form-authoring deferral for those Administration tasks; the Portal requirements and other exclusions remain. [Delivery status](delivery-status.md) separates verified results from unfinished coverage.
 
 ## Journeys
 
@@ -14,6 +14,12 @@ On 2026-11-11, the user additionally approved Administration form development an
 - Organizations supports simulated registration and sign-in, organization creation and switching, profile editing, people, local invitations, and scoped grants. Invitations work locally; identity email addresses and passwords are not stored.
 - Submission workspaces support ordered forms, progress, Save draft, review, Submit, receipt, read-only submitted answers, status history, and information-request responses.
 - Fixtures cover two organizations, several agreements and opportunities, multiple personas, and empty, draft, review, follow-up, completed, and withdrawn scenarios.
+
+## Published opportunity listing
+
+- [LS-2–3 and PB-1–4](funding-opportunity-setup.md) define this applicant journey. An authorized member starts at `/funding` for the selected organization. All opportunities includes scheduled, paused and closed listings. Open now includes only unpaused listings from opening inclusive to closing exclusive. Search, facets and sorting survive opening a record, changing tabs, reload and Back to funding opportunities.
+- Summary shows the description, funder, business reference and three CAD amounts, including zero. The maximum per application drives filters and Funding at a glance. Eligibility includes the statement, applicants and locations. Objectives retain their order. Dates repeats the header’s localized UTC schedule and lists milestones separately. Supporting information distinguishes an explicit skip.
+- How to apply lists instructions, contact, informational links and forms in order. It and the primary action open the same organization and agency scoped application during intake. Otherwise show availability and retain Your applications for saved work and receipts. Reading a listing writes nothing. An inaccessible record offers return to the catalogue. Admin owns preview and publication.
 
 ## Delivery stages
 

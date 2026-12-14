@@ -57,7 +57,7 @@ test('links each valid published subject to its entry and rejects an unpinned bu
     kind: 'agreement', title: { en: 'Agreement', fr: 'Entente' },
     opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z'
   }
-  const base = { publicationId: 'publication', agencyId: 'agency', link: { contextId: 'record', organizationId: 'org' }, context }
+  const base = { publicationId: 'publication', agencyId: 'agency', contextId: 'record', organizationId: 'org', context }
   const agreement = publicationSchema.parse({
     ...base, bundles: ['agreement', 'claim', 'forecast'].map(subject => ({ subject, forms: [pin] }))
   })
@@ -79,7 +79,7 @@ test('preserves bilingual funding opportunity information and rejects invalid am
   const title = { en: 'Workshop funding', fr: 'Financement des ateliers' }
   const streams = [{ id: 'first', title }, { id: 'second', title: { en: 'Arts', fr: 'Arts' } }]
   const context = { kind: 'opportunity', title, streams, opensAt: '2026-01-01T00:00:00Z', closesAt: '2027-01-01T00:00:00Z' }
-  const publication = { publicationId: 'publication', agencyId: 'agency', link: { contextId: 'record', organizationId: 'org' }, context, bundles: [] }
+  const publication = { publicationId: 'publication', agencyId: 'agency', contextId: 'record', organizationId: 'org', context, bundles: [] }
   const information = { summary: title, support: title, applicants: [{ id: 'applicant', title }],
     regions: [{ id: 'region', title }], funder: { id: 'funder', title }, objectives: [title], maximumCents: 5000001 }
   expect(publicationSchema.parse(publication).context.streams).toEqual(streams)
@@ -92,7 +92,7 @@ test('preserves exact answers and accepts only complete follow-up events', () =>
   expect(answersByForm([{ formId: 'a', answers: { amount: '0.00', eligible: false, detail: '' } }]))
     .toEqual({ a: { amount: '0.00', eligible: false, detail: '' } })
   const entry = { revision: 1, sequence: 1, createdAt: '2026-01-01T00:00:00Z' }
-  const state = { revision: 1, sequence: 1, linkId: 'link', linkRevision: 1, canRespond: false }
+  const state = { revision: 1, sequence: 1, publicationId: 'publication', canRespond: false }
   const reply = { action: 'information-reply', threadId: 'thread', requestId: 'question', message: 'A reply' }
   expect(followUpsSchema.safeParse({ ...state, entries: [{ ...entry, payload: reply }] }).success).toBe(true)
   expect(followUpsSchema.safeParse({ ...state, entries: [{ ...entry, payload: { ...reply, requestId: undefined } }] }).success).toBe(false)

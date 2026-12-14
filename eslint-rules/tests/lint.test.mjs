@@ -267,6 +267,15 @@ test('approved screens reject the previous bespoke catalogue, login and breadcru
   await check('portal/app/components/CatalogueBrowse.vue', '<template><div /></template>', [[ui, 'duplicate']])
 })
 
+test('the form and opportunity editors use one builder without a standalone chooser', async () => {
+  await check('admin/app/components/production/AdminAgencyWorkspace.vue', '<template><AdminFormAuthoring /></template>')
+  for (const editor of ['AdminFormAuthoring', 'AdminOpportunityApplication']) {
+    const path = `admin/app/components/production/${editor}.vue`
+    await check(path, '<template><AdminFormBuilder /></template>')
+    await check(path, '<template><div /></template>', [['local/approved-ui-composition', 'shared']])
+  }
+})
+
 test('shared controls keep catalogue option labels and Enter submission', async () => {
   const ui = 'local/approved-ui-composition'
   await check('shared/components/CatalogueSearchSidebar.vue', '<template><gcds-checkboxes hide-label /></template>', [[ui, 'labels']])

@@ -21,3 +21,11 @@ The requested journey lets an agency editor design and publish a form for an org
 - Unit tests cover unchanged and changed publications, retirement, and the prerequisite decision across selected and unselected types, agencies, and organizations.
 - PostgreSQL integration covers authorized publication and its replay, agency and organization isolation, version pinning, blocked submissions without a receipt or export, and successful follow-up after the prerequisite is satisfied.
 - Built browser journeys cover Admin authoring, publication, the optional path, and applicant recovery after a prerequisite block. Exercise direct entry, reload, keyboard and focus, narrow layouts, and both languages.
+
+## Opportunity audiences
+
+The [funding opportunity contract](funding-opportunity-setup.md) defines OP-3, LS-3 and PB-2 separately from the standalone organization form proposal above.
+
+- Readers and editors open Opportunities → Overview → Audience and publication. Inspect each recipient’s pinned listing, application, questionnaires and effective time. Without a saved schedule, finish the listing first.
+- Editors choose an organization from the [shared Portal directory](admin-funding.md#direct-publication-to-portal-organizations) and review the saved listing, application order, destination and schedule. Correct incomplete tasks or return to the application. Back and Cancel retain saved work. Confirmation publishes only to the selected organization and returns to Overview.
+- Check an uncertain result by publication ID or retry the same command. A conflict requires refreshed records and renewed review. A failed read after confirmation must never repeat the write. Test distinct audiences, unavailable recipients, pause and both schedule boundaries against the published snapshot.

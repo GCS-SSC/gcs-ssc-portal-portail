@@ -71,8 +71,8 @@ async function perform(write: () => Promise<void>) {
 function send(action: ApplicantFollowUpAction) {
   const fence = data.value
   if (!fence || !current.value) return
-  const { revision, sequence, linkId, linkRevision } = fence
-  const body = { revision, sequence, linkId, linkRevision, ...action }
+  const { revision, sequence, publicationId } = fence
+  const body = { revision, sequence, publicationId, ...action }
   const key = JSON.stringify(body)
   if (command.value?.key !== key) command.value = { key, id: `command-${nanoid()}` }
   const commandId = command.value.id
@@ -104,7 +104,7 @@ function openCorrection(sequence: number) {
     if (!bundle) throw new Error('Correction bundle is unavailable')
     const target = { ...props.target, agencyId: publication.agencyId }
     const submissionId = props.receipt.submissionId
-    const correction = { submissionId, sequence, linkId: fence.linkId, linkRevision: fence.linkRevision, revision: fence.revision }
+    const correction = { submissionId, sequence, publicationId: fence.publicationId, revision: fence.revision }
     const { id } = allocatedDraftId.parse(await $fetch<unknown>(applicantEndpoint(target, 'drafts'), { method: 'POST', body: { correction } }))
     const draftEndpoint = applicantEndpoint(target, `drafts/${encodeURIComponent(id)}`)
     try {

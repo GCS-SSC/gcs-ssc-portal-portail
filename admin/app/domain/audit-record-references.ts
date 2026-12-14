@@ -18,11 +18,17 @@ const primaryKinds: Record<string, RecordKind> = {
 const fieldKinds: Record<string, RecordKind> = {
   agency_id: 'agency', actor_id: 'person', user_id: 'person', organization_id: 'organization',
   form_id: 'form', context_id: 'context', publication_id: 'publication', submission_id: 'submission',
-  connection_id: 'source',
+  connection_id: 'source', opportunity_id: 'opportunity', draft_id: 'draft',
 }
 
 const targetKinds: Record<string, RecordKind> = {
   'publication.record': 'publication',
+  'opportunity.save': 'opportunity',
+  'application.save': 'opportunity',
+  'application.publish': 'opportunity',
+  'application.unpublish': 'opportunity',
+  'application.export.answers': 'opportunity',
+  'application.export.checks': 'opportunity',
   'category.create': 'category',
 }
 

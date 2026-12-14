@@ -36,7 +36,7 @@ for (const lang of ['en', 'fr'] as const) {
     const demoQuery = new URLSearchParams({ organization: routeRecordId('organization', '1305'), agency: routeRecordId('agency', '1301'), lang })
     await page.goto(pageUrl(origin + '/funding?' + new URLSearchParams({ organization: routeRecordId('organization', '1305'), lang })))
     const demoFilters = landing.getByRole('complementary', { name: french ? 'Filtrer les occasions' : 'Filter opportunities' })
-    const demoFunder = french ? 'Bureau de l’apprentissage communautaire' : 'Community Learning Office'
+    const demoFunder = french ? 'Agence d’accès communautaire' : 'Community Access Agency'
     const demoGroups = french
       ? ['Volet', 'Qui peut présenter une demande', 'Lieu', 'Organisme de financement', 'Montant maximal du financement']
       : ['Stream', 'Who can apply', 'Location', 'Funding organization', 'Maximum funding amount']
@@ -55,17 +55,26 @@ for (const lang of ['en', 'fr'] as const) {
     await page.reload()
     await expect(demoTabs.getByRole('link', { name: 'Dates' })).toHaveAttribute('aria-current', 'page')
     await expect(landing.getByRole('heading', { name: 'Dates', exact: true })).toBeVisible()
+    const panel = landing.locator('.funding-tab-panel')
+    await expect(panel).toContainText(french ? 'Présentez votre demande avant la date limite.' : 'Apply before the closing date.')
     await demoTabs.getByRole('link', { name: french ? 'Résumé' : 'Summary' }).press('Enter')
     await expect(landing.getByRole('definition').filter({ hasText: demoFunder })).toBeVisible()
     await expect(landing.locator('.funding-tab-panel')).toContainText(french ? 'Financement des ateliers d’apprentissage locaux.' : 'Funding for local learning workshops.')
+    await expect(panel).toContainText(french ? 'Organisez des ateliers d’apprentissage locaux.' : 'Run local learning workshops.')
+    await expect(panel.getByRole('definition')).toHaveText([
+      'CAA-1312', demoFunder, /250[ ,\u00a0]000/, /1[ ,\u00a0]000/, /50[ ,\u00a0]000/,
+    ])
     await demoTabs.getByRole('link', { name: french ? 'Comment présenter une demande' : 'How to apply' }).press('Enter')
     await expect(landing.getByRole('listitem').filter({ hasText: french ? 'Rapport d’avancement du projet' : 'Project progress report' })).toBeVisible()
+    await expect(panel).toContainText(french ? 'Décrivez les ateliers prévus.' : 'Describe the planned workshops.')
+    await expect(panel.getByRole('link', { name: french ? /Guide des ateliers/ : /Workshop guide/ })).toHaveAttribute('href', 'https://example.test/workshops')
+    await expect(panel.getByRole('link', { name: /funding@example.test/ })).toHaveAttribute('href', 'mailto:funding@example.test')
     const application = new URL(pageUrl(origin + demoOpportunity + '/apply?' + demoQuery))
     await expect(landing.getByRole('link', { name: french ? 'Ouvrir les demandes' : 'Open applications', exact: true })).toHaveAttribute('href', application.pathname + application.search)
     const agreement = '/agreements/' + routeRecordId('agreement', fixture.agreement)
     const opportunity = '/funding/' + routeRecordId('opportunity', fixture.opportunity)
     const query = { organization: routeRecordId('organization', fixture.organization), agency: routeRecordId('agency', fixture.agency), lang }
-    const routes = [
+    const routes: { path: string; en: string; fr: string; extra?: Record<string, string> }[] = [
       { path: '/organization-overview', en: 'Recent activity', fr: 'Activité récente' },
       { path: '/agreements', en: 'Agreements', fr: 'Ententes' },
       { path: agreement, en: 'Agreement profile', fr: 'Profil de l’entente' },
@@ -334,6 +343,13 @@ for (const lang of ['en', 'fr'] as const) {
     await expect(page).toHaveURL(url => !url.searchParams.has('availability') && url.searchParams.get('organization') === query.organization)
     await expect(allOpportunities).toHaveAttribute('aria-current', 'page')
     await expect(main.getByRole('link', { name: closedTitle, exact: true })).toBeVisible()
+    await main.getByRole('link', { name: closedTitle, exact: true }).press('Enter')
+    await expect(main.getByText(french ? 'Fermé' : 'Closed', { exact: true })).toBeVisible()
+    await expect(main.getByRole('link', { name: french ? 'Demande de financement' : 'Funding application', exact: true })).toHaveCount(0)
+    await tabs.getByRole('link', { name: french ? 'Comment présenter une demande' : 'How to apply' }).press('Enter')
+    await expect(main.locator('.funding-tab-panel')).toContainText(french ? 'Fermé' : 'Closed')
+    await expect(main.getByRole('link', { name: french ? 'Ouvrir les demandes' : 'Open applications' })).toHaveCount(0)
+    await main.getByRole('link', { name: french ? 'Retour aux occasions de financement' : 'Back to funding opportunities' }).press('Enter')
     await filters.getByText(french ? 'Canada atlantique' : 'Atlantic Canada', { exact: true }).click()
     await expect(main.getByRole('link', { name: openTitle, exact: true })).toHaveCount(0)
     await expect(main.getByRole('link', { name: closedTitle, exact: true })).toBeVisible()

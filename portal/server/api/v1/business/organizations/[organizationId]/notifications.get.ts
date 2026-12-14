@@ -27,10 +27,10 @@ export default defineEventHandler(async event => {
        JOIN business.submission_lifecycle l ON l.id=s.id AND NOT l.terminal
        JOIN business.follow_ups f ON f.submission_id=s.id AND f.revision=s.revision
        JOIN LATERAL (
-         SELECT payload->'link' AS link FROM business.resolved_publications p
+         SELECT payload FROM business.resolved_publications p
          WHERE p.agency_id=s.agency_id AND p.organization_id=s.organization_id AND p.context_id=s.context_id
          ORDER BY p.sequence DESC LIMIT 1
-       ) p ON p.link->>'active'='true' AND p.link->>'id'=s.link_id AND p.link->>'revision'=s.link_revision::text
+       ) p ON NOT (p.payload @> '{"retired":true}')
        WHERE s.organization_id=$1 AND s.subject IN ('claim','forecast')
          AND (f.payload ? 'returnId' OR f.payload ? 'requestId')
        ORDER BY s.id, coalesce('return:' || (f.payload->>'returnId'), 'request:' || (f.payload->>'requestId')), f.sequence DESC

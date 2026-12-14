@@ -10,9 +10,9 @@ const props = defineProps<{ publication: ApplicantPublication; section: 'communi
 const { t, locale, portalPath } = usePortalLocale()
 const subjectLabel = useApplicantSubjectLabels()
 const query = computed(() => ({
-  organization: props.publication.link.organizationId, agency: props.publication.agencyId,
+  organization: props.publication.organizationId, agency: props.publication.agencyId,
 }))
-const contextId = computed(() => props.publication.link.contextId)
+const contextId = computed(() => props.publication.contextId)
 const { data, status, load } = useApplicantResource(() => '/v1/business/organizations/'
   + encodeURIComponent(query.value.organization) + '/agreements/' + encodeURIComponent(contextId.value)
   + '/follow-ups?' + new URLSearchParams({ agency: query.value.agency }), agreementFollowUpsSchema)

@@ -4,7 +4,7 @@ import { applicant, applicantWrite, getSubmission } from './applicant'
 import { exact, fail, id, param, revision, sequence } from './http'
 
 const fence = {
-  revision, sequence, linkId: id, linkRevision: revision, commandId: id,
+  revision, sequence, publicationId: id, commandId: id,
 }
 const request = z.discriminatedUnion('action', [
   z.strictObject({ ...fence, action: z.literal('return-pickup'), returnId: id }),
@@ -13,23 +13,21 @@ const request = z.discriminatedUnion('action', [
   ? { ...command, threadId: command.threadId ?? command.requestId }
   : command)
 
-export const readFollowUps = defineEventHandler(event => applicant(event, 'view', async (db, scope, _user, _publication, subjectRole) => {
+export const readFollowUps = defineEventHandler(event => applicant(event, 'view', async (db, scope, _user, current, subjectRole) => {
   const submission = await getSubmission(db, scope, param(event, 'submissionId'))
   const entries = (await db.query(
     'SELECT sequence, revision, payload, created_at AS "createdAt" FROM business.follow_ups WHERE submission_id=$1 ORDER BY sequence',
     [submission.id],
   )).rows
   return {
-    sequence: submission.sequence, revision: submission.revision, linkId: submission.link_id, linkRevision: submission.link_revision,
-    entries, canRespond: subjectRole === 'manager',
+    sequence: submission.sequence, revision: submission.revision, publicationId: current.publicationId,
+    entries, canRespond: !current.retired && subjectRole === 'manager',
   }
 }, true))
 
 export const writeFollowUp = defineEventHandler(event => applicantWrite(event, request, 'submit', async (db, scope, userId, current, input) => {
   const submission = await getSubmission(db, scope, param(event, 'submissionId'), true)
-  if (!current.link.active || current.link.id !== input.linkId || current.link.revision !== input.linkRevision
-    || submission.link_id !== input.linkId || submission.link_revision !== input.linkRevision)
-    fail(409, 'Follow-up link changed')
+  if (current.retired || current.publicationId !== input.publicationId) fail(409, 'Follow-up publication changed')
   const replay = (await db.query<{ sequence: number; payload: unknown }>(
     "SELECT sequence,payload FROM business.follow_ups WHERE submission_id=$1 AND actor_id=$2 AND payload->>'commandId'=$3",
     [submission.id, 'portal:' + userId, input.commandId],

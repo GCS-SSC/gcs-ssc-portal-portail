@@ -8,7 +8,7 @@ const { TEST_ADMIN_ORIGIN, DEMO_PASSWORD, ADMIN_MIGRATION_DATABASE_URL, PORTAL_M
 test.skip(!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD || !ADMIN_MIGRATION_DATABASE_URL || !PORTAL_MIGRATION_DATABASE_URL,
   'Requires the disposable PostgreSQL browser harness.')
 
-test('Admin can find a program, stream, agreement, opportunity and linked organization in a large catalogue', async ({ page }) => {
+test('Admin can find a program, stream, agreement, opportunity and publication recipient in a large catalogue', async ({ page }) => {
   const browserErrors: string[] = []
   page.on('pageerror', error => browserErrors.push(error.message))
   page.on('console', message => {
@@ -166,24 +166,20 @@ test('Admin can find a program, stream, agreement, opportunity and linked organi
   await contextualLinks.and(agreements.getByRole('link', { name: 'Publish forms', exact: true })).press('Enter')
   await expect(page).toHaveURL(url => url.pathname === '/en/forms' && url.searchParams.get('view') === 'publish'
     && url.searchParams.get('context') === contextId && url.searchParams.get('agency') === query.get('agency'))
-  await page.goBack()
-  await contextualLinks.and(agreements.getByRole('link', { name: 'Manage organization links', exact: true })).click()
-  await expect(page.getByRole('heading', { name: 'Linked organizations' })).toBeVisible()
   await expect(breadcrumbs.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Linked organizations' })).toBeVisible()
-
-  await expect(page.getByText('Training Cooperative · District 030', { exact: true })).toHaveCount(0)
-  await page.locator('gcds-input input#linked-organization-search').fill('Training Cooperative · District 030')
-  await expect(page.getByRole('heading', { name: 'Training Cooperative · District 030' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Community Society · District 001' })).toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Link an organization', exact: true }).click()
-  await page.locator('gcds-input input#organization-search').fill('Regional Arts Council · District 520')
-  await page.getByRole('button', { name: 'Search', exact: true }).last().click()
-  const organization = page.locator('gcds-select select#link-organization')
+  const recipientSearch = page.locator('input#publication-search')
+  await recipientSearch.fill('No such organization')
+  await expect(main.getByText('No organizations match your search.')).toBeVisible()
+  await recipientSearch.fill('Regional Arts Council · District 520')
+  const organization = page.locator('select#publication-organization')
   await expect(organization.locator('option', { hasText: 'Regional Arts Council · District 520' })).toHaveCount(1)
   await organization.selectOption(organizationFixture + '-520')
+  await expect(organization).toHaveValue(organizationFixture + '-520')
+  await recipientSearch.fill('District 030')
+  await expect(organization).toHaveValue('')
+  await page.goBack()
+  await expect(contextualLinks).toHaveCount(1)
 
   await page.setViewportSize({ width: 390, height: 844 })
   const frenchStream = new URL(stream)
@@ -250,12 +246,18 @@ test('Admin can find a program, stream, agreement, opportunity and linked organi
   const streamSearch = dialog.locator('input#stream-search')
   for (const name of linkedStreams) {
     await streamSearch.fill(name)
-    await dialog.getByText(name, { exact: true }).click()
-    await expect(dialog.getByRole('checkbox', { name })).toBeChecked()
+    const stream = dialog.getByRole('checkbox', { name: name.split(' · ')[0], exact: true })
+    await stream.press('Space')
+    await expect(stream).toBeChecked()
   }
+  await dialog.locator('#opportunity-businessReference').fill('PLANNING-120')
+  await dialog.locator('#opportunity-supportEmail').fill('planning@example.test')
   await dialog.getByRole('button', { name: 'Save opportunity' }).press('Enter')
   await expect(main.getByText('Opportunity saved.')).toBeVisible()
+  await expect(main.getByRole('heading', { level: 1, name: manualTitle })).toBeVisible()
   await page.reload()
+  await expect(main.getByText('PLANNING-120', { exact: true })).toBeVisible()
+  await main.getByRole('link', { name: 'Back to opportunities' }).press('Enter')
   await opportunitySearch.fill(manualTitle)
   const manualOpportunity = main.getByRole('article').filter({ hasText: manualTitle })
   for (const name of linkedStreams) await expect(manualOpportunity).toContainText(name)
@@ -270,8 +272,12 @@ test('Admin can find a program, stream, agreement, opportunity and linked organi
   await opportunitySearch.fill('PROJETS D’IMMOBILISATIONS · CYCLE 80')
   const opportunity = main.getByRole('article').filter({ hasText: 'Capital projects call · Round 80' })
   await expect(opportunity).toContainText('Capital projects · Arts and heritage · Region 119')
-  await opportunity.getByRole('link', { name: 'Publish forms', exact: true }).press('Enter')
-  await expect(page).toHaveURL(url => url.pathname === '/en/forms' && url.searchParams.get('view') === 'publish'
-    && url.searchParams.get('context') === routeRecordId('context', 'program-119-stream-2-opportunity-80'))
+  await opportunity.getByRole('link', { name: 'Capital projects call · Round 80', exact: true }).press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === '/en/opportunities'
+    && url.searchParams.get('opportunity') === routeRecordId('opportunity', 'program-119-stream-2-opportunity-80'))
+  await expect(main.getByRole('heading', { level: 1, name: 'Capital projects call · Round 80' })).toBeVisible()
+  await main.getByRole('link', { name: 'Back to opportunities' }).press('Enter')
+  await expect(opportunitySearch).toHaveValue('PROJETS D’IMMOBILISATIONS · CYCLE 80')
+  await expect(opportunity).toBeVisible()
   expect(browserErrors).toEqual([])
 })

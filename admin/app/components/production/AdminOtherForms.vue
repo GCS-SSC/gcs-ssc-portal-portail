@@ -11,7 +11,7 @@ import SubmissionIndicators from '../../../../shared/components/SubmissionIndica
 import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{ agencyId: string; forms: FormRevision[] }>()
-const { locale } = useLocale()
+const { locale, localePath } = useLocale()
 const label = (en: string, fr: string) => locale.value === 'fr' ? fr : en
 const path = `${agencyBusinessPath(props.agencyId)}/other-forms`
 const submissionItem = z.object({
@@ -183,6 +183,7 @@ async function saveStatus() {
         <option value="">{{ label('Select a form', 'Sélectionner un formulaire') }}</option>
         <option v-for="form in forms" :key="form.formId" :value="form.formId">{{ form.definition.title[locale] }} · {{ displayRecordId('form', form.formId) }}</option>
       </gcds-select>
+      <NuxtLink v-if="selection && !busy" :to="localePath('/forms/' + selection.formId + '?agency=' + agencyId + '&view=other')">{{ label('Edit selected form', 'Modifier le formulaire sélectionné') }}</NuxtLink>
       <gcds-select select-id="other-form-category" name="other-form-category" :label="label('Category', 'Catégorie')"
         :lang="locale" :value="categoryId" validate-on="other" :disabled="busy" @gcdsChange="categoryId = adminInput($event)">
         <option value="">{{ label('No category', 'Sans catégorie') }}</option>
@@ -199,7 +200,7 @@ async function saveStatus() {
         :lang="locale" :value="runCount" required validate-on="other" :disabled="busy" @gcdsInput="runCount = adminInput($event)" />
       <gcds-select select-id="other-form-audience" name="other-form-audience" :label="label('Publish to', 'Publier pour')"
         :lang="locale" :value="scope" validate-on="other" :disabled="busy" @gcdsChange="chooseScope">
-        <option value="all">{{ label('All linked agreements', 'Toutes les ententes liées') }}</option>
+        <option value="all">{{ label('All published agreements', 'Toutes les ententes publiées') }}</option>
         <option value="program">{{ label('Program', 'Programme') }}</option>
         <option value="stream">{{ label('Stream', 'Volet') }}</option>
         <option value="agreements">{{ label('Agreement numbers', 'Numéros d’entente') }}</option>
@@ -216,7 +217,7 @@ async function saveStatus() {
       <gcds-button type="submit" :lang="locale" :disabled="busy || !selection || (scope !== 'all' && !scopeInput.trim())">
         {{ label('Publish other form', 'Publier l’autre formulaire') }}
       </gcds-button>
-      <p v-if="published !== undefined" role="status">{{ label('Published agreement links', 'Liens d’entente publiés') }} · {{ published }}</p>
+      <p v-if="published !== undefined" role="status">{{ label('Publications', 'Publications') }} · {{ published }}</p>
     </form>
     <h3 ref="queueHeading" tabindex="-1">{{ label('Submissions', 'Soumissions') }}</h3>
     <p v-if="!data.submissions.length">{{ label('There are no submissions.', 'Il n’y a aucune soumission.') }}</p>

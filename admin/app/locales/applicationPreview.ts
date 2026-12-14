@@ -1,0 +1,28 @@
+export const applicationPreviewCopy = {
+  en: {
+    language: 'Preview language',
+    eligibility: 'Eligibility', eligible: 'Do you meet the eligibility criteria?', yes: 'Yes', no: 'No',
+    missing: 'Eligibility criteria have not been added.', denied: 'You cannot apply because you do not meet the eligibility criteria.',
+    checks: 'Required checks', legalName: 'Legal name', registeredAddress: 'Registered address', organizationType: 'Organization type',
+    amountCents: 'Amount requested (CAD)', spendingLocation: 'Where will the funding be spent?', confirmed: 'Is the organization information correct?', confirmError: 'Correct the organization information and select Yes.',
+    required: 'Required', range: 'Enter a valid amount within the funding limits.',
+    minimum: 'Minimum', maximum: 'Maximum',
+    metadata: 'Only file details are retained. File contents are not uploaded.',
+    next: 'Continue', back: 'Back', change: 'Change answer', review: 'Review your answers', restart: 'Restart preview',
+    applicationRevision: 'Application revision', listingRevision: 'Listing revision',
+    close: 'Return to application builder', closeOverview: 'Back to Application', revision: 'Revision', hint: 'Preview only. Test answers are never saved or submitted.',
+  },
+  fr: {
+    language: 'Langue de l’aperçu',
+    eligibility: 'Admissibilité', eligible: 'Répondez-vous aux critères d’admissibilité?', yes: 'Oui', no: 'Non',
+    missing: 'Les critères d’admissibilité n’ont pas été ajoutés.', denied: 'Vous ne pouvez pas présenter de demande, car vous ne répondez pas aux critères d’admissibilité.',
+    checks: 'Vérifications obligatoires', legalName: 'Dénomination sociale', registeredAddress: 'Adresse du siège social', organizationType: 'Type d’organisme',
+    amountCents: 'Montant demandé (CAD)', spendingLocation: 'Où les fonds seront-ils dépensés?', confirmed: 'Les renseignements sur l’organisme sont-ils exacts?', confirmError: 'Corrigez les renseignements sur l’organisme et sélectionnez Oui.',
+    required: 'Obligatoire', range: 'Entrez un montant valide dans les limites du financement.',
+    minimum: 'Minimum', maximum: 'Maximum',
+    metadata: 'Seuls les renseignements sur les fichiers sont conservés. Leur contenu n’est pas téléversé.',
+    next: 'Continuer', back: 'Retour', change: 'Modifier la réponse', review: 'Vérifiez vos réponses', restart: 'Recommencer l’aperçu',
+    applicationRevision: 'Révision de la demande', listingRevision: 'Révision de l’annonce',
+    close: 'Retour à la création de la demande', closeOverview: 'Retour à l’onglet Demande', revision: 'Révision', hint: 'Aperçu seulement. Les réponses d’essai ne sont jamais enregistrées ni envoyées.',
+  },
+}

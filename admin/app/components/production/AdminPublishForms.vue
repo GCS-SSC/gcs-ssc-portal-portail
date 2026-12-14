@@ -1,31 +1,31 @@
 <script setup lang="ts">
 import { displayRecordId } from 'portal-portail-record-ids'
+import AdminPublicationRecipient from './AdminPublicationRecipient.vue'
 import AdminRequestError from './AdminRequestError.vue'
-import { agencyBusinessPath, publicationStatus, publicationSubject } from '~/domain/production'
-import type { ContextRevision, FormRevision, LinkRevision, PortalOrganization, PublicationCommand, PublicationEntry, PublicationStatus, PublicationSubject } from '~/domain/production'
+import { agencyBusinessPath, currentPublications, publicationStatus, publicationSubject } from '~/domain/production'
+import type { ContextRevision, FormRevision, PortalOrganization, PublicationCommand, PublicationEntry, PublicationStatus, PublicationSubject } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
 const props = defineProps<{
-  agencyId: string; record: ContextRevision; forms: FormRevision[]; links: LinkRevision[]; organizations: PortalOrganization[]; publications: PublicationEntry[]
+  agencyId: string; record: ContextRevision; forms: FormRevision[]; organizations: PortalOrganization[]; publications: PublicationEntry[]
 }>()
 const emit = defineEmits<{ published: [] }>()
-const { locale, t } = useLocale()
+const { locale, localePath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const { run, busy, failure } = useAdminAction()
 const publishDialog = useTemplateRef<HTMLDialogElement>('publishDialog')
-const linkId = ref('')
+const organizationId = ref('')
 const formId = ref('')
-const subject = ref<PublicationSubject>(props.record.context.kind === 'opportunity' ? 'application' : 'agreement')
+type AgreementSubject = Exclude<PublicationSubject, 'application'>
+const subject = ref<AgreementSubject>('agreement')
 type Questionnaire = FormRevision & { beforeAmounts?: boolean }
-const pins = shallowRef<Record<PublicationSubject, Questionnaire[]>>({ agreement: [], claim: [], forecast: [], application: [] })
+const pins = shallowRef<Record<AgreementSubject, Questionnaire[]>>({ agreement: [], claim: [], forecast: [] })
 const attempt = shallowRef<PublicationCommand>()
 const result = shallowRef<PublicationStatus>()
-const links = computed(() => props.links.filter(link => link.active))
-const link = computed(() => links.value.find(item => item.id === linkId.value))
+const recipient = computed(() => props.organizations.find(item => item.id === organizationId.value))
 const financialSubjects = ['claim', 'forecast'] as const
 const selectedYears = reactive({ claim: '', forecast: '' })
-const subjects = computed<PublicationSubject[]>(() => {
-  if (props.record.context.kind === 'opportunity') return ['application']
+const subjects = computed<AgreementSubject[]>(() => {
   return ['agreement', ...financialSubjects.filter(item => selectedYears[item])]
 })
 watch(subjects, available => {
@@ -37,8 +37,8 @@ const path = computed(() => `${agencyBusinessPath(props.agencyId)}/publications`
 const fiscalYears = computed(() => props.record.context.kind === 'agreement' ? props.record.context.financial : [])
 const forecastCadence = ref<'monthly' | 'quarterly'>('monthly')
 const pinRevision = ({ formId, revision }: FormRevision) => ({ formId, revision })
-const bundles = computed<PublicationCommand['bundles']>(() => (['agreement', 'application'] as const)
-  .flatMap(item => pins.value[item].length ? [{ subject: item, forms: pins.value[item].map(pinRevision) }] : []))
+const bundles = computed<PublicationCommand['bundles']>(() => pins.value.agreement.length
+  ? [{ subject: 'agreement', forms: pins.value.agreement.map(pinRevision) }] : [])
 const financialWorkflows = computed(() => financialSubjects.flatMap(item => selectedYears[item] ? [{
   subject: item, fiscalYearId: selectedYears[item], cadence: item === 'forecast' ? forecastCadence.value : 'monthly' as const,
   questions: pins.value[item].map(form => ({
@@ -52,10 +52,9 @@ const confirmationTitle = computed(() => financialWorkflows.value.length ? copy.
 const pinLimit = computed(() => financialSubject.value ? 11 : 12)
 const compatibleForms = computed(() => props.forms.filter(form => !pins.value[subject.value].some(pin => pin.formId === form.formId)
   && form.definition.questions.every(question => question.type !== 'claim' && question.type !== 'forecast')))
-function selectLink(event: Event) {
-  linkId.value = adminInput(event)
-  const current = props.publications.find(item => item.payload.link.active
-    && item.payload.link.id === linkId.value && item.payload.link.revision === link.value?.revision)
+function selectRecipient(id: string) {
+  organizationId.value = id
+  const current = currentPublications(props.publications, props.record.contextId).find(item => item.payload.organizationId === id)
   forecastCadence.value = 'monthly'
   for (const item of financialSubjects) {
     const bundle = current?.payload.bundles.find(group => group.subject === item)
@@ -78,12 +77,9 @@ function setForecastCadence(event: Event) {
 }
 function chooseSubject(event: Event) {
   const next = publicationSubject.safeParse(adminInput(event))
-  if (!next.success || !subjects.value.includes(next.data)) return
+  if (!next.success || next.data === 'application' || !subjects.value.includes(next.data)) return
   subject.value = next.data
   formId.value = ''
-}
-function organizationName(id: string) {
-  return props.organizations.find(organization => organization.id === id)?.name ?? displayRecordId('organization', id)
 }
 function add() {
   const selected = compatibleForms.value.find(form => form.formId === formId.value)
@@ -91,19 +87,19 @@ function add() {
   pins.value = { ...pins.value, [subject.value]: [...pins.value[subject.value], selected] }
   formId.value = ''
 }
-function setPlacement(group: PublicationSubject, formId: string, event: Event) {
+function setPlacement(group: AgreementSubject, formId: string, event: Event) {
   const placement = adminInput(event)
   if (placement !== 'before' && placement !== 'after') return
   const beforeAmounts = placement === 'before'
   const updated = pins.value[group].map(form => form.formId === formId ? { ...form, beforeAmounts } : form)
   pins.value = { ...pins.value, [group]: updated.sort((left, right) => Number(Boolean(right.beforeAmounts)) - Number(Boolean(left.beforeAmounts))) }
 }
-function canMove(group: PublicationSubject, index: number, delta: -1 | 1) {
+function canMove(group: AgreementSubject, index: number, delta: -1 | 1) {
   const current = pins.value[group][index]
   const adjacent = pins.value[group][index + delta]
   return current && adjacent && Boolean(current.beforeAmounts) === Boolean(adjacent.beforeAmounts)
 }
-function updatePin(group: PublicationSubject, index: number, delta?: -1 | 1) {
+function updatePin(group: AgreementSubject, index: number, delta?: -1 | 1) {
   const next = pins.value[group].slice()
   const selected = next[index]
   if (!selected) return
@@ -122,9 +118,9 @@ function recordResult(next: PublicationStatus) {
 }
 async function publish() {
   publishDialog.value?.close()
-  const selected = link.value
-  if (!selected || !canPublish.value || busy.value) return
-  const payload = { linkId: selected.id, linkRevision: selected.revision,
+  const selected = recipient.value
+  if (props.record.context.kind !== 'agreement' || !selected || !canPublish.value || busy.value) return
+  const payload = { organizationId: selected.id, contextId: props.record.contextId,
     contextRevision: props.record.revision, bundles: bundles.value,
     ...(financialWorkflows.value.length ? { financialWorkflows: financialWorkflows.value } : {}) }
   result.value = undefined
@@ -153,20 +149,15 @@ function clear() {
 
 <template>
   <h2>{{ fiscalYears.length ? copy.publishAgreement : copy.publish }}</h2>
-  <p v-if="!links.length">{{ copy.noActiveLinks }}</p>
+  <p v-if="!organizations.length">{{ copy.noOrganizations }}</p>
   <form v-else class="production-form" novalidate :aria-busy="busy" @submit.prevent.stop="publishDialog?.showModal()">
-    <gcds-select select-id="publication-link" name="publication-link" :label="copy.selectLink" required
-      validate-on="other" :lang="locale" :value="linkId" :disabled="Boolean(attempt)" @gcdsChange="selectLink">
-      <option value="">{{ copy.choose }}</option>
-      <option v-for="item in links" :key="item.id" :value="item.id">
-        {{ organizationName(item.organizationId) }} · {{ displayRecordId('proponent', item.proponentId) }} · {{ copy.revision }} {{ item.revision }}
-      </option>
-    </gcds-select>
+    <AdminPublicationRecipient :organizations="organizations" :model-value="organizationId" :disabled="Boolean(attempt)"
+      @update:model-value="selectRecipient" />
     <fieldset v-if="fiscalYears.length">
       <legend>{{ copy.financialWorkflows }}</legend>
       <gcds-select v-for="item in financialSubjects" :key="item" :select-id="'publication-year-' + item"
         :name="'publication-year-' + item" :label="copy[item]" validate-on="other" :lang="locale"
-        :value="selectedYears[item]" :disabled="!link || Boolean(attempt)" @gcdsChange="selectedYears[item] = adminInput($event)">
+        :value="selectedYears[item]" :disabled="!recipient || Boolean(attempt)" @gcdsChange="selectedYears[item] = adminInput($event)">
         <option value="">{{ copy.disabledWorkflow }}</option>
         <option v-for="year in fiscalYears" :key="year.fiscalYearId" :value="year.fiscalYearId">
           {{ year.balance.periodStart }} · {{ year.balance.currency }}
@@ -190,6 +181,7 @@ function clear() {
         {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
       </option>
     </gcds-select>
+    <NuxtLink v-if="formId && !attempt" :to="localePath('/forms/' + formId + '?agency=' + agencyId + '&context=' + record.contextId)">{{ copy.editSelectedForm }}</NuxtLink>
     <div><gcds-button type="button" button-role="secondary" :lang="locale" :disabled="!formId || pins[subject].length >= pinLimit || Boolean(attempt)"
       @gcdsClick="add">{{ financialSubject ? copy.addQuestionnaire : copy.pinForm }}</gcds-button></div>
     <div v-for="item in subjects" :key="item">
@@ -219,7 +211,7 @@ function clear() {
     </div>
     <p v-if="pins[subject].length >= pinLimit">{{ copy.countLimit }}</p>
     <p v-if="!canPublish">{{ copy.emptyPins }}</p>
-    <div v-if="!attempt"><gcds-button type="submit" :lang="locale" :disabled="!link || !canPublish || busy">{{ publishLabel }}</gcds-button></div>
+    <div v-if="!attempt"><gcds-button type="submit" :lang="locale" :disabled="!recipient || !canPublish || busy">{{ publishLabel }}</gcds-button></div>
   </form>
   <AdminRequestError :code="failure" />
   <div v-if="attempt" :aria-busy="busy">
@@ -236,14 +228,14 @@ function clear() {
     <h2 id="publication-title">{{ confirmationTitle }}</h2>
     <p>{{ copy.publishHint }}</p>
     <p>{{ record.context.title[locale] }} · {{ copy.revision }} {{ record.revision }}</p>
-    <p v-if="link">{{ organizationName(link.organizationId) }} · {{ copy.revision }} {{ link.revision }}</p>
+    <p v-if="recipient">{{ recipient.name }} · {{ displayRecordId('organization', recipient.id) }}</p>
     <ul v-if="financialWorkflows.length">
       <li v-for="workflow in financialWorkflows" :key="workflow.subject">
         {{ copy[workflow.subject] }} · {{ fiscalYears.find(year => year.fiscalYearId === workflow.fiscalYearId)?.balance.periodStart }}
       </li>
     </ul>
     <template v-for="item in subjects" :key="item">
-      <template v-if="pins[item].length && (item === 'agreement' || item === 'application' || selectedYears[item])">
+      <template v-if="pins[item].length && (item === 'agreement' || selectedYears[item])">
         <h3>{{ copy[item] }}</h3>
         <ol>
           <li v-for="form in pins[item]" :key="form.formId">

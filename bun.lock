@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "gcs-ssc-portal-portail",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
       "devDependencies": {
         "@electric-sql/pglite": "0.3.16",
         "@gcs-ssc-portal-portail/forms": "workspace:*",

@@ -12,6 +12,8 @@ The [publication package](../workspaces/publication/README.md) lives in the Port
 
 The common authorization workspace exports grant evaluation and hierarchical scope coverage from its root entry point. The hierarchy comes from the GCS-SSC authorization package at `ee14d9149b12d81541a44d0c21caee4b0e1060c7`. The declarative service integration restricts the root entry point to the Admin and Portal access adapters. App and browser consumers import their role and scope contracts from the workspace’s [shared authorization modules](../shared/auth/). Those modules retain the [license notice](../shared/auth/LICENSE) from their original source. [Common authorization decision](adr-0007-common-authorization.md)
 
+The root workspace pins Zod 4.6.7 directly so schemas under `shared/` can resolve it. Admin and Portal each declare the same runtime dependency for their independent builds.
+
 ## Build from a pinned checkout
 
 Build jobs need Git access to Portal. Git fetches the public submodule anonymously. Initialize the submodule before running `bun install --frozen-lockfile` at the checkout root. Build each app from that checkout and publish its own `.output` directory. [Production build commands](production-runtime.md#build-and-start)

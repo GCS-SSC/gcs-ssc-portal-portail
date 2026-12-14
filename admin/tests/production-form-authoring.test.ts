@@ -28,13 +28,14 @@ test('production financial fields use the selected agreement snapshot and keep d
 test('production publication readback retains the saved pin independently of the latest editable form', () => {
   const snapshot = createFormDefinition()
   const input = {
-    contexts: [], hasMoreContexts: false, selectedContext: null, links: [], organizations: [],
+    contexts: [], hasMoreContexts: false, selectedContext: null, organizations: [],
     forms: [{ formId: 'application-form', revision: 3, definition: createFormDefinition() }],
     publications: [{
       publicationId: 'application-publication', sequence: 1, publishedAt: '2026-01-15T12:00:00.000Z',
       payload: {
-        link: { id: 'link-2', revision: 2, contextId: 'opportunity-1', organizationId: 'org-1', proponentId: 'proponent-1', active: true },
-        contextRevision: 4,
+        contextId: 'opportunity-1', organizationId: 'org-1',
+        contextRevision: 4, intakePaused: false, applicationRevision: 3,
+        context: { opensAt: '2026-01-01T00:00:00Z', closesAt: '2026-02-01T00:00:00Z' },
         bundles: [{ subject: 'application', forms: [{ formId: 'application-form', revision: 2, definition: snapshot }] }],
       },
     }],
@@ -42,6 +43,7 @@ test('production publication readback retains the saved pin independently of the
   const records = agencyRecords.parse(input)
   expect(records.publications[0]?.publishedAt).toBe('2026-01-15T12:00:00.000Z')
   expect(records.publications[0]?.payload.bundles[0]?.forms[0]?.revision).toBe(2)
+  expect(records.publications[0]?.payload).toMatchObject({ intakePaused: false, applicationRevision: 3 })
   expect(records.forms[0]?.revision).toBe(3)
 })
 

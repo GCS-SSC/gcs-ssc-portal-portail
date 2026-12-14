@@ -1,0 +1,106 @@
+import { applicationSetupCommand } from '../app/domain/applicationSetup'
+import { expect, test } from 'bun:test'
+import { createFormDefinition } from '@gcs-ssc-portal-portail/forms'
+import { applicationDirty, committedQuestionnaire, questionnaireReady, applicationIntake, previewAvailable, resolveQuestionnaires, selectQuestionnaire, workingQuestionnaire } from '../app/domain/applicationBuilder'
+
+import { agencyRecords } from '../app/domain/production'
+
+const definition = createFormDefinition()
+for (const question of definition.questions) if (question.type === 'text') question.wordLimit = 300
+const a = { formId: '1', revision: 1 }
+const b = { formId: '2', revision: 1 }
+const revised = { ...a, revision: 2 }
+const entry = {
+  sequence: 1, publicationId: '7', publishedAt: '2026-01-01T00:00:00Z',
+  payload: { organizationId: '4', contextId: '6', context: { opensAt: '2026-01-01T00:00:00Z', closesAt: '2026-02-01T00:00:00Z' }, contextRevision: 1, applicationRevision: 2, bundles: [{ subject: 'application' as const, forms: [{ ...a, definition }] }] },
+}
+
+test('a revision replaces only its own position and missing revisions never float', () => {
+  expect(selectQuestionnaire(selectQuestionnaire([a], b), revised)).toEqual([revised, b])
+  const records = { forms: [{ ...revised, definition }], publications: [entry] }
+  expect(resolveQuestionnaires([b, a], records)).toEqual([undefined, { ...a, definition }])
+})
+
+test('empty sections survive working storage but cannot be released', () => {
+  const empty = { ...definition, questions: [], pages: definition.pages.map(page => ({ ...page, questionIds: [] })) }
+  expect(workingQuestionnaire.parse({ formId: '1', definition: empty }).definition).toEqual(empty)
+  expect(questionnaireReady(empty)).toBe(false)
+  expect(questionnaireReady(definition)).toBe(true)
+})
+
+test('only the latest unpaused publication for this release can be selected', () => {
+  const records = { publications: [entry] }
+  const now = Date.parse(entry.payload.context.opensAt)
+  const releasedPublications = (source: typeof records, id: string, revision: number) => applicationIntake(source, id, revision, now).publications
+  expect(releasedPublications(records, '6', 2)).toEqual([entry])
+  expect(releasedPublications(records, '6', 1)).toEqual([])
+  expect(releasedPublications(records, '8', 2)).toEqual([])
+  const paused = { ...entry, sequence: 2, payload: { ...entry.payload, intakePaused: true } }
+  expect(releasedPublications({ ...records, publications: [entry, paused] }, '6', 2)).toEqual([])
+})
+
+test('application release checks every library question even after a valid question', () => {
+  const second = { ...createFormDefinition().questions[0]!, id: 'second' }
+  const mixed = {
+    ...definition, questions: [...definition.questions, second],
+    pages: definition.pages.map(page => ({ ...page, questionIds: [...page.questionIds, second.id] })),
+  }
+  expect(questionnaireReady(mixed)).toBe(false)
+  expect(questionnaireReady({ ...definition, pages: [] })).toBe(false)
+  expect(questionnaireReady({ ...definition, pages: [...definition.pages,
+    { ...definition.pages[0]!, id: 'empty', questionIds: [] }] })).toBe(false)
+})
+
+test('unpublished setup pins survive library edits without changing library selection', () => {
+  const records = agencyRecords.parse({
+    contexts: [], selectedContext: null, hasMoreContexts: false, organizations: [], publications: [],
+    forms: [{ ...revised, definition }, { ...b, definition }], pinnedForms: [{ ...a, definition }],
+  })
+  expect(resolveQuestionnaires([b, a], records).map(form => form?.revision)).toEqual([1, 1])
+  expect(records.forms.map(form => form.revision)).toEqual([2, 1])
+})
+
+test('reload recovers only the exact successor of the working form', () => {
+  const draft = { formId: a.formId, definition }
+  const saved = { ...revised, definition }
+  expect(committedQuestionnaire(draft, [a], [saved])).toEqual(revised)
+  expect(committedQuestionnaire(draft, [], [{ ...a, definition }])).toEqual(a)
+  for (const other of [{ ...b, definition }, { ...a, definition }, { ...saved, revision: 3 },
+    { ...saved, definition: { ...definition, title: { en: 'Other', fr: 'Autre' } } }])
+    expect(committedQuestionnaire(draft, [a], [other])).toBeUndefined()
+})
+
+test('a working setup requires a stable form ID before a library write', () => {
+  const input = { action: 'save', expectedRevision: 0, contextRevision: 1, forms: [], acknowledged: false }
+  expect(applicationSetupCommand.safeParse({ ...input, workingDefinition: { definition } }).success).toBe(false)
+  expect(applicationSetupCommand.parse({ ...input, workingDefinition: { formId: '1', definition } }).workingDefinition?.formId).toBe('1')
+})
+
+test('unsaved application exits include nested edits and stop guarding after save', () => {
+  const clean = { selected: '', creating: false, title: { en: '', fr: 'Nom' }, newForm: false, sections: false, checksChanged: false }
+  for (const edit of [{ selected: '1' }, { creating: true }, { newForm: true }, { sections: true }, { checksChanged: true }])
+    expect(applicationDirty({ ...clean, ...edit })).toBe(true)
+  expect(applicationDirty(clean)).toBe(false)
+})
+
+test('the application tab distinguishes publication from availability for the selected version', () => {
+  const start = Date.parse(entry.payload.context.opensAt)
+  const end = Date.parse(entry.payload.context.closesAt)
+  const records = { publications: [entry] }
+  expect([start - 1, start, end].map(now => applicationIntake(records, '6', 2, now).status))
+    .toEqual(['scheduled', 'accepting', 'closed'])
+  expect(applicationIntake(records, '6', 1, start).status).toBe('unpublished')
+  const paused = { ...entry, sequence: 2, payload: { ...entry.payload, intakePaused: true } }
+  expect(applicationIntake({ ...records, publications: [entry, paused] }, '6', 2, start)).toEqual({ publications: [], status: 'paused' })
+  const open = { ...entry, payload: { ...entry.payload, organizationId: 'other' } }
+  expect(applicationIntake({ publications: [paused, open] }, '6', 2, start).status).toBe('accepting')
+})
+
+test('the tab and builder offer preview only for a complete saved set of questionnaires', () => {
+  const form = { ...a, definition }
+  expect(previewAvailable({ forms: [a] }, [form])).toBe(true)
+  expect(previewAvailable({ forms: [] }, [])).toBe(false)
+  expect(previewAvailable({ forms: [a, b] }, [form, undefined])).toBe(false)
+  expect(previewAvailable({ forms: [a] }, [{ ...form, definition: { ...definition, pages: [] } }])).toBe(false)
+  expect(previewAvailable({ forms: [a], workingDefinition: form }, [form])).toBe(false)
+})

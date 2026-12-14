@@ -21,7 +21,6 @@ const frenchSegments = {
   opportunities: 'appels-de-propositions',
   applications: 'demandes',
   apply: 'presenter-une-demande',
-  organizations: 'organisations',
   'people-and-profile': 'personnes-et-profil',
   notifications: 'notifications',
 }

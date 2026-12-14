@@ -1,0 +1,62 @@
+import { expect, test } from 'bun:test'
+import { routeRecordId } from 'portal-portail-record-ids'
+import { opportunityPath, opportunitySelection } from '../app/domain/opportunityNavigation'
+import { localePathFor } from '../app/locales/common'
+
+const agency = routeRecordId('agency', '12')
+const opportunity = routeRecordId('opportunity', '25')
+test('localized opportunity links keep repeated filters and pagination through overview and return', () => {
+  const query = { agency, q: 'a & b', stream: ['a', 'b'], page: '3' }
+  const list = opportunityPath(query)
+  expect(localePathFor(opportunityPath(query, '25'), 'fr')).toBe('/fr/appels-de-propositions?' + new URLSearchParams(list.split('?')[1]) + '&opportunity=' + opportunity)
+  expect(opportunityPath({ ...query, opportunity, section: 'listing', task: 'summary', returnTo: 'application', listingTab: '3' })).toBe(list)
+  expect(opportunitySelection({ opportunity }).id).toBe('25')
+})
+test('invalid opportunity references never select a record or silently open the list', () => {
+  for (const value of ['25', agency, null, [opportunity, opportunity]]) expect(opportunitySelection({ opportunity: value }).id).toBe('')
+  expect(opportunitySelection({}).id).toBeUndefined()
+})
+test('eligibility retains the application return destination only on that task', () => {
+  const query = { agency, opportunity, section: 'application' }
+  expect(opportunityPath(query, '25', 'listing', 'eligibility')).toContain('&section=listing&task=eligibility&returnTo=application')
+  expect(opportunityPath(query, '25', 'listing', 'summary')).not.toContain('returnTo')
+  expect(opportunitySelection({ ...query, section: 'invalid', task: 'summary' }).section).toBe('overview')
+})
+
+test('listing preview and application destination have distinct return paths', () => {
+  const query = { agency, opportunity, section: 'listing' }
+  expect(opportunityPath({ ...query, task: 'destination' }, '25', 'application')).toContain('returnTo=destination')
+  expect(opportunityPath({ ...query, task: 'preview' }, '25', 'preview')).toContain('returnTo=listing')
+  expect(opportunityPath({ agency, opportunity, tab: 'application' }, '25', 'preview')).toContain('returnTo=overview')
+  expect(opportunityPath({ agency, opportunity, section: 'application' }, '25', 'preview')).not.toContain('returnTo')
+})
+
+test('overview tabs survive direct entry and separate focused work from catalogue filters', () => {
+  const base = { agency, opportunity, stream: ['north', 'south'], page: '2' }
+  for (const tab of ['listing', 'application', 'audience', 'activity']) {
+    expect(opportunitySelection({ ...base, tab }).tab).toBe(tab)
+  }
+  for (const tab of [undefined, 'unexpected', ['application', 'listing']]) {
+    expect(opportunitySelection({ ...base, tab }).tab).toBe('listing')
+  }
+  expect(opportunityPath({ ...base, tab: 'listing' })).toBe(opportunityPath(base))
+  expect(opportunityPath({ ...base, tab: 'listing' }, '25', 'listing')).not.toContain('tab=')
+  for (const [section, tab] of [
+    ['listing', 'listing'], ['application', 'application'], ['preview', 'application'],
+    ['publish', 'audience'], ['submissions', 'activity'],
+  ]) {
+    const path = opportunityPath({ ...base, section, task: 'preview', listingTab: '1' }, '25')
+    expect(path).toBe(opportunityPath(base, '25') + (tab === 'listing' ? '' : '&tab=' + tab))
+    expect(opportunityPath({ ...base, section }, '30')).not.toContain('tab=')
+  }
+})
+
+test('only the schedule shortcut from Audience returns to that tab', () => {
+  const query = { agency, opportunity, tab: 'audience' }
+  const path = opportunityPath(query, '25', 'listing', 'opensAt')
+  expect(path).toContain('&section=listing&task=opensAt&returnTo=audience')
+  const edit = { agency, opportunity, section: 'listing', task: 'opensAt', returnTo: 'audience' }
+  expect(opportunityPath(edit, '25')).toContain('&tab=audience')
+  expect(opportunityPath({ ...edit, task: 'summary' }, '25')).not.toContain('tab=')
+  expect(opportunityPath({ ...query, tab: 'listing' }, '25', 'listing', 'opensAt')).not.toContain('returnTo')
+})

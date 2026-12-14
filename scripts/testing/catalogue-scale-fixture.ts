@@ -32,7 +32,7 @@ export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl
     | { kind: 'agreement'; parentId: string }
   )
   const records: CatalogueRecord[] = []
-  const opportunities: { id: string; context: { kind: 'opportunity'; title: Label; streams: { id: string; revision: number }[]; proponentIds: string[] } & typeof schedule }[] = []
+  const opportunities: { id: string; context: { kind: 'opportunity'; businessReference: string; supportEmail: string; title: Label; streams: { id: string; revision: number }[] } & typeof schedule }[] = []
   for (let i = 1; i <= 120; i++) {
     const [en, fr] = themes[(i - 1) % themes.length] ?? ['Funding', 'Financement']
     const program = 'program-' + i
@@ -51,7 +51,8 @@ export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl
       }
       for (let j = 1; j <= (busyStream ? 80 : 4); j++) {
         opportunities.push({ id: `${stream}-opportunity-${j}`, context: {
-          kind: 'opportunity', ...schedule, proponentIds: [], streams: [{ id: stream, revision: 1 }],
+          businessReference: `${stream}-${j}`, supportEmail: 'portfolio@example.test',
+          kind: 'opportunity', ...schedule, streams: [{ id: stream, revision: 1 }],
           title: { en: `${streamEn} call · Round ${j}`, fr: `Appel – ${streamFr} · Cycle ${j}` },
         } })
       }
@@ -63,19 +64,15 @@ export async function seedLargeCatalogue(adminUrl: string | undefined, portalUrl
     await portal.query(`INSERT INTO business.funding_records (agency_id,id,revision,record)
       SELECT $1, record->>'id', 1, record FROM jsonb_array_elements($2::jsonb) AS record`, [agency, JSON.stringify(records)])
     const contexts = records.filter(item => item.kind === 'agreement').map(item => ({
-      id: item.id, context: { kind: item.kind, agreementRevision: 1, ...schedule, streamId: item.parentId, proponentIds: ['test-proponent'] },
+      id: item.id, context: { kind: item.kind, agreementRevision: 1, ...schedule, streamId: item.parentId },
     }))
-    await portal.query(`INSERT INTO business.opportunities (agency_id,revision,id,context)
-      SELECT $1, 1, id, context FROM jsonb_to_recordset($2::jsonb) AS items(id text, context jsonb)`, [agency, JSON.stringify(opportunities)])
+    await portal.query(`SELECT business.append_opportunity($1, id, 1, context)
+      FROM jsonb_to_recordset($2::jsonb) AS items(id text, context jsonb)`, [agency, JSON.stringify(opportunities)])
     await portal.query(`INSERT INTO business.contexts (agency_id,revision,context_id,context)
       SELECT $1, 1, id, context FROM jsonb_to_recordset($2::jsonb) AS items(id text, context jsonb)`, [agency, JSON.stringify(contexts)])
     await portal.query(`INSERT INTO portal_organization (id,name)
       SELECT $1 || '-' || i, (ARRAY['Community Society','Training Cooperative','Public Library','Regional Arts Council'])[1 + (i - 1) % 4]
         || ' · District ' || lpad(i::text, 3, '0') FROM generate_series(1, 520) AS i`, [fixture])
-    await portal.query(`INSERT INTO business.links
-      (agency_id,link_id,revision,context_id,organization_id,proponent_id,active)
-      SELECT $1, 'link-' || i, 1, 'program-119-stream-2-agreement-7', $2 || '-' || i, 'test-proponent', true
-      FROM generate_series(1, 30) AS i`, [agency, fixture])
     return { agency, organizationFixture: fixture }
   } finally {
     await Promise.all([admin.end(), portal.end()])

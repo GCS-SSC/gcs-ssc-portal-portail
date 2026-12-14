@@ -9,7 +9,7 @@
 
 ## Scope and history
 
-The approved 2026-11-11 demo established agency delegation, funding setup, forms and organization links. [Historical verification](delivery-status.md) describes that simulation. The manual-only runtime uses [PostgreSQL state](admin-state.md). The former external setup is [deferred](../deferred.md). Staff provisioning remains root-only. Portal setup is unavailable in the current workspace.
+The approved 2026-11-11 demo established agency delegation, funding setup, forms and organization links. The later [shared directory request](admin-funding.md#direct-publication-to-portal-organizations) supersedes the organization linking workflow. [Historical verification](delivery-status.md) describes that simulation. The manual-only runtime uses [PostgreSQL state](admin-state.md). The former external setup is [deferred](../deferred.md). Staff provisioning remains root-only. Portal setup is unavailable in the current workspace.
 
 ## Production Access workspace
 
@@ -36,3 +36,11 @@ After sign-in, staff land on Home and see cards for their authorized funding age
 Funding pages require an explicit authorized agency reference. Direct entry with a valid reference restores that agency, while missing or invalid references offer a path back to Home. The header search slot displays the selected agency’s full name on desktop and acronym on mobile in a bordered label beside a Change link to Home. Choosing a different card starts a separate agency context. The picker and header change no business data.
 
 Each agency has a shared acronym of 1 to 24 characters and a full name in each interface language. Root administrators provide the acronym when creating an agency. The Admin profile returns it to authorized users. The cards link on the acronym and show the localized full name. Cards share a height and wrap long names at narrow widths.
+
+## Opportunity entry and summary
+
+Acceptance cases from [OP-1 through OP-3](funding-opportunity-setup.md#1-open-and-manage-an-opportunity) apply to staff in an authorized agency.
+
+- From Workspace or Funding, open Opportunities, filter, page and follow a title. Direct entry and reload at `/en/opportunities` or `/fr/appels-de-propositions` with agency and opportunity Sqids restore the localized overview. Reject raw, repeated, wrong-kind and unavailable identities. Return to the same filters and page, focusing the originating result when present.
+- Editors, agency administrators and root can add bilingual names, a unique agency reference, applicant support email and streams grouped by program. With no streams, follow Funding to create one. Cancel leaves data unchanged. Invalid or duplicate input retains the draft for retry. Save opens one persisted opportunity across all selections without requiring dates. Summary changes preserve its identity, schedule and listing information.
+- Readers can inspect summary, listing, application, audience and reports. Only root can follow the agency-wide roles link. Section and task queries restore work after reload. Return from eligibility to application, from sections to overview and from overview to the catalogue. Failed reads offer retry. Verify keyboard focus, narrow layouts and both languages.

@@ -8,73 +8,51 @@ import AdminRequestError from './AdminRequestError.vue'
 import { fundingCopy } from '~/locales/funding'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ section: 'home' | 'configuration' | 'access-log' | 'audit' | 'access' | 'funding' | 'opportunities' | 'organizations' | 'forms' | 'unavailable' }>()
+const props = defineProps<{ section: 'home' | 'configuration' | 'access-log' | 'audit' | 'access' | 'funding' | 'opportunities' | 'forms' | 'unavailable' }>()
 const { locale, t, localePath } = useLocale()
 const route = useRoute()
 const { profile } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const agencies = computed(() => profile.value?.agencies ?? [])
 const agency = useFundingAgency()
-const fundingTasks = ['funding', 'opportunities', 'organizations', 'forms'] as const
+const fundingTasks = ['funding', 'opportunities'] as const
 const fundingLabels = computed(() => ({
   funding: copy.value.fundingCatalogueTitle,
   opportunities: t('opportunities'),
-  organizations: copy.value.organizationLinks,
-  forms: t('forms'),
 }))
-function agencyDestination(path: string, view?: 'catalogue') {
+function agencyDestination(path: string) {
   const query = new URLSearchParams()
   if (agency.value) query.set('agency', agency.value.id)
-  if (view) query.set('view', view)
+  if (path === '/funding') query.set('view', 'catalogue')
   return localePath(query.size ? path + '?' + query : path)
 }
 const fundingLinks = computed(() => fundingTasks.map(task => ({
   label: fundingLabels.value[task],
   current: props.section === task,
-  to: agencyDestination('/' + task, task === 'funding' ? 'catalogue' : undefined),
+  to: agencyDestination('/' + task),
 })))
 const opportunityDescription = computed(() => writable.value
   ? copy.value.opportunitiesStart : copy.value.opportunitiesBrowse)
 const workspaceTasks = computed(() => [
-  { title: t('funding'), description: copy.value.fundingStart, to: agencyDestination('/funding', 'catalogue') },
+  { title: t('funding'), description: copy.value.fundingStart, to: agencyDestination('/funding') },
   { title: t('opportunities'), description: opportunityDescription.value, to: agencyDestination('/opportunities') },
-  { title: t('forms'), description: copy.value.formsStart, to: agencyDestination('/forms') },
   { title: t('portalSetup'), description: copy.value.portalSetupUnavailable },
   { title: t('access'), description: profile.value?.isRoot ? copy.value.workspaceAccess : copy.value.workspaceAccessUnavailable,
     to: profile.value?.isRoot ? agencyDestination('/access') : undefined },
-  { title: t('organizations'), description: copy.value.organizationStart, to: agencyDestination('/organizations') },
 ])
-const formView = computed(() => {
-  if (route.query.view === 'other') return 'other'
-  if (route.query.view === 'publish' || route.query.context !== undefined) return 'publish'
-  return 'library'
-})
+const formView = computed(() => route.query.view === 'other' ? 'other' : 'publish')
 const writable = computed(() => Boolean(profile.value?.isRoot) || agency.value?.role === 'administrator' || agency.value?.role === 'editor')
-const formLinks = computed(() => {
-  const query = new URLSearchParams({ agency: agency.value?.id ?? '' })
-  const library = localePath('/forms?' + query)
-  const other = localePath('/forms?' + query + '&view=other')
-  for (const key of ['context']) {
-    const value = route.query[key]
-    if (typeof value === 'string') query.set(key, value)
-  }
-  query.set('view', 'publish')
-  return [
-    { label: copy.value.formLibrary, current: formView.value === 'library', to: library },
-    { label: copy.value.publishToContext, current: formView.value === 'publish', to: localePath('/forms?' + query) },
-    ...(writable.value ? [{ label: copy.value.otherFormsWork, current: formView.value === 'other', to: other }] : []),
-  ]
-})
-const fundingTitle = computed(() => fundingLinks.value.find(item => item.current)?.label ?? '')
+const fundingTitle = computed(() => props.section === 'forms'
+  ? formView.value === 'other' ? copy.value.otherFormsWork : copy.value.streamPublishForms
+  : fundingLinks.value.find(item => item.current)?.label ?? '')
 const fundingDescription = computed(() => {
   if (props.section === 'funding' && !route.query.record) return copy.value.fundingStart
-  if (props.section === 'organizations' && !route.query.context) return copy.value.organizationStart
-  if (props.section === 'forms' && !route.query.context && !route.query.view) return copy.value.formsStart
   return undefined
 })
 const fundingTrail = useFundingBreadcrumbs()
 const streamDetail = computed(() => props.section === 'funding' && fundingTrail.value?.path === route.fullPath && fundingTrail.value.workspace)
-const recordDetail = computed(() => streamDetail.value || (props.section === 'forms' && Boolean(route.params.id))
+const formDetail = computed(() => props.section === 'forms' && Boolean(route.params.id))
+const recordDetail = computed(() => (props.section === 'opportunities' && route.query.opportunity !== undefined) || streamDetail.value || formDetail.value
   || (props.section === 'funding' && route.query.record !== undefined))
 const fundingView = computed(() => props.section === 'funding' ? fundingPage(route.query) : undefined)
 </script>
@@ -118,7 +96,7 @@ const fundingView = computed(() => props.section === 'funding' ? fundingPage(rou
       </div>
       <div class="funding-content">
         <AdminAgencyFiscalYears :key="agency.id" :agency-id="agency.id" :writable="writable"
-          :funding-link="agencyDestination('/funding', 'catalogue')" />
+          :funding-link="agencyDestination('/funding')" />
       </div>
     </div>
     <template v-else>
@@ -144,9 +122,8 @@ const fundingView = computed(() => props.section === 'funding' ? fundingPage(rou
   <template v-else>
     <DemoPageHeading v-if="!recordDetail || !agency" :title="fundingTitle" :description="fundingDescription" />
     <div class="funding-workspace">
-      <div v-if="agency && section !== 'opportunities' && (section !== 'funding' || fundingView === 'detail') && !streamDetail" class="funding-sidebar">
+      <div v-if="agency && fundingView === 'detail' && !streamDetail" class="funding-sidebar">
         <WorkspaceSectionNav :label="copy.fundingWorkspace" :items="fundingLinks" />
-        <WorkspaceSectionNav v-if="section === 'forms'" :label="t('forms')" :items="formLinks" />
       </div>
       <div class="funding-content">
         <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
@@ -170,7 +147,6 @@ const fundingView = computed(() => props.section === 'funding' ? fundingPage(rou
 .unavailable-task { display: inline-flex; align-items: center; min-height: 44px; }
 .funding-workspace { display: grid; gap: var(--gcds-spacing-400); }
 .funding-content { min-inline-size: 0; }
-.funding-sidebar > nav + nav { margin-block-start: var(--gcds-spacing-300); }
 @media (min-width: 64rem) {
   .funding-workspace:has(.funding-sidebar) { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
 }

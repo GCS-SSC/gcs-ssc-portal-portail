@@ -38,3 +38,26 @@ test('Admin publication activity and Portal publication evidence use the same re
   expect(auditRecordReferences('public.admin_access_audit', { action: 'category.create', target_id: '1302' }).target_id)
     .toBe(displayRecordId('category', '1302'))
 })
+
+test.each([
+  'opportunity.save', 'application.save', 'application.publish', 'application.unpublish',
+  'application.export.answers', 'application.export.checks',
+])('%s identifies the opportunity in Admin audit details', (action) => {
+  expect(auditRecordReferences('public.admin_access_audit', { action, target_id: '1312' })).toEqual({
+    action, target_id: displayRecordId('opportunity', '1312'),
+  })
+})
+
+test('application setup audit keys retain the revision alongside agency and opportunity references', () => {
+  expect(auditRecordReferences('business.application_setups', {
+    agency_id: '1301', opportunity_id: '1312', revision: '3',
+  })).toEqual({
+    agency_id: displayRecordId('agency', '1301'), opportunity_id: displayRecordId('opportunity', '1312'), revision: '3',
+  })
+})
+
+test('application starts identify the allocated draft and its publication', () => {
+  expect(auditRecordReferences('business.application_starts', { draft_id: '1314', publication_id: '1313' })).toEqual({
+    draft_id: displayRecordId('draft', '1314'), publication_id: displayRecordId('publication', '1313'),
+  })
+})

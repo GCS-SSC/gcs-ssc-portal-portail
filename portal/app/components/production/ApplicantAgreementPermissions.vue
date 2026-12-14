@@ -10,7 +10,7 @@ const emit = defineEmits<{ saved: [] }>()
 const { locale, t } = usePortalLocale()
 const subjectLabel = useApplicantSubjectLabels()
 const { data, status, load } = useApplicantResource(catalogueApi(props.organization.id, 'agreement'), publicationsSchema)
-const key = (item: { agencyId: string; link: { contextId: string } }) => JSON.stringify([item.agencyId, item.link.contextId])
+const key = (item: { agencyId: string; contextId: string }) => JSON.stringify([item.agencyId, item.contextId])
 const selection = ref('')
 const agreement = computed(() => data.value?.find(item => key(item) === selection.value) ?? data.value?.[0])
 const subjects = ['agreement', 'claim', 'forecast'] as const
@@ -27,7 +27,7 @@ const feedback = ref<'saved' | 'error'>()
 let opener: HTMLElement | undefined
 function roleFor(userId: string, subject: string) {
   return props.organization.grants.find(grant => grant.userId === userId && grant.kind === 'agreement'
-    && grant.agencyId === agreement.value?.agencyId && grant.recordId === agreement.value?.link.contextId
+    && grant.agencyId === agreement.value?.agencyId && grant.recordId === agreement.value?.contextId
     && grant.subject === subject)?.role ?? 'none'
 }
 const columns = computed(() => [
@@ -37,7 +37,7 @@ const columns = computed(() => [
 const rows = computed(() => {
   if (props.organization.role !== 'owner') {
     const grant = props.organization.grants.find(item => item.kind === 'agreement'
-      && item.agencyId === agreement.value?.agencyId && item.recordId === agreement.value?.link.contextId)
+      && item.agencyId === agreement.value?.agencyId && item.recordId === agreement.value?.contextId)
     return [{ id: grant?.userId ?? '', person: props.name, ...Object.fromEntries(subjects.map(subject =>
       [subject, labels.value[grant ? roleFor(grant.userId, subject) : 'none']])) }]
   }
@@ -81,7 +81,7 @@ async function save() {
   try {
     await $fetch(organizationApi(props.organization.id) + '/grants', { method: 'PUT', body: {
       kind: 'agreement', userId, subject, role: role === 'none' ? null : role,
-      agencyId: agreement.value.agencyId, recordId: agreement.value.link.contextId,
+      agencyId: agreement.value.agencyId, recordId: agreement.value.contextId,
     } })
     feedback.value = 'saved'
     emit('saved')
@@ -102,7 +102,7 @@ async function save() {
     <gcds-select select-id="permissions-agreement" name="agreement" :label="t('Select an agreement', 'Sélectionnez une entente')"
       :lang="locale" :value="key(agreement)" :disabled="pending" @gcdsChange="choose">
       <option v-for="item in data" :key="key(item)" :value="key(item)">
-        {{ item.context.title[locale] }} · {{ item.context.agreementNumber ?? displayRecordId('agreement', item.link.contextId) }}
+        {{ item.context.title[locale] }} · {{ item.context.agreementNumber ?? displayRecordId('agreement', item.contextId) }}
       </option>
     </gcds-select>
     <p v-if="feedback === 'saved'" role="status">{{ t('Permissions saved.', 'Permissions enregistrées.') }}</p>

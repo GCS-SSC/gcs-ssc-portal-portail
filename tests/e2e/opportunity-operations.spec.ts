@@ -1,0 +1,174 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
+import { z } from 'zod'
+import { publishedOpportunity } from './helpers/opportunity-operations'
+import { overviewTab } from './helpers/admin-opportunity'
+import { pageUrl } from './helpers/page-url'
+
+const receipt = z.object({ submissionId: z.string() })
+const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name, exact: true })
+const narrow = { width: 375, height: 812 }
+
+async function download(page: Page, label: string) {
+  await expect(button(page, label)).toBeEnabled()
+  const pending = page.waitForEvent('download')
+  await button(page, label).press('Enter')
+  const file = await pending
+  return (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+}
+
+test('RP-1–2 • recover activity and export submitted evidence across pages', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const applicant = await browser.newPage()
+  try {
+    const { overview, reports, review, id, endpoint } = await publishedOpportunity(page, applicant)
+    await page.goto(overview)
+    await overviewTab(page, 'Application activity')
+    const report = page.locator('section.report')
+    const counts = report.locator('dd')
+    await expect(report.locator('dt')).toHaveText(['Started', 'In progress', 'Submitted', 'Completion rate', 'Start requests', 'Withdrawn', 'Cancelled'])
+    await expect(counts).toHaveText(['0', '0', '0', 'No starts', '0', '0', '0'])
+    await expect(report.getByText('All organizations and versions', { exact: true })).toBeVisible()
+    await expect(report.getByText('No applications have been submitted for this opportunity.')).toBeVisible()
+    await expect(button(report, 'View submitted applications')).toBeDisabled()
+    const activation = await applicant.request.post(endpoint + '/drafts', {
+      headers: { origin: new URL(endpoint).origin }, data: {},
+    })
+    await expect(activation).toBeOK()
+    const references: string[] = []
+    for (let index = 1; index <= 21; index++) {
+      const submission = await review('Workshop proposal number ' + index)
+      const result = receipt.parse(await submission.submit())
+      references.push(displayRecordId('submission', result.submissionId))
+    }
+    await review('Private unfinished work')
+    await page.route(reports, route => route.fulfill({ status: 503 }), { times: 1 })
+    await page.reload()
+    await expect(report.getByRole('alert')).toHaveText('Application activity could not be loaded.')
+    await expect(counts).toHaveCount(0)
+    await button(report, 'Retry').press('Enter')
+    await expect(counts).toHaveText(['22', '1', '21', '95.5%', '23', '0', '0'])
+    const explanation = button(report, 'How applications are counted')
+    await explanation.press('Enter')
+    await expect(report.getByText(/Submitted includes applications/)).toBeVisible()
+    await explanation.press('Enter')
+    await expect(report.getByText(/Submitted includes applications/)).toBeHidden()
+    await button(report, 'View submitted applications').press('Enter')
+    await expect(report.getByRole('article')).toHaveCount(20)
+    await expect(report.getByText(/All organizations and versions/)).toBeVisible()
+    await button(report, 'Next page').press('Enter')
+    const first = button(report, 'View application ' + references[0])
+    await first.press('Enter')
+    await expect(report.getByRole('heading', { name: 'Submitted application', exact: true })).toBeFocused()
+    await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
+    await expect(report.getByText('Workshop Society ' + id)).toBeVisible()
+    await button(report, 'Back to submitted applications').press('Enter')
+    await expect(first).toBeVisible()
+    await expect(report.getByText('Page 2')).toBeVisible()
+    const answersLabel = 'Download all answers (CSV)'
+    await page.route(reports + '/export', route => route.fulfill({ status: 503 }), { times: 1 })
+    await button(report, answersLabel).press('Enter')
+    await expect(report.getByRole('alert')).toContainText('Download failed')
+    const answers = await download(page, answersLabel)
+    await expect(report.getByRole('alert')).toHaveCount(0)
+    const checks = await download(page, 'Download application checks (CSV)')
+    expect(answers).toHaveLength(22)
+    expect(checks).toHaveLength(22)
+    expect(checks[0]).toBe('"application","revision","applicationRevision","eligible","legalName","organizationType","registeredAddress","confirmed","amountCents","spendingLocation"')
+    for (const [index, reference] of references.entries()) {
+      const prefix = '"' + reference + '","1",'
+      const row = answers.find(line => line.startsWith(prefix))
+      expect(row).toContain('"update","update","Progress update","État d’avancement"')
+      expect(row).toContain('"""Workshop proposal number ' + (index + 1) + '"""')
+      expect(checks.find(line => line.startsWith(prefix))).toBe(prefix + '"2","true","Workshop Society ' + id + '","Non-profit","12 Example Street, Ottawa","true","250000","Ottawa"')
+    }
+    await button(report, 'Back to overview').press('Enter')
+    await expect(counts).toHaveText(['22', '1', '21', '95.5%', '23', '0', '0'])
+    await page.setViewportSize(narrow)
+    await page.goto(pageUrl(overview, 'fr'))
+    await overviewTab(page, 'Activité des demandes')
+    await button(report, 'Voir les demandes soumises').press('Enter')
+    await expect(report.getByRole('article')).toHaveCount(20)
+    await expect(report.getByText(/Tous les organismes et toutes les versions/)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  } finally {
+    await applicant.close()
+  }
+})
+
+test('PB-3–4 • cancelling preserves intake and pausing protects the draft and prior receipt', async ({ page, browser }) => {
+  test.setTimeout(90_000)
+  const applicant = await browser.newPage({ viewport: narrow })
+  try {
+    const { overview, workspace, review, reopen, endpoint, title, id } = await publishedOpportunity(page, applicant)
+    const submitted = await review('Three library workshops')
+    const original = await submitted.submit()
+    const reference = routeRecordId('submission', receipt.parse(original).submissionId)
+    const pending = await review('Two museum workshops')
+    await page.goto(overview)
+    await overviewTab(page, 'Application')
+    await button(page, 'Manage form').press('Enter')
+    const unpublish = button(page, 'Unpublish to edit · Community Access Society')
+    const dialog = page.getByRole('dialog', { name: 'Unpublish to edit · ' + title.en })
+    const confirm = button(dialog, 'Confirm')
+    const yes = dialog.getByRole('checkbox', { name: 'Yes' })
+    for (const exit of ['No', 'Cancel', 'Escape']) {
+      await unpublish.press('Enter')
+      await expect(dialog.getByText('Community Access Society')).toBeVisible()
+      await expect(dialog.getByText(/will be unable to submit/)).toBeVisible()
+      await expect(confirm).toBeDisabled()
+      await yes.press('Space')
+      await expect(confirm).toBeEnabled()
+      if (exit === 'Escape') await page.keyboard.press('Escape')
+      else await button(dialog, exit).press('Enter')
+      await expect(dialog).toBeHidden()
+      await expect(unpublish).toBeFocused()
+      const publication = await applicant.request.get(endpoint + '/publication')
+      await expect(publication).toBeOK()
+      expect(await publication.json()).toMatchObject({ intakePaused: false })
+    }
+    await unpublish.press('Enter')
+    await expect(confirm).toBeDisabled()
+    await yes.press('Space')
+    await expect(confirm).toBeEnabled()
+    await confirm.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(button(page, 'Review application')).toBeVisible()
+    await page.goto(overview)
+    await overviewTab(page, 'Application')
+    const application = page.locator('.funding-tab-panel')
+    await expect(application.getByText('Draft', { exact: true })).toBeVisible()
+    await expect(button(application, 'Continue setup')).toBeVisible()
+    await button(application, 'Version details').press('Enter')
+    await expect(application.getByText('Last edited', { exact: true })).toBeVisible()
+    await expect(application.locator('gcds-details dd').first()).toHaveText('3')
+    await pending.submit(409)
+    expect(await submitted.submit()).toEqual(original)
+    await applicant.goto(workspace)
+    await expect(applicant.getByText('La réception des demandes est suspendue. Vos brouillons restent accessibles.')).toBeVisible()
+    await applicant.goto(workspace + '&draft=' + pending.draft)
+    await expect(applicant.getByText('La réception des demandes est suspendue. Votre brouillon est enregistré.')).toBeVisible()
+    await expect(applicant.getByText('Two museum workshops')).toBeVisible()
+    await expect(button(applicant, 'Enregistrer le brouillon')).toHaveCount(0)
+    await applicant.goto(workspace + '&submission=' + reference)
+    await expect(applicant.getByRole('heading', { name: 'Soumission reçue' })).toBeVisible()
+    await applicant.reload()
+    await expect(applicant.getByText('Three library workshops')).toBeVisible()
+    await expect(applicant.getByText('Workshop Society ' + id)).toBeVisible()
+    await expect(applicant.getByText('Soumis', { exact: true })).toBeVisible()
+    expect(await applicant.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await reopen()
+    await pending.submit(409)
+    await applicant.goto(workspace + '&draft=' + pending.draft)
+    await expect(applicant.getByRole('textbox', { name: /État d’avancement/ })).toHaveValue('Two museum workshops')
+    await button(applicant, 'Vérifier').press('Enter')
+    await expect(applicant.getByRole('heading', { name: 'Vérifier vos réponses' })).toBeVisible()
+    await button(applicant, 'Soumettre').press('Enter')
+    await expect(applicant.getByRole('heading', { name: 'Soumission reçue' })).toBeVisible()
+    await expect(applicant.getByText('Two museum workshops')).toBeVisible()
+  } finally {
+    await applicant.close()
+  }
+})

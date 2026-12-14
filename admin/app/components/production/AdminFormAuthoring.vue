@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { canonicalPagePath } from '../../../../shared/page-locales'
-import { nanoid } from 'nanoid'
+import AdminFormBuilder from './AdminFormBuilder.vue'
 import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
@@ -10,33 +10,31 @@ import type { ContextRevision, FormRevision } from '~/domain/production'
 import { formsCopy } from '@gcs-ssc-portal-portail/forms/forms-copy'
 import { productionCopy } from '~/locales/production'
 import type { DefinitionIssue, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
-import { FormEditor, FormPreview } from '@gcs-ssc-portal-portail/forms/components'
+import { FormPreview } from '@gcs-ssc-portal-portail/forms/components'
 
-const makeQuestionId = () => `q_${nanoid()}`
 const props = defineProps<{ agencyId: string; formId: string; initial?: FormRevision; context?: ContextRevision; writable: boolean }>()
 const emit = defineEmits<{ saved: [form: FormRevision] }>()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const forms = computed(() => formsCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
-const definition = shallowRef<SurveyDefinition>(props.initial?.definition ?? createFormDefinition())
+const definition = shallowRef<SurveyDefinition>(props.initial?.definition ?? { ...createFormDefinition(), pages: [], questions: [] })
 const revision = ref(props.initial?.revision ?? 0)
 const issues = shallowRef<DefinitionIssue[]>([])
 const preview = shallowRef<SurveyDefinition>()
-const nextQuestionSequence = ref(2)
 const feedback = useTemplateRef<HTMLElement>('feedback')
-const editor = useTemplateRef<InstanceType<typeof FormEditor>>('editor')
+const editor = useTemplateRef<InstanceType<typeof AdminFormBuilder>>('editor')
 const saved = ref(false)
 const years = computed(() => props.context?.context.kind === 'agreement' ? props.context.context.financial : [])
 const year = ref(years.value[0]?.fiscalYearId ?? '')
 const financial = computed(() => years.value.find(item => item.fiscalYearId === year.value)?.balance)
 const savedDefinition = ref(JSON.stringify(definition.value))
-const dirty = computed(() => JSON.stringify(definition.value) !== savedDefinition.value)
+const dirty = computed(() => !!editor.value?.dirty || JSON.stringify(definition.value) !== savedDefinition.value)
 const discardDialog = useTemplateRef<HTMLDialogElement>('discardDialog')
 let decide: ((accepted: boolean) => void) | undefined
 
-function guardDiscard() {
-  if (!dirty.value && !busy.value) return true
+function guardDiscard(changed = dirty.value) {
+  if (!changed && !busy.value) return true
   if (busy.value || decide) return false
   return new Promise<boolean>(resolve => {
     decide = resolve
@@ -117,17 +115,20 @@ async function closePreview() {
     <FormPreview :definition="preview ?? definition" :revision-number="null" :language="locale" />
   </template>
   <template v-else>
-    <gcds-select v-if="years.length > 1" select-id="authoring-fiscal-year" name="fiscal-year" :label="copy.fiscalYear"
-      :lang="locale" :value="year" validate-on="other" @gcdsChange="year = adminInput($event)">
-      <option v-for="item in years" :key="item.fiscalYearId" :value="item.fiscalYearId">{{ item.balance.periodStart }} · {{ displayRecordId('fiscalYear', item.fiscalYearId) }}</option>
-    </gcds-select>
-    <p v-if="!financial">
-      {{ copy.financialFieldPrerequisite }}
-      <NuxtLink :to="localePath('/forms?view=publish&agency=' + encodeURIComponent(agencyId))">{{ copy.chooseFundingRecord }}</NuxtLink>
-    </p>
-    <FormEditor ref="editor" v-model:definition="definition" v-model:next-question-sequence="nextQuestionSequence"
-      :locale="locale" :issues="issues" :financial="financial" :financial-reference="context?.contextId"
-      :saving="busy" :make-question-id="makeQuestionId" @save="save" @preview="openPreview" />
+    <AdminFormBuilder ref="editor" :definition="definition" writable :guard="guardDiscard" :inert="busy"
+      :library="{ issues, financial, financialReference: context?.contextId }"
+      @update="definition = $event; saved = false; issues = []" @save="save" @preview="openPreview">
+      <template #funding>
+        <gcds-select v-if="years.length > 1" select-id="authoring-fiscal-year" name="fiscal-year" :label="copy.fiscalYear"
+          :lang="locale" :value="year" validate-on="other" @gcdsChange="year = adminInput($event)">
+          <option v-for="item in years" :key="item.fiscalYearId" :value="item.fiscalYearId">{{ item.balance.periodStart }} · {{ displayRecordId('fiscalYear', item.fiscalYearId) }}</option>
+        </gcds-select>
+        <p v-if="!financial">
+          {{ copy.financialFieldPrerequisite }}
+          <NuxtLink :to="localePath('/funding?view=catalogue&agency=' + encodeURIComponent(agencyId))">{{ copy.fundingCatalogueTitle }}</NuxtLink>
+        </p>
+      </template>
+    </AdminFormBuilder>
   </template>
   <dialog ref="discardDialog" aria-labelledby="production-discard-title" @cancel.prevent="resolveDiscard(false)">
     <h2 id="production-discard-title">{{ t('discardTitle') }}</h2>

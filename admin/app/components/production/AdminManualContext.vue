@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
 import { agencyBusinessPath, businessContext, productionRevision } from '~/domain/production'
@@ -25,16 +24,15 @@ const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
 const saved = ref(false)
-const draft = reactive({ opensAt: '', closesAt: '', proponentIds: '', agreementNumber: '' })
+const draft = reactive({ opensAt: '', closesAt: '', agreementNumber: '' })
 const budgetId = ref('')
 const configuredBudgets = computed(() => props.budgets.filter(budget => props.fiscalYears.some(year => year.year === budget.fiscalYear)))
 const selectedFiscalYear = computed(() => props.fiscalYears.find(year => year.year === configuredBudgets.value.find(item => item.id === budgetId.value)?.fiscalYear))
-const fields = ['opensAt', 'closesAt', 'proponentIds'] as const
+const fields = ['opensAt', 'closesAt'] as const
 watch(() => props.current?.revision, () => {
   draft.agreementNumber = props.current?.context.kind === 'agreement' ? props.current.context.agreementNumber ?? '' : ''
   draft.opensAt = props.current?.context.opensAt ?? ''
   draft.closesAt = props.current?.context.closesAt ?? ''
-  draft.proponentIds = props.current?.context.proponentIds.map(id => displayRecordId('proponent', id)).join(', ') ?? ''
 }, { immediate: true })
 
 async function submit() {
@@ -54,7 +52,6 @@ async function submit() {
     const context = businessContext.safeParse({
       kind: 'agreement', title: props.record.title, streamId: props.stream.id,
       opensAt: draft.opensAt.trim(), closesAt: draft.closesAt.trim(),
-      proponentIds: draft.proponentIds.split(',').map(value => value.trim()).filter(Boolean).map(value => readRouteId('proponent', value)),
       agreementNumber: draft.agreementNumber.trim() || undefined,
       financial,
     })
@@ -85,7 +82,7 @@ async function submit() {
         :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft.agreementNumber = adminInput($event)" />
       <gcds-input v-for="field in fields" :key="field" :input-id="`context-${field}`" :name="field"
         :label="copy[field]" required
-        :hint="field === 'proponentIds' ? copy.proponentHint : copy.dateHint"
+        :hint="copy.dateHint"
         :value="draft[field]" :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft[field] = adminInput($event)" />
       <gcds-select v-if="configuredBudgets.length" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
         :value="budgetId" :lang="locale" validate-on="other" :disabled="busy" @gcdsChange="budgetId = adminInput($event)">

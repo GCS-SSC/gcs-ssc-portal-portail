@@ -65,10 +65,16 @@ async function seedLayoutDrafts(db: Parameters<Migration['up']>[0]) {
         'project-partners': 'no', 'project-plans': 'Run four workshops at the community centre.',
       } }] : []),
     ]
-    await sql`INSERT INTO business.drafts (id, agency_id, organization_id, context_id, subject, publication_id, revision, answers)
-      VALUES (${draft.id}, ${fixture.agency}, ${fixture.organization}, ${draft.context}, ${draft.subject}, ${draft.context}, 1, ${JSON.stringify(forms)})
+    await sql`INSERT INTO business.drafts (id, agency_id, organization_id, context_id, subject, publication_id, revision, answers, application_checks)
+      VALUES (${draft.id}, ${fixture.agency}, ${fixture.organization}, ${draft.context}, ${draft.subject}, ${draft.context}, 1, ${JSON.stringify(forms)},
+        ${draft.subject === 'application' ? JSON.stringify(workshopChecks) : null})
       ON CONFLICT (id) DO NOTHING`.execute(db)
   }
+}
+
+export const workshopChecks = {
+  eligible: true, legalName: 'Portal Layout Workshop', organizationType: 'Non-profit',
+  registeredAddress: '12 Example Street, Ottawa, ON', confirmed: true, amountCents: 250000, spendingLocation: 'Ottawa',
 }
 
 export function opportunityInformation(closed: boolean) {
@@ -81,6 +87,14 @@ export function opportunityInformation(closed: boolean) {
       ? { id: 'atlantic', title: label('Atlantic Canada', 'Canada atlantique') }
       : { id: 'canada', title: label('Canada-wide', 'À l’échelle du Canada') }],
     funder: { id: 'layout-agency', title: label('Community Learning Office', 'Bureau de l’apprentissage communautaire') },
+    minimumCents: 100000, totalCents: 25000000,
+    eligibility: closed
+      ? label('Atlantic municipalities may apply.', 'Les municipalités de l’Atlantique peuvent présenter une demande.')
+      : label('Canadian non-profit organizations may apply.', 'Les organismes sans but lucratif canadiens peuvent présenter une demande.'),
+    description: label('Run local learning workshops.', 'Organisez des ateliers d’apprentissage locaux.'),
+    relevantDates: label('Apply before the closing date.', 'Présentez votre demande avant la date limite.'),
+    instructions: label('Describe the planned workshops.', 'Décrivez les ateliers prévus.'),
+    links: [{ label: label('Workshop guide', 'Guide des ateliers'), url: 'https://example.test/workshops' }],
     maximumCents: closed ? 7500000 : 5000000,
     objectives: [label('Expand access to local workshops.', 'Élargir l’accès aux ateliers locaux.')],
     support: label('Prepare a workshop schedule.', 'Préparez un calendrier des ateliers.'),
@@ -109,7 +123,7 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
     const financial = subject === 'claim' || subject === 'forecast'
     const question = financial
       ? { id: 'answer', type: subject, label: title, config, required: true }
-      : { id: 'answer', type: 'text', label: label('Project summary', 'Résumé du projet'), required: true, maxLength: 180 }
+      : { id: 'answer', type: 'text', label: label('Project summary', 'Résumé du projet'), required: true, ...(subject === 'application' ? { wordLimit: 300 } : { maxLength: 180 }) }
     return { subject, forms: [{ formId: subject === 'agreement' ? fixture.form : 'layout-' + subject,
       revision: 1, definition: designerSurveySchema.parse({ schemaVersion: 6, title, attachments: { enabled: financial },
         questions: [question, ...(financial ? [supportingDocument] : []), ...(subject === 'claim' ? [progress] : [])],
@@ -157,18 +171,19 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
     opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
   }
   const opportunity = {
+    supportEmail: 'workshops@example.test',
     streams: [{ id: common.streamId, title: common.streamTitle }], opensAt: common.opensAt, closesAt: common.closesAt,
   }
   const records = [
     { id: fixture.agreement, context: { ...common, kind: 'agreement', title: agreementTitle,
-      agreementNumber: 'LAYOUT-2026', proponentIds: ['901'], financial: [{ fiscalYearId: '902', balance: config, lines: [
+      agreementNumber: 'LAYOUT-2026', financial: [{ fiscalYearId: '902', balance: config, lines: [
         { categoryId: 'delivery', subsectionId: 'materials', budgetLineItemId: '905' },
         { categoryId: 'delivery', subsectionId: 'travel', budgetLineItemId: '906' },
       ] }] } },
-    { id: fixture.opportunity, context: { ...opportunity, kind: 'opportunity',
-      title: label('Neighbourhood workshop funding', 'Financement des ateliers de quartier'), information: opportunityInformation(false), proponentIds: [] } },
-    { id: fixture.closedOpportunity, context: { ...opportunity, kind: 'opportunity', closesAt: '2021-01-01T00:00:00Z',
-      title: label('Closed workshop funding', 'Financement fermé des ateliers'), information: opportunityInformation(true), proponentIds: [] } },
+    { id: fixture.opportunity, context: { ...opportunity, businessReference: 'WORKSHOP-OPEN', kind: 'opportunity',
+      title: label('Neighbourhood workshop funding', 'Financement des ateliers de quartier'), information: opportunityInformation(false) } },
+    { id: fixture.closedOpportunity, context: { ...opportunity, businessReference: 'WORKSHOP-CLOSED', kind: 'opportunity', closesAt: '2021-01-01T00:00:00Z',
+      title: label('Closed workshop funding', 'Financement fermé des ateliers'), information: opportunityInformation(true) } },
   ]
   const fundingRecords = [
     { ...common.program, kind: 'program', parentId: null, amountCents: null, description: label('Community programmes', 'Programmes communautaires') },
@@ -178,10 +193,8 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
   await sql`INSERT INTO business.funding_records (agency_id, id, revision, record)
     SELECT ${fixture.agency}, record->>'id', 1, record FROM jsonb_array_elements(${JSON.stringify(fundingRecords)}::jsonb) AS record`.execute(db)
   for (const record of records) {
-    const link = { id: record.id + '-link', revision: 1, contextId: record.id, organizationId: fixture.organization,
-      proponentId: '901', active: true }
     const assigned = bundles.filter(bundle => (bundle.subject === 'application') === (record.context.kind === 'opportunity'))
-    await seedPublication(db, { agencyId: fixture.agency, publicationId: record.id, link, context: record.context, bundles: assigned })
+    await seedPublication(db, { agencyId: fixture.agency, publicationId: record.id, organizationId: fixture.organization, contextId: record.id, context: record.context, bundles: assigned })
 
     const claim = record.id === fixture.agreement
     if (!claim && record.id !== fixture.opportunity) continue
@@ -196,14 +209,19 @@ export async function seedPortalLayouts(db: Parameters<Migration['up']>[0]) {
       await sql`INSERT INTO business.drafts (id, agency_id, organization_id, context_id, subject, publication_id, revision, answers)
         VALUES (${fixture.draft}, ${fixture.agency}, ${fixture.organization}, ${record.id}, 'claim', ${record.id}, 1, ${JSON.stringify(forms)})`.execute(db)
     }
+    if (!claim) {
+      await sql`INSERT INTO business.application_starts (agency_id, organization_id, context_id, publication_id, started_at)
+        VALUES (${fixture.agency}, ${fixture.organization}, ${record.id}, ${record.id}, '2026-11-30T15:00:00Z')`.execute(db)
+    }
     const submissionId = claim ? fixture.receipt : fixture.application
     await sql`INSERT INTO business.submissions
-      (id, agency_id, organization_id, context_id, subject, link_id, link_revision, sequence)
+      (id, agency_id, organization_id, context_id, subject, publication_id, sequence)
       VALUES (${submissionId}, ${fixture.agency}, ${fixture.organization}, ${record.id}, ${subject},
-        ${link.id}, 1, ${claim ? 2 : 0})`.execute(db)
+        ${record.id}, ${claim ? 2 : 0})`.execute(db)
     const receipt = {
       formatVersion: 1, submissionId, revision: 1, organizationId: fixture.organization, agencyId: fixture.agency,
-      subject, publicationId: record.id, contextRevision: 1, link, context: record.context,
+      ...(!claim && { applicationChecks: workshopChecks, eligibility: opportunityInformation(false).eligibility, applicationRevision: 1 }),
+      subject, publicationId: record.id, contextRevision: 1, contextId: record.id, context: record.context,
       submittedAt: '2026-11-30T15:00:00Z', submittedBy: '1311',
       items: [{ formId: pin.formId, itemId: pin.formId, formRevision: 1, definition: pin.definition,
         answers }],

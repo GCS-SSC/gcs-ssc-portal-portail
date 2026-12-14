@@ -1,0 +1,33 @@
+const en = {
+  title: 'Application', review: 'Review application', confirm: 'Confirm', view: 'View', cancel: 'Cancel',
+  complete: 'Complete', pending: 'Incomplete', change: 'Edit eligibility in the listing', back: 'Return to application',
+  reason: 'Applicants confirm their organization details so staff can verify who is applying and assess the funding request.',
+  acknowledge: 'I understand what applicants must provide.', listing: 'Return to listing', edited: 'Last edited',
+  choose: 'Choose a saved form', add: 'Add form', create: 'Create a new form', en: 'Form title in English', fr: 'Form title in French',
+  remove: 'Remove', up: 'Up', down: 'Down', empty: 'No questionnaires selected.', preview: 'Preview application',
+  working: 'Unfinished questionnaire', discard: 'Discard working copy', commit: 'Save revision to library and use it',
+  invalid: 'Complete each section and check the questions before saving a library revision.',
+  unavailable: 'A selected revision is unavailable. Remove it or reload the application.', reload: 'Reload application',
+  ready: 'Complete eligibility and required checks and save at least one questionnaire before publication.',
+  published: 'Form published, listing not live', live: 'Accepting applications', paused: 'Applications paused', scheduled: 'Applications scheduled', closed: 'Applications closed',
+  unpublish: 'Unpublish to edit', warning: 'Applicants from this organization will be unable to submit until you publish the form and listing again. Other organizations keep their versions.',
+  pause: 'Pause applications for this organization?', saved: 'Application saved.', changed: 'The listing eligibility has changed. Unpublish and review the new criteria before publishing again.',
+  limit: 'You can select up to 12 forms.', retry: 'Retry saving the selected revision', draft: 'Save and return to application',
+}
+const fr: typeof en = {
+  title: 'Demande', review: 'Vérifier la demande', confirm: 'Confirmer', view: 'Voir', cancel: 'Annuler',
+  complete: 'Terminé', pending: 'Incomplet', change: 'Modifier l’admissibilité dans l’annonce', back: 'Retour à la demande',
+  reason: 'Les demandeurs confirment les renseignements sur leur organisme pour permettre au personnel de vérifier leur identité et d’évaluer la demande de financement.',
+  acknowledge: 'Je comprends ce que les demandeurs doivent fournir.', listing: 'Retour à l’annonce', edited: 'Dernière modification',
+  choose: 'Choisir un formulaire enregistré', add: 'Ajouter le formulaire', create: 'Créer un formulaire', en: 'Titre du formulaire en anglais', fr: 'Titre du formulaire en français',
+  remove: 'Retirer', up: 'Monter', down: 'Descendre', empty: 'Aucun questionnaire sélectionné.', preview: 'Prévisualiser la demande',
+  working: 'Questionnaire inachevé', discard: 'Supprimer la copie de travail', commit: 'Enregistrer la version dans la bibliothèque et l’utiliser',
+  invalid: 'Terminez chaque section et vérifiez les questions avant d’enregistrer une version dans la bibliothèque.',
+  unavailable: 'Une version sélectionnée est inaccessible. Retirez-la ou rechargez la demande.', reload: 'Recharger la demande',
+  ready: 'Terminez l’admissibilité et les vérifications obligatoires et enregistrez au moins un questionnaire avant la publication.',
+  published: 'Formulaire publié, annonce hors ligne', live: 'Réception des demandes en cours', paused: 'Demandes suspendues', scheduled: 'Réception des demandes prévue', closed: 'Réception des demandes terminée',
+  unpublish: 'Dépublier pour modifier', warning: 'Les demandeurs de cet organisme ne pourront pas présenter de demande avant la republication du formulaire et de l’annonce. Les autres organismes conservent leur version.',
+  pause: 'Suspendre les demandes pour cet organisme?', saved: 'Demande enregistrée.', changed: 'L’admissibilité a changé dans l’annonce. Dépubliez et vérifiez les nouveaux critères avant de publier de nouveau.',
+  limit: 'Vous pouvez sélectionner jusqu’à 12 formulaires.', retry: 'Réessayer d’enregistrer la version sélectionnée', draft: 'Enregistrer et retourner à la demande',
+}
+export const applicationBuilderCopy = { en, fr }

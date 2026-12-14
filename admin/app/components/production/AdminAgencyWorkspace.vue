@@ -1,28 +1,23 @@
 <script setup lang="ts">
 import { readRouteId, displayRecordId } from 'portal-portail-record-ids'
-import FundingResults from '~/components/funding/FundingResults.vue'
 import AdminFormAuthoring from './AdminFormAuthoring.vue'
 import AdminManualFunding from './AdminManualFunding.vue'
-import AdminOrganizationLinks from './AdminOrganizationLinks.vue'
 import AdminPublicationHistory from './AdminPublicationHistory.vue'
 import AdminPublishForms from './AdminPublishForms.vue'
 import AdminOtherForms from './AdminOtherForms.vue'
 import AdminRequestError from './AdminRequestError.vue'
+import { opportunityPath } from '~/domain/opportunityNavigation'
 import { agencyBusinessPath, agencyRecords, productionId } from '~/domain/production'
 import type { AgencyEntry, AgencyRecords, ContextRevision, FormRevision } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
-const props = defineProps<{ agency: AgencyEntry; writable: boolean; section: 'funding' | 'organizations' | 'forms'; formView: 'library' | 'publish' | 'other' }>()
+const props = defineProps<{ agency: AgencyEntry; writable: boolean; section: 'funding' | 'forms'; formView: 'publish' | 'other' }>()
 const { locale, localePath, t } = useLocale()
 const route = useRoute()
 const router = useRouter()
 const copy = computed(() => productionCopy[locale.value])
 const busy = ref(false)
 const failure = ref<ReturnType<typeof adminFailure>>()
-const search = ref('')
-const applied = ref('')
-const kind = ref('')
-const page = ref(1)
 let requestNumber = 0
 const records = shallowRef<AgencyRecords>()
 const recordKey = (item: ContextRevision) => item.contextId
@@ -30,65 +25,25 @@ const record = computed(() => {
   const selected = records.value?.selectedContext
   return selected && selected.contextId === selectedId.value ? selected : undefined
 })
-const links = computed(() => records.value?.links ?? [])
 const publications = computed(() => records.value?.publications ?? [])
 const formId = computed(() => productionId.safeParse(readRouteId('form', route.params.id)).data)
 const form = computed(() => records.value?.forms.find(item => item.formId === formId.value))
 const createFormAction = useAdminAction()
 const selectedId = computed(() => readRouteId('context', route.query.context) || (
   props.section === 'funding' ? readRouteId('record', route.query.record) : undefined))
-const countLabel = computed(() => locale.value === 'fr' ? 'Résultats sur cette page' : 'Results on this page')
-const choosingContext = computed(() => !route.params.id && route.query.context === undefined &&
-  (props.section === 'organizations' || props.section === 'forms' && props.formView === 'publish'))
-const contextTaskPath = computed(() => props.section === 'organizations' ? '/organizations' : '/forms')
 const workspaceHeading = useTemplateRef<HTMLHeadingElement>('workspaceHeading')
-watch([() => props.formView, choosingContext, () => record.value && recordKey(record.value)], async () => {
+watch(record, async () => {
   await nextTick()
   workspaceHeading.value?.focus()
 })
-watch(search, (_value, _previous, onCleanup) => {
-  if (!choosingContext.value) return
-  const timer = setTimeout(() => {
-    if (search.value.trim() !== applied.value) applySearch()
-  }, 250)
-  onCleanup(() => clearTimeout(timer))
-})
-watch([selectedId, applied, kind, page], reload, { immediate: true })
+watch(selectedId, reload, { immediate: true })
 onBeforeUnmount(() => { requestNumber += 1 })
-
-function address(path: string, context?: ContextRevision, create = false, view?: 'publish') {
-  const query = new URLSearchParams({ agency: props.agency.id })
-  if (context) {
-    query.set('context', context.contextId)
-  }
-  if (create) query.set('create', '1')
-  if (view) query.set('view', view)
-  if (path === '/funding') query.set('view', 'catalogue')
-  return localePath(`${path}?${query}`)
-}
-function applySearch() {
-  page.value = 1
-  applied.value = search.value.trim()
-}
-
-function clearStreamFilters() {
-  search.value = ''
-  kind.value = ''
-  applySearch()
-}
-
-function changeKind(event: Event) {
-  page.value = 1
-  kind.value = adminInput(event)
-}
 
 async function reload() {
   const request = ++requestNumber
   busy.value = true
   failure.value = undefined
-  const query = new URLSearchParams({ q: applied.value, page: String(page.value) })
-  if (kind.value) query.set('kind', kind.value)
-  if (props.section === 'funding') query.set('browse', 'none')
+  const query = new URLSearchParams({ browse: 'none' })
   if (typeof selectedId.value === 'string' && selectedId.value) query.set('context', selectedId.value)
   try {
     const data = await adminRequest(agencyBusinessPath(props.agency.id) + '?' + query, agencyRecords)
@@ -102,7 +57,11 @@ async function reload() {
 async function createForm() {
   const selected = record.value
   const id = await createFormAction.run(() => allocateAdminRecordId(props.agency.id))
-  if (id) await router.push(address(`/forms/${id}`, selected, true))
+  if (!id) return
+  const query = new URLSearchParams({ agency: props.agency.id, create: '1' })
+  if (selected) query.set('context', selected.contextId)
+  if (props.formView === 'other') query.set('view', 'other')
+  await router.push(localePath('/forms/' + id + '?' + query))
 }
 function formSaved(saved: FormRevision) {
   if (!records.value) return
@@ -121,87 +80,39 @@ function formSaved(saved: FormRevision) {
         :form-id="formId" :agency-id="agency.id" :context="record" :writable="writable" @saved="formSaved" />
       <template v-else><DemoPageHeading :title="t('forms')" /><AdminRequestError code="missing" /></template>
     </template>
-    <template v-else-if="section === 'organizations' && route.params.id">
-      <AdminRequestError code="missing" />
-      <NuxtLink :to="address('/organizations', record)">{{ t('organizations') }}</NuxtLink>
-    </template>
     <template v-else-if="section !== 'funding'">
-      <template v-if="choosingContext">
-        <h2 ref="workspaceHeading" tabindex="-1">{{ copy.selectContext }}</h2>
-        <p v-if="section === 'forms'">{{ copy.publishStart }}</p>
-        <CatalogueBrowse v-model="search" :locale="locale" search-id="context-search" :search-label="copy.searchFundingRecords"
-          :count-label="countLabel" :filter-label="copy.kind" :groups="[]" :result-count="busy || failure ? undefined : records.contexts.length"
-          @submit="applySearch" @clear="clearStreamFilters">
-          <template #filters>
-            <gcds-select select-id="context-kind" name="context-kind" :label="copy.kind" :lang="locale"
-              :value="kind" validate-on="other" @gcdsChange="changeKind">
-              <option value="">{{ copy.allFundingTypes }}</option>
-              <option value="agreement">{{ copy.agreement }}</option>
-              <option value="opportunity">{{ copy.opportunity }}</option>
-            </gcds-select>
-          </template>
-          <FundingResults :items="records.contexts" :item-key="recordKey" :page="page" :more="records.hasMoreContexts"
-            :label="copy.fundingPages" :empty="applied || kind ? copy.noFundingMatches : copy.noContext" @page="page = $event">
-            <template #default="{ item }">
-              <CatalogueResult :title="item.context.title[locale]" :to="address(contextTaskPath, item)"
-                :description="copy[item.context.kind] + ' · ' + displayRecordId('context', item.contextId)" />
-            </template>
-          </FundingResults>
-        </CatalogueBrowse>
-        <p>{{ copy.contextSetupHint }} <NuxtLink :to="address('/funding')">{{ copy.fundingCatalogueTitle }}</NuxtLink></p>
-      </template>
-      <template v-else-if="section === 'organizations' || formView === 'publish'">
+      <template v-if="formView === 'publish'">
         <h2 v-if="record" ref="workspaceHeading" tabindex="-1">{{ record.context.title[locale] }}</h2>
         <AdminRequestError v-else-if="!busy && !failure" code="missing" />
         <p v-if="record">{{ copy[record.context.kind] }} · {{ displayRecordId('context', record.contextId) }}</p>
-        <p><NuxtLink :to="section === 'forms' ? address('/forms', undefined, false, 'publish') : address('/organizations')">{{ copy.changeContext }}</NuxtLink></p>
-        <template v-if="section === 'organizations' && record">
-          <h3>{{ copy.linkedOrganizations }}</h3>
-          <AdminOrganizationLinks :key="recordKey(record)" :record="record" :agency-id="agency.id" :links="links"
-            :organizations="records.organizations" :writable="writable" @saved="reload" />
-        </template>
+        <p v-if="record?.context.kind === 'agreement'">
+          <NuxtLink :to="localePath('/funding?agency=' + agency.id + '&record=' + record.contextId + '&section=forms')">{{ copy.backToAgreementForms }}</NuxtLink>
+        </p>
+        <p v-if="record?.context.kind === 'opportunity'">
+          <NuxtLink :to="localePath(opportunityPath({ agency: agency.id }, record.contextId, 'publish'))">
+            {{ copy.publish }} · {{ record.context.title[locale] }}
+          </NuxtLink>
+        </p>
         <template v-else-if="record">
           <gcds-button v-if="writable" type="button" button-role="secondary" :lang="locale" :disabled="createFormAction.busy.value"
             @gcdsClick="createForm">{{ copy.newForm }}</gcds-button>
           <AdminRequestError :code="createFormAction.failure.value" />
           <AdminPublishForms v-if="writable" :key="recordKey(record)"
-            :agency-id="agency.id" :record="record" :forms="records.forms" :links="links" :organizations="records.organizations"
+            :agency-id="agency.id" :record="record" :forms="records.forms" :organizations="records.organizations"
             :publications="publications" @published="reload" />
           <AdminPublicationHistory v-if="publications.length" :key="recordKey(record)"
             :entries="publications" :organizations="records.organizations" />
         </template>
       </template>
-      <AdminOtherForms v-else-if="formView === 'other' && writable" :key="agency.id" :agency-id="agency.id" :forms="records.forms" />
-      <template v-else>
-        <div class="section-toolbar">
-          <h2 ref="workspaceHeading" tabindex="-1">{{ copy.formLibrary }}</h2>
-          <gcds-button v-if="writable" type="button" :disabled="createFormAction.busy.value"
-            :lang="locale" @gcdsClick="createForm">{{ copy.newForm }}</gcds-button>
-        </div>
+      <template v-else-if="writable">
+        <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="createFormAction.busy.value"
+          @gcdsClick="createForm">{{ copy.newForm }}</gcds-button>
         <AdminRequestError :code="createFormAction.failure.value" />
-        <p v-if="!records.forms.length">{{ copy.noForms }}</p>
-        <ul v-else class="agency-results">
-          <li v-for="item in records.forms" :key="item.formId">
-            <NuxtLink :to="address(`/forms/${item.formId}`, record)" :lang="locale">{{ item.definition.title[locale] }}</NuxtLink>
-            <p class="result-meta">{{ copy.revision }} {{ item.revision }} · {{ displayRecordId('form', item.formId) }}</p>
-          </li>
-        </ul>
+        <AdminOtherForms :key="agency.id" :agency-id="agency.id" :forms="records.forms" />
       </template>
+      <AdminRequestError v-else code="forbidden" />
     </template>
   </template>
   <AdminManualFunding v-if="section === 'funding'" :agency="agency"
     :writable="writable" :contexts="record ? [record] : records ? [] : undefined" :publication-state="records" @saved="reload" />
 </template>
-
-<style scoped>
-.agency-results { list-style: none; margin: 0; padding: 0; }
-.agency-results > li {
-  border-block-start: 1px solid var(--gcds-border-default);
-  padding-block: var(--gcds-spacing-250);
-}
-.result-meta { font: var(--gcds-font-text-small); color: var(--gcds-text-secondary); margin-block: var(--gcds-spacing-75) 0; }
-.agency-results a { display: inline-flex; align-items: center; min-block-size: 44px; }
-.section-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gcds-spacing-100) var(--gcds-spacing-300); }
-.section-toolbar { justify-content: space-between; margin-block: var(--gcds-spacing-300) var(--gcds-spacing-200); }
-.section-toolbar h2 { margin: 0; }
-</style>

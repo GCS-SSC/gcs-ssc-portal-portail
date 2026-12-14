@@ -2,6 +2,7 @@
 import { displayRecordId } from 'portal-portail-record-ids'
 import { submissionRecordKind, submissionStateLabels, applicantEndpoint, answersByForm, receiptSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantTarget } from '~/domain/applicant-business'
+import ApplicantChecks from './ApplicantChecks.vue'
 import ApplicantFormFields from './ApplicantFormFields.vue'
 import PortalFinancialRecordHeader from './PortalFinancialRecordHeader.vue'
 import SubmissionIndicators from '../../../../shared/components/SubmissionIndicators.vue'
@@ -89,6 +90,7 @@ const answers = computed(() => answersByForm(receipt.value?.items ?? []))
       </div>
       <template v-else>
         <gcds-heading tag="h2">{{ t('Submitted answers', 'Réponses soumises') }}</gcds-heading>
+        <ApplicantChecks v-if="target.subject === 'application' && receipt.applicationChecks" :checks="receipt.applicationChecks" :statement="receipt.eligibility?.[locale]" readonly />
         <ApplicantFormFields :forms="receipt.items" :model-value="answers" readonly />
         <NuxtLink :to="portalPath(workspacePath, { organization: target.organizationId, ...(target.agencyId ? { agency: target.agencyId } : {}) })">
           {{ t('Back to submissions', 'Retour aux dossiers') }}

@@ -17,9 +17,8 @@ function organizationName(id: string) {
   <h2>{{ copy.publicationHistory }}</h2>
   <ul class="production-records">
     <li v-for="item in entries" :key="item.publicationId">
-      <h3>{{ organizationName(item.payload.link.organizationId) }}</h3>
-      <p>{{ displayRecordId('publication', item.publicationId) }}<br>{{ copy.contexts }} · {{ copy.revision }} {{ item.payload.contextRevision }}<br>
-        {{ copy.portalOrganization }} · {{ copy.revision }} {{ item.payload.link.revision }}</p>
+      <h3>{{ organizationName(item.payload.organizationId) }}</h3>
+      <p>{{ displayRecordId('publication', item.publicationId) }}<br>{{ copy.contexts }} · {{ copy.revision }} {{ item.payload.contextRevision }}</p>
       <template v-for="bundle in item.payload.bundles" :key="bundle.subject">
         <h4>{{ copy[bundle.subject] }}</h4>
         <ol>

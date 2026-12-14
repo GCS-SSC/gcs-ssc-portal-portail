@@ -58,6 +58,14 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   const adminHistory = await page.request.get(TEST_ADMIN_ORIGIN + '/v1/audit?source=admin&relation=business.opportunities')
   expect(adminHistory.ok()).toBe(true)
   expect(await adminHistory.json()).toMatchObject({ items: [] })
+  const setupHistory = await page.request.get(TEST_ADMIN_ORIGIN + '/v1/audit?source=admin&relation=business.application_setups')
+  await expect(setupHistory).toBeOK()
+  const setupEvents: { items: Change[] } = await setupHistory.json()
+  expect(setupEvents.items.length).toBeGreaterThan(0)
+  for (const event of setupEvents.items) {
+    expect(event.relation).toBe('business.application_setups')
+    expect(event.after_values ?? event.before_values).toEqual({ revision: expect.stringMatching(/^[1-9]\d*$/) })
+  }
   await page.locator('gcds-input input#audit-search').fill('PORTAL_MEMBERSHIP')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('row', { name: /public\.portal_membership/ }).first()).toBeVisible()

@@ -1,10 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import { bilingualPages, canonicalPagePath, localizedPagePath } from '../../shared/page-locales'
+import { isUnavailableFormsRoute } from '../shared/form-navigation'
 import { fundingPage } from '../app/composables/useFundingBreadcrumbs'
 import { localePathFor } from '../app/locales/common'
 
 describe('Administration shell boundaries', () => {
+  test('retire the agency form list while retaining publication, submissions and form records', () => {
+    for (const path of ['/en/forms', '/fr/formulaires', '/en/forms/']) {
+      const canonical = canonicalPagePath(path)
+      expect(isUnavailableFormsRoute(canonical, {})).toBe(true)
+      expect(isUnavailableFormsRoute(canonical, { view: 'library' })).toBe(true)
+      expect(isUnavailableFormsRoute(canonical, { view: ['other', 'publish'] })).toBe(true)
+      expect(isUnavailableFormsRoute(canonical, { context: 'X-7TA6' })).toBe(false)
+      expect(isUnavailableFormsRoute(canonical, { view: 'publish' })).toBe(true)
+      expect(isUnavailableFormsRoute(canonical, { view: 'publish', context: 'X-4C6E' })).toBe(false)
+      expect(isUnavailableFormsRoute(canonical, { view: 'other' })).toBe(false)
+    }
+    expect(isUnavailableFormsRoute('/forms/M-DEX6', {})).toBe(false)
+    expect(isUnavailableFormsRoute('/funding', {})).toBe(false)
+  })
   test('the agency workspace is the parent of the catalogue and funding record detail', () => {
     expect(fundingPage({ agency: 'G-7TA6' })).toBe('workspace')
     expect(fundingPage({ view: 'catalogue', catalogueSearch: 'parks' })).toBe('catalogue')
@@ -26,14 +41,14 @@ describe('Administration shell boundaries', () => {
     expect(url.hash).toBe('#q_4')
   })
   test('switching languages retains funding filters and the same section heading anchor', () => {
-    const opportunity = '/forms?opportunity=1203'
-    const stream = '/forms?stream=1202'
+    const opportunity = '/opportunities?opportunity=1203'
+    const stream = '/funding?view=catalogue&stream=1202'
     const sectionAnchor = '#section-local-1'
     const opportunityUrl = new URL(localePathFor(opportunity, 'fr'), 'https://admin.example.invalid')
     expect(readRouteId('opportunity', opportunityUrl.searchParams.get('opportunity'))).toBe('1203')
     const streamUrl = new URL(localePathFor(localePathFor(stream + sectionAnchor, 'fr'), 'en'), 'https://admin.example.invalid')
     expect(readRouteId('stream', streamUrl.searchParams.get('stream'))).toBe('1202')
-    expect(streamUrl.pathname).toBe('/en/forms')
+    expect(streamUrl.pathname).toBe('/en/funding')
     expect(streamUrl.searchParams.has('lang')).toBe(false)
     expect(streamUrl.hash).toBe(sectionAnchor)
   })

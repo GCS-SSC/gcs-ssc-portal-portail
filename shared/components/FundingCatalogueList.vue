@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useOpportunityClock } from '../useOpportunityClock'
 import type { LocationQueryRaw } from 'vue-router'
 import { displayRecordId } from 'portal-portail-record-ids'
-import { catalogueFacts, catalogueGroups, isOpportunityOpen, opportunityFilters } from '../opportunityFilters'
+import { catalogueFacts, catalogueGroups, isOpportunityOpen, opportunityDate, opportunityState, opportunityStatus, opportunityFilters } from '../opportunityFilters'
 import type { CatalogueEntry, CatalogueFilter } from '../opportunityFilters'
 
 const props = defineProps<{
@@ -18,27 +19,15 @@ const router = useRouter()
 const isAgreement = computed(() => props.kind === 'agreement')
 const openOnly = computed(() => !isAgreement.value && route.query.availability === 'open')
 const folders = computed(() => [
-  { label: t('All opportunities', 'Toutes les occasions'), current: !openOnly.value, to: { query: { ...route.query, availability: undefined } } },
-  { label: t('Open now', 'Ouvertes maintenant'), current: openOnly.value, to: { query: { ...route.query, availability: 'open' } } },
+  { label: t('All opportunities', 'Toutes les occasions'), current: !openOnly.value, to: { query: { ...route.query, ...(props.pageSize ? { page: undefined } : {}), availability: undefined } } },
+  { label: t('Open now', 'Ouvertes maintenant'), current: openOnly.value, to: { query: { ...route.query, ...(props.pageSize ? { page: undefined } : {}), availability: 'open' } } },
 ])
-const now = ref(Date.now())
-watchEffect(onCleanup => {
-  if (!import.meta.client || isAgreement.value) return
-  let next = Infinity
-  for (const { context } of props.items) {
-    for (const time of [Date.parse(context.opensAt ?? ''), Date.parse(context.closesAt ?? '')]) {
-      if (time > now.value && time < next) next = time
-    }
-  }
-  if (!Number.isFinite(next)) return
-  const timer = setTimeout(() => { now.value = Date.now() }, Math.min(next - Date.now(), 2147483647))
-  onCleanup(() => clearTimeout(timer))
-})
+const now = useOpportunityClock(() => isAgreement.value ? [] : props.items)
 const query = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const keyword = ref(query.value)
 watch(query, value => { if (value !== keyword.value) keyword.value = value })
 const sort = computed(() => route.query.sort === 'closing' || route.query.sort === 'name' ? route.query.sort : isAgreement.value ? 'name' : 'opening')
-const date = (value: string) => new Date(value).toLocaleDateString(locale.value, { dateStyle: 'long', timeZone: 'UTC' })
+const date = (value: string) => !isAgreement.value ? opportunityDate(value, locale.value) : new Date(value).toLocaleDateString(locale.value, { dateStyle: 'long', timeZone: 'UTC' })
 const facets = computed<CatalogueFilter<CatalogueEntry>[]>(() => isAgreement.value ? [
   {
     key: 'program', label: t('Program', 'Programme'),
@@ -102,7 +91,7 @@ const matches = computed(() => {
 })
 let pendingQuery: LocationQueryRaw | undefined
 async function updateQuery(changes: LocationQueryRaw) {
-  const next = { ...pendingQuery ?? router.currentRoute.value.query, ...changes }
+  const next = { ...pendingQuery ?? router.currentRoute.value.query, ...changes, ...(props.pageSize && !('page' in changes) ? { page: undefined } : {}) }
   pendingQuery = next
   try {
     await router.replace({ query: next })
@@ -124,19 +113,17 @@ function clear() {
   keyword.value = ''
   void updateQuery({ q: undefined, sort: undefined, availability: undefined, ...Object.fromEntries(facets.value.map(({ key }) => [key, undefined])) })
 }
-const page = ref(1)
 const pageCount = computed(() => props.pageSize ? Math.max(1, Math.ceil(matches.value.length / props.pageSize)) : 1)
+const page = computed({
+  get() {
+    const value = typeof route.query.page === 'string' ? Number(route.query.page) : 1
+    return Number.isSafeInteger(value) && value > 0 ? Math.min(value, pageCount.value) : 1
+  },
+  set(value: number) { void updateQuery({ page: value > 1 ? String(value) : undefined }) },
+})
 const visibleItems = computed(() => props.pageSize
   ? matches.value.slice((page.value - 1) * props.pageSize, page.value * props.pageSize)
   : matches.value)
-watch(() => route.fullPath, () => { page.value = 1 })
-watch(pageCount, count => { page.value = Math.min(page.value, count) })
-function reveal(id: string) {
-  const index = matches.value.findIndex(item => item.id === id)
-  if (index < 0) clear()
-  else if (props.pageSize) page.value = Math.floor(index / props.pageSize) + 1
-}
-defineExpose({ reveal })
 </script>
 
 <template>
@@ -173,9 +160,9 @@ defineExpose({ reveal })
         ? t('No agreements match your search. Try a different keyword or clear the filters.', 'Aucune entente ne correspond à votre recherche. Essayez un autre mot-clé ou effacez les filtres.')
         : t('No opportunities match your search. Try a different keyword or clear the filters.', 'Aucune occasion ne correspond à votre recherche. Essayez un autre mot-clé ou effacez les filtres.') }}
     </p>
-    <CatalogueResult v-for="item in visibleItems" :key="item.agencyId + '/' + item.id" :title="item.context.title[locale]"
+    <CatalogueResult v-for="item in visibleItems" :key="item.agencyId + '/' + item.id" :data-result="item.reference" :title="item.context.title[locale]"
       :description="item.context.information?.summary?.[locale]" :facts="facts(item)" :to="item.to"
-      :status="!isAgreement && item.context.closesAt && Date.parse(item.context.closesAt) <= now ? t('Closed', 'Fermé') : undefined">
+      :status="!isAgreement && item.context.closesAt ? opportunityStatus(opportunityState(item.context, now), locale) : undefined">
       <slot name="record-actions" :id="item.id" />
     </CatalogueResult>
     <nav v-if="pageCount > 1" class="catalogue-controls" :aria-label="t('Funding results pages', 'Pages de résultats de financement')">

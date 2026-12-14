@@ -25,18 +25,15 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     }],
   }
   const title = { en: 'Financial agreement', fr: 'Entente financière' }
-  const linkId = 'financial-browser-link'
   try {
     const context = { kind: 'agreement', title, streamId: '1307', opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
-      proponentIds: ['1306'], financial: [{ fiscalYearId: '501', balance: config, lines: [
+      financial: [{ fiscalYearId: '501', balance: config, lines: [
         { categoryId: 'community', subsectionId: 'materials', budgetLineItemId: '502' },
       ] }],
     }
     const record = { id: agreementId, title, kind: 'agreement', parentId: '1307', amountCents: null }
     await db.query('INSERT INTO business.funding_records (agency_id, id, revision, record) VALUES ($1,$2,1,$3)', [agencyId, agreementId, record])
     await db.query('INSERT INTO business.contexts (agency_id, revision, context_id, context) VALUES ($1,1,$2,business.pin_agreement($1,$2,$3::jsonb))', [agencyId, agreementId, context])
-    await db.query(`INSERT INTO business.links (agency_id, link_id, revision, context_id, organization_id, proponent_id, active)
-      VALUES ($1,$2,1,$3,'1305','1306',true)`, [agencyId, linkId, agreementId])
     await db.query(`INSERT INTO portal_subject_grant (organization_id, user_id, agency_id, kind, record_id, subject, role)
       VALUES ('1305', '1311', $1, 'agreement', $2, 'claim', 'manager'),
         ('1305', '1311', $1, 'agreement', $2, 'forecast', 'manager')`, [agencyId, agreementId])
@@ -54,7 +51,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await admin.goto(pageUrl(adminOrigin + '/forms?' + new URLSearchParams({
       agency: routeRecordId('agency', agencyId), context: routeRecordId('context', agreementId), view: 'publish',
     })))
-    await admin.locator('gcds-select #publication-link').selectOption(linkId)
+    await admin.locator('gcds-select #publication-organization').selectOption('1305')
     await admin.locator('gcds-select #publication-year-claim').selectOption('501')
     await admin.locator('gcds-select #publication-year-forecast').selectOption('501')
     await admin.getByRole('combobox', { name: 'Forecast cadence' }).selectOption('quarterly')
@@ -70,11 +67,13 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await dialog.getByRole('button', { name: 'Publish financial workflows', exact: true }).click()
     await expect(admin.getByText('Published in Portal.', { exact: true }).first()).toBeVisible()
     await admin.reload()
-    await admin.locator('gcds-select #publication-link').selectOption(linkId)
+    await admin.locator('gcds-select #publication-organization').selectOption('1305')
     await expect(admin.locator('gcds-select #publication-year-claim')).toHaveValue('501')
     await expect(admin.locator('gcds-select #publication-year-forecast')).toHaveValue('501')
     await expect(admin.getByRole('combobox', { name: 'Forecast cadence' })).toHaveValue('quarterly')
     await admin.getByRole('button', { name: 'Create form', exact: true }).click()
+    await admin.getByRole('button', { name: 'Add a new section' }).click()
+    await admin.getByRole('button', { name: 'More field types', exact: true }).click()
     const fieldTypes = admin.getByRole('combobox', { name: 'Type of field to add' })
     await expect(fieldTypes.getByRole('option', { name: 'Claim field' })).toHaveCount(1)
     await expect(fieldTypes.getByRole('option', { name: 'Forecast field' })).toHaveCount(1)
@@ -253,7 +252,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await publisher.goto(pageUrl(adminOrigin + '/forms?' + new URLSearchParams({
       agency: routeRecordId('agency', agencyId), context: routeRecordId('context', agreementId), view: 'publish',
     })))
-    await publisher.locator('gcds-select #publication-link').selectOption(linkId)
+    await publisher.locator('gcds-select #publication-organization').selectOption('1305')
     await publisher.locator('gcds-select #publication-subject').selectOption('claim')
     await publisher.locator('gcds-select #publication-form').selectOption('1308')
     await publisher.getByRole('button', { name: 'Add questionnaire' }).click()
@@ -270,7 +269,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     expect(await publication.json()).toMatchObject({ publicationId: expect.any(String), sequence: expect.any(Number), status: 'published' })
     await expect(publisher.getByText('Published in Portal.', { exact: true }).first()).toBeVisible()
     await publisher.reload()
-    await publisher.locator('gcds-select #publication-link').selectOption(linkId)
+    await publisher.locator('gcds-select #publication-organization').selectOption('1305')
     await expect(publisher.locator('gcds-select #placement-claim-1308')).toHaveValue('before')
     await expect(publisher.locator('gcds-select #placement-forecast-1308')).toHaveValue('before')
   } finally {

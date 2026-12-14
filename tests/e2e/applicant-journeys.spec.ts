@@ -1,3 +1,4 @@
+import { opportunityInformation, workshopChecks } from '../../scripts/testing/portal-layout-fixture'
 import { pageUrl } from './helpers/page-url'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { nanoid } from 'nanoid'
@@ -104,7 +105,14 @@ test('Applicant can open manual application receipts in both languages', async (
   await expect(page.getByRole('heading', { name: 'Submission received' })).toBeVisible()
   await expectNarrowLayout(page)
 
+  await expect(page.getByText(opportunityInformation(false).eligibility.en, { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Required checks', exact: true })).toHaveCount(1)
+  await expect(page.getByText(workshopChecks.registeredAddress, { exact: true })).toBeVisible()
   await page.goto(pageUrl(workspace + '?' + new URLSearchParams({ ...query, lang: 'fr', submission: applicationId })))
+  await expect(page.getByText(opportunityInformation(false).eligibility.fr, { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Vérifications obligatoires', exact: true })).toHaveCount(1)
+  await expect(page.getByText(workshopChecks.registeredAddress, { exact: true })).toBeVisible()
+  await expect(page.getByText('The fictional community workshop was completed.', { exact: true })).toBeVisible()
   await expect(page.getByText('Soumis', { exact: true })).toBeVisible()
   await expectNarrowLayout(page)
   await page.getByRole('link', { name: 'Retour aux dossiers' }).click()
@@ -151,13 +159,14 @@ test('Portal keeps the approved Home and live catalogue UI', async ({ page }) =>
   const filters = main.getByRole('complementary', { name: 'Filtrer les occasions' })
   const choices = [
     'Accès communautaire', 'Organismes sans but lucratif', 'À l’échelle du Canada',
-    'Bureau de l’apprentissage communautaire', /50\s*000\s*\$ ou moins/,
+    'Agence d’accès communautaire', /50\s*000\s*\$ ou moins/,
   ].map(name => filters.getByRole('checkbox', { name, exact: true }))
   for (const choice of choices) {
     await choice.press('Space')
     await expect(choice).toBeChecked()
   }
-  await expect(page).toHaveURL(url => ['stream', 'applicants', 'regions', 'funders', 'amounts'].every(key => url.searchParams.has(key)))
+  await expect(page).toHaveURL(url => ['stream', 'applicants', 'regions', 'amounts'].every(key => url.searchParams.has(key))
+    && url.searchParams.get('funders') === routeRecordId('agency', '1301'))
   await page.reload()
   for (const choice of choices) await expect(choice).toBeChecked()
   await expect(main.getByRole('link', { name: 'Financement de projets communautaires' })).toBeVisible()

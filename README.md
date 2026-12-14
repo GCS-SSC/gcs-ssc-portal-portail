@@ -46,7 +46,7 @@ The manual schema baselines require fresh databases. The managed launcher uses t
 
 A repeat seed restores the shared password for these accounts. For a regular environment, provision the root account with your chosen email and password. [Root provisioning](architecture/production-runtime.md#database-setup)
 
-The seed links Community Access Agency in Admin to Community Access Society in Portal. It publishes a bilingual agreement and progress report the Portal owner can fill in and submit. The managed local launcher applies migrations and loads the fixtures before starting either app:
+The seed publishes a bilingual agreement and progress report from Community Access Agency directly to Community Access Society in Portal. The report is a form the Portal owner can fill in and submit. The managed local launcher applies migrations and loads the fixtures before starting either app:
 
 ```bash
 bun run dev --app admin --port 3003
