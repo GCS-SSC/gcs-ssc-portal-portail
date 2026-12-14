@@ -2,7 +2,7 @@ import { hashPassword } from 'better-auth/crypto'
 import { adminFixturePersonas, adminFixtureStaff, devFixturePassword, portalFixtureMembers, portalFixturePersonas } from '../dev-fixture'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
-import { demoMigration, seedManualCatalogue } from './browser-fixture'
+import { demoMigration, seedManualCatalogue, seedStreamCosts } from './browser-fixture'
 import { seedPortalLayouts } from './portal-layout-fixture'
 import { seedManualFinancialFollowUps } from './manual-financial-follow-up-fixture'
 
@@ -32,6 +32,7 @@ for (const app of ['admin', 'portal'] as const) {
       if (result.rows.length) {
         await demoMigration(app, password).up(db)
       }
+      if (app === 'admin') await seedStreamCosts(db)
       if (local) {
         if (app === 'portal' && !result.rows.length) await seedManualCatalogue(db)
         const hash = await hashPassword(password)

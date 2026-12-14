@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { designerContainers, designerLayout } from '@gcs-ssc-portal-portail/forms/designer-layout'
+import { designerContainers, designerLayout } from '../../shared/forms/designer-layout'
 import { resolveSurvey, surveySchema, validateSurveyAnswers } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 

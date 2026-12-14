@@ -12,6 +12,7 @@ import { body, exact, fail } from './http'
 import { nextSetup } from './application-release'
 import { applicationHead, displaySetup } from './application-store'
 import { pauseApplication } from './authoring'
+import { verifyBudgetStreams } from './budget-streams'
 
 async function opportunity(db: Pick<Pool | PoolClient, 'query'>, agencyId: string, opportunityId: string) {
   const query = sql`SELECT id, revision, context FROM business.resolved_opportunities
@@ -49,6 +50,7 @@ export async function saveApplicationSetup(event: H3Event, agencyId: string, opp
     const next = nextSetup(setup, input, {
       actor: actor.userId, now: new Date().toISOString(), eligibility: source.context.information?.eligibility,
     })
+    if (next.workingDefinition) await verifyBudgetStreams(next.workingDefinition.definition, { agencyId, admin, portal })
     for (const pin of next.forms) {
       const query = sql`SELECT definition FROM business.forms WHERE agency_id=${agencyId}
         AND form_id=${pin.formId} AND revision=${pin.revision}`.compile(portalPublicationReader())

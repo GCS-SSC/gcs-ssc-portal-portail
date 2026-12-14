@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 
 const apiErrorSources = 'packages/gcs-common-api-errors/{index,server/h3}.ts'
 const floors = { lines: 80, statements: 80, functions: 80, branches: 80 }
-const formSources = 'packages/portal-portail-forms/src/{builder,json,money,preview-presentation}.ts'
+const formSources = '{packages/portal-portail-forms/src/{builder,json,money},shared/forms/{preview-presentation,respondent-presentation}}.ts'
 const authorizationSources = 'packages/gcs-common-authorization/src/**/*.ts'
 const authorizationContracts = 'shared/auth/**/*.ts'
 const adminSources = 'admin/app/domain/**/*.ts'

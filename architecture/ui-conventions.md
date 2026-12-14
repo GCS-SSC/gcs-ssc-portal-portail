@@ -13,7 +13,7 @@ Static-demo descriptions below are historical. The current server-only runtime a
 - Admin, Portal and shared views use [WorkspaceTable](../shared/components/WorkspaceTable.vue). Supply the locale, a localized accessible caption, columns and rows. The default list has filtering, sorting and pagination with 10, 25 or 50 rows. Use `mode="plain"` for fixed summaries, inline budget and permissions controls, or server-paged audit results.
 - Give interactive rows a stable `rowKey`. Set `actionsLabel` and supply `#actions="{ row }"` for a non-sortable action column. Omit the label when actions are unavailable. Mark other custom columns `slotted` and use a slot named for the field. The SFC owns GCDS cell placement, caption markup and button spacing.
 - Views own headings, creation actions, dialogs, feedback, permissions and data. Stream sections retain the validated `stateChange` controls by record and section and pass them back through `initialState`. GCDS needs the filter restored after its internal table mounts.
-- `local/no-raw-tables` rejects native tables and direct GCDS tables in both apps and shared UI. Only WorkspaceTable renders the GCDS element. The independently versioned forms package owns its internal Claim and Forecast controls.
+- `local/no-raw-tables` rejects native tables and direct GCDS tables in both apps and shared UI. Only WorkspaceTable renders the GCDS element. The [financial form control](../shared/forms/components/SurveyFinancial.vue) uses plain mode for Claim and Forecast with its own column filters.
 
 ## Portal tables and financial presentation
 

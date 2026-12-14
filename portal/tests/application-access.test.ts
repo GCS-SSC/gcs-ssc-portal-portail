@@ -5,9 +5,26 @@ import { createEvent } from 'h3'
 
 const title = { en: 'Project', fr: 'Projet' }
 const definition = {
-  schemaVersion: 6, title, attachments: { enabled: false },
-  questions: [{ id: 'project', type: 'text', label: title, required: true, maxLength: 180 }],
-  pages: [{ id: 'page', title, questionIds: ['project'], groups: [], branches: [] }],
+  schemaVersion: 6, title, attachments: { enabled: true },
+  questions: [
+    { id: 'project', type: 'text', label: title, required: true, maxLength: 180, wordLimit: 30 },
+    { id: 'sites', type: 'repeat', label: title, required: true },
+    { id: 'proof', type: 'upload', label: title, required: true, accept: ['.pdf'] },
+    { id: 'skipped', type: 'text', label: title, required: true, wordLimit: 30 },
+  ],
+  pages: [{ id: 'page', title, questionIds: ['project'], groups: [], branches: [{
+    when: { match: 'all', conditions: [{ match: 'any', conditions: [
+      { questionId: 'project', operator: 'equals', value: 'Stop' },
+      { questionId: 'project', operator: 'equals', value: 'Arrêt' },
+    ] }] },
+    destination: { kind: 'end', message: { en: 'Stop here.', fr: 'Arrêtez ici.' } },
+  }, {
+    when: { match: 'all', conditions: [{ questionId: 'project', operator: 'equals', value: 'Sample' }] },
+    destination: { kind: 'end' },
+  }] }, {
+    id: 'details', title, questionIds: ['sites'], branches: [], next: { kind: 'end' },
+    groups: [{ id: 'entries', title, repeatFor: 'sites', questionIds: ['proof'], groups: [] }],
+  }, { id: 'unused', title, questionIds: ['skipped'], groups: [], branches: [] }],
 }
 const original = {
   formatVersion: 1, agencyId: '1', publicationId: 'original', contextRevision: 1, applicationRevision: 1,
@@ -112,4 +129,48 @@ test('fresh review after reopening records current terms and original questionna
     applicationRevision: current.applicationRevision, contextRevision: current.contextRevision,
     context: current.context, eligibility: title, items: [{ formRevision: 1, answers: { project: 'Sample' } }],
   })
+})
+
+test('a nested exit blocks direct review and submission even with a previously issued token', async () => {
+  role = 'manager'
+  paused = false
+  const review = await reviewDraft(request({ expectedRevision: 1 }))
+  const previous = draft.answers
+  const evidence = receipt
+  try {
+    draft.answers = [{ formId: '7', answers: { project: 'Arrêt' } }]
+    await expect(reviewDraft(request({ expectedRevision: 1 }))).rejects.toMatchObject({ statusCode: 422 })
+    await expect(submitDraft(request({ expectedRevision: 1, reviewToken: review.reviewToken }))).rejects.toMatchObject({ statusCode: 422 })
+    expect(receipt).toBe(evidence)
+  } finally {
+    draft.answers = previous
+  }
+  expect(await reviewDraft(request({ expectedRevision: 1 }))).toMatchObject({ reviewToken: review.reviewToken })
+})
+
+test('review validates each repeated upload and submission retains only resolved rows and file metadata', async () => {
+  role = 'manager'
+  paused = false
+  const previous = draft.answers
+  const first = { id: 'file', name: 'first.pdf', size: 1, type: 'application/pdf' }
+  const second = { ...first, name: 'second.pdf' }
+  const answers = {
+    project: 'Sites', sites: JSON.stringify([{ id: 'r_a', value: '' }, { id: 'r_b', value: '' }]),
+    'proof@r_a': JSON.stringify([first]),
+  }
+  try {
+    draft.answers = [{ formId: '7', answers }]
+    await expect(reviewDraft(request({ expectedRevision: 1 }))).rejects.toMatchObject({ statusCode: 422 })
+    const valid = { ...answers, 'proof@r_b': JSON.stringify([second]) }
+    const raw = { ...valid, skipped: 'not submitted', 'proof@r_removed': JSON.stringify([first]) }
+    draft.answers = [{ formId: '7', answers: raw }]
+    const review = await reviewDraft(request({ expectedRevision: 1 }))
+    const result = await submitDraft(request({ expectedRevision: 1, reviewToken: review.reviewToken }))
+    expect(result).toMatchObject({ items: [{ attachments: [
+      { ...first, answerId: 'proof@r_a' }, { ...second, answerId: 'proof@r_b' },
+    ] }] })
+    expect(result).toHaveProperty('items.0.answers', valid)
+  } finally {
+    draft.answers = previous
+  }
 })

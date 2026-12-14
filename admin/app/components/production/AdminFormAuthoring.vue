@@ -7,21 +7,23 @@ import { z } from 'zod'
 import { createFormDefinition, validateDefinition } from '@gcs-ssc-portal-portail/forms'
 import { agencyBusinessPath, productionId, productionRevision } from '~/domain/production'
 import type { ContextRevision, FormRevision } from '~/domain/production'
-import { formsCopy } from '@gcs-ssc-portal-portail/forms/forms-copy'
+import { formsCopy } from '../../../../shared/forms/forms-copy'
 import { productionCopy } from '~/locales/production'
 import type { DefinitionIssue, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
-import { FormPreview } from '@gcs-ssc-portal-portail/forms/components'
+import FormPreview from '../../../../shared/forms/components/FormPreview.vue'
 
 const props = defineProps<{ agencyId: string; formId: string; initial?: FormRevision; context?: ContextRevision; writable: boolean }>()
 const emit = defineEmits<{ saved: [form: FormRevision] }>()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const forms = computed(() => formsCopy[locale.value])
-const { busy, failure, run } = useAdminAction()
+const { busy, failure, staleBudget, run } = useAdminAction()
 const definition = shallowRef<SurveyDefinition>(props.initial?.definition ?? { ...createFormDefinition(), pages: [], questions: [] })
 const revision = ref(props.initial?.revision ?? 0)
 const issues = shallowRef<DefinitionIssue[]>([])
 const preview = shallowRef<SurveyDefinition>()
+const previewLanguage = ref(locale.value)
+const previewKey = computed(() => JSON.stringify([revision.value, definition.value]))
 const feedback = useTemplateRef<HTMLElement>('feedback')
 const editor = useTemplateRef<InstanceType<typeof AdminFormBuilder>>('editor')
 const saved = ref(false)
@@ -79,7 +81,7 @@ async function save() {
     `${agencyBusinessPath(props.agencyId)}/forms/${props.formId}`,
     z.object({ formId: productionId, revision: productionRevision }),
     { method: 'PUT', body: { expectedRevision: revision.value, definition: snapshot } },
-  ))
+  ), snapshot)
   if (result) {
     revision.value = result.revision
     savedDefinition.value = beforeSave
@@ -105,18 +107,18 @@ async function closePreview() {
   <DemoPageHeading :title="definition.title[locale]" />
   <p class="form-reference">{{ displayRecordId('form', formId) }}<span v-if="revision"> · {{ copy.revision }} {{ revision }}</span></p>
   <div ref="feedback" tabindex="-1">
-    <AdminRequestError :code="failure" />
+    <AdminRequestError :code="failure" :stale-budget="staleBudget" />
     <p v-if="saved" role="status">{{ copy.formSaved }}</p>
   </div>
-  <template v-if="preview || !writable">
-    <div v-if="writable">
-      <gcds-button button-role="secondary" :lang="locale" @gcdsClick="closePreview">{{ forms.configure }}</gcds-button>
-    </div>
-    <FormPreview :definition="preview ?? definition" :revision-number="null" :language="locale" />
-  </template>
-  <template v-else>
-    <AdminFormBuilder ref="editor" :definition="definition" writable :guard="guardDiscard" :inert="busy"
-      :library="{ issues, financial, financialReference: context?.contextId }"
+  <div v-if="preview && writable">
+    <gcds-button button-role="secondary" :lang="locale" @gcdsClick="closePreview">{{ forms.configure }}</gcds-button>
+  </div>
+  <KeepAlive :key="previewKey">
+    <FormPreview v-if="preview || !writable" v-model:language="previewLanguage" :definition="preview ?? definition" :revision-number="null" />
+  </KeepAlive>
+  <template v-if="!preview && writable">
+    <AdminFormBuilder :agency-id="agencyId" ref="editor" :definition="definition" writable :guard="guardDiscard" :inert="busy"
+      :library="{ agreement: context?.context.kind === 'agreement', issues, financial, financialReference: context?.contextId }"
       @update="definition = $event; saved = false; issues = []" @save="save" @preview="openPreview">
       <template #funding>
         <gcds-select v-if="years.length > 1" select-id="authoring-fiscal-year" name="fiscal-year" :label="copy.fiscalYear"

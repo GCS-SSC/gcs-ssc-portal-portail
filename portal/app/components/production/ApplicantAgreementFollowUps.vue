@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SurveyColumnFilters } from '@gcs-ssc-portal-portail/forms/components'
+import SurveyColumnFilters from '../../../../shared/forms/components/SurveyColumnFilters.vue'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { agreementFollowUpsSchema, useApplicantSubjectLabels } from '~/domain/applicant-business'
 import type { ApplicantPublication } from '~/domain/applicant-business'

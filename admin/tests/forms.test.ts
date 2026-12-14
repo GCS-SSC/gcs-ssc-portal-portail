@@ -6,7 +6,7 @@ import {
   financialMessage, financialPeriods, fieldRuleErrors, moneyCents, parseList, readClaimAnswer, resolveAdvancedSurvey, resolveSurvey, validateAnswers, validateSurveyAnswers,
 } from '@gcs-ssc-portal-portail/forms'
 import type { FinancialIssue, FinancialQuestion, SurveyAnswers, SurveyDefinition, SurveyQuestion } from '@gcs-ssc-portal-portail/forms'
-import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '@gcs-ssc-portal-portail/forms'
+import { financialDisplayMessage, previewRuleMessages, repeatEntryOrdinal } from '../../shared/forms/preview-presentation'
 
 const forecast = (cadence: 'monthly' | 'quarterly', required = true): FinancialQuestion => ({
   type: 'forecast', required, config: sourceConfig(cadence),
@@ -132,7 +132,7 @@ describe('form definition boundaries', () => {
   test('the authoring domain supports multiple pages and rejects field types without editor support', () => {
     const definition = structuredClone(activity)
     definition.questions = definition.questions.map(question => question.id === 'q_1'
-      ? { id: question.id, type: 'number', label: question.label, required: question.required } : question)
+      ? { id: question.id, type: 'list', maxItems: 3, label: question.label, required: question.required } : question)
     expect(validateDefinition(definition).kind).toBe('invalid')
     const paged = structuredClone(activity)
     paged.pages.push({ id: 'extra', title: { en: 'Extra', fr: 'Autre' }, questionIds: [], groups: [], branches: [] })

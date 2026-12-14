@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { opportunityOptionKey } from '../../shared/opportunitySetup'
 import type { ApplicationChecks } from '../../shared/applicationChecks'
 import { displayRecordId } from 'portal-portail-record-ids'
+import { addFormField, designerSurveySchema, newActivityRow, newBudgetRow } from '@gcs-ssc-portal-portail/forms'
 import { nanoid } from 'nanoid'
 import { Pool } from 'pg'
 
@@ -678,12 +679,84 @@ assert.deepEqual(claimReceipt.items[0].balanceContext.lines, budgetYear.lines)
 assert.deepEqual(JSON.parse(claimReceipt.items[0].answers.expenses).rows.map((row: { amount: string }) => row.amount), ['10.25', '2.05'])
 const applicationPublicationId = publicationId + '-application'
 const supplementalForm = formId + '-supplemental'
-await admin.request(agencyPath + '/forms/' + supplementalForm, { method: 'PUT', body: { expectedRevision: 0, definition } })
+let supplementalDefinition = designerSurveySchema.parse(definition)
+for (const type of ['email', 'number', 'table', 'activities', 'budget', 'computed'] as const)
+  supplementalDefinition = addFormField({ definition: supplementalDefinition, type, nextQuestionSequence: 1 }).definition
+const summaryQuestion = supplementalDefinition.questions.find(question => question.type === 'computed')
+assert.ok(summaryQuestion)
+assert.deepEqual(summaryQuestion.sourceIds, ['q_2'])
+summaryQuestion.template = { en: 'Attendance: {{q_2}}', fr: 'Participation : {{q_2}}' }
+const budgetQuestion = supplementalDefinition.questions.find(question => question.type === 'budget')
+assert.ok(budgetQuestion)
+const streamRecords = [
+  ...records, record('601', 'streamCategory', '201'), record('602', 'streamLineItem', '601'),
+  { ...record('603', 'streamCategory', '203'), title: { en: 'RECORD 601', fr: 'DOSSIER 601' } },
+  record('604', 'streamLineItem', '603'),
+]
+const streamCatalogue = await admin.request(cataloguePath, { method: 'PUT', body: {
+  expectedRevision: 2, records: streamRecords,
+} })
+const streamCategoryId = 'category_1x0wqstl3rnkl'
+const streamCosts = {
+  categories: [{ id: streamCategoryId, label: { en: 'Record 601', fr: 'Dossier 601' } }],
+  costItems: ['item_2sq808dke95jd', 'item_2cz0mksoxh0n1'].map((id, index) => ({
+    id, categoryId: streamCategoryId, label: index === 0
+      ? { en: 'Record 602', fr: 'Dossier 602' } : { en: 'Record 604', fr: 'Dossier 604' },
+    calculation: { mode: 'manual' as const, sourceCategoryId: null, percentage: null, allowOverride: false },
+  })),
+}
+budgetQuestion.config = { ...budgetQuestion.config, ...streamCosts, sourceStreamIds: ['203', '201'] }
 const applicationSetupPath = opportunityCollection + '/' + opportunityId + '/application'
+const supplementalPath = agencyPath + '/forms/' + supplementalForm
+const streamDraft = { action: 'save', expectedRevision: 0, contextRevision: 1, forms: [], acknowledged: false }
+for (const changes of [
+  { sourceStreamIds: ['201', '203', '299'] },
+  { categories: streamCosts.categories.map(category => ({ ...category, label: agencyName })) },
+  { costItems: streamCosts.costItems.slice(1) },
+]) {
+  const altered = structuredClone(supplementalDefinition)
+  const question = altered.questions.find(item => item.type === 'budget')
+  assert.ok(question)
+  Object.assign(question.config, changes)
+  const rejectedForm = await admin.request(supplementalPath, { method: 'PUT', status: 422, body: { expectedRevision: 0, definition: altered } })
+  const rejectedSetup = await admin.request(applicationSetupPath, { method: 'PUT', status: 422, body: {
+    ...streamDraft, workingDefinition: { formId: supplementalForm, definition: altered },
+  } })
+  for (const rejection of [rejectedForm, rejectedSetup]) {
+    assert.equal(rejection.data.code, 'VALIDATION_FAILED')
+    assert.equal(rejection.data.details?.[0]?.code, 'BUDGET_STREAMS_CHANGED')
+    assert.equal(rejection.data.details[0].path, `questions.${altered.questions.indexOf(question)}.config.sourceStreamIds`)
+  }
+}
+const incompleteGrant = { ...supplementalDefinition, questions: supplementalDefinition.questions.map(question =>
+  question.type === 'budget' ? { ...question, config: { ...question.config, costItems: [] } } : question) }
+await admin.request(agencyPath + '/forms/' + supplementalForm, { method: 'PUT', status: 422, body: {
+  expectedRevision: 0, definition: incompleteGrant,
+} })
+await admin.request(agencyPath + '/forms/' + supplementalForm, { method: 'PUT', body: {
+  expectedRevision: 0, definition: supplementalDefinition,
+} })
 const opportunityPath = '/v1/business/organizations/' + organization.id + '/opportunities/' + opportunityId
 const applicationForms = [{ formId, revision: 1 }, { formId: supplementalForm, revision: 1 }]
 const setupCommand = { action: 'publish', expectedRevision: 0, contextRevision: 1, forms: applicationForms, acknowledged: true }
 await staff.request(applicationSetupPath, { method: 'PUT', status: 403, body: setupCommand })
+await admin.request(applicationSetupPath, { method: 'PUT', status: 400, body: {
+  ...setupCommand, action: 'save', workingDefinition: { formId: supplementalForm, definition: incompleteGrant },
+} })
+const missingBranch = {
+  when: { match: 'all', conditions: [{ questionId: 'missing', operator: 'answered' }] },
+  destination: { kind: 'end' },
+}
+for (const questionIds of [['update'], ['update', 'missing']]) {
+  const malformed = { ...definition, pages: [{ ...definition.pages[0], questionIds, branches: [missingBranch] }] }
+  await admin.request(applicationSetupPath, { method: 'PUT', status: 400, body: {
+    ...setupCommand, action: 'save', workingDefinition: { formId, definition: malformed },
+  } })
+  await admin.request(agencyPath + '/forms/' + supplementalForm, { method: 'PUT', status: 400, body: {
+    expectedRevision: 1, definition: malformed,
+  } })
+}
+assert.equal((await admin.request(applicationSetupPath)).revision, 0)
 const characterLimitedForm = formId + '-characters'
 await admin.request(agencyPath + '/forms/' + characterLimitedForm, { method: 'PUT', body: {
   expectedRevision: 0, definition: {
@@ -700,9 +773,27 @@ for (const changes of [{ acknowledged: false }, { forms: [] }]) {
 await admin.request(applicationSetupPath, { method: 'PUT', status: 404, body: {
   ...setupCommand, forms: [{ formId, revision: 999 }],
 } })
-const workingSetup = await admin.request(applicationSetupPath, { method: 'PUT', body: {
-  ...setupCommand, action: 'save', acknowledged: false,
+const streamWorking = { formId: supplementalForm, definition: supplementalDefinition }
+const savedStreamSetup = await admin.request(applicationSetupPath, { method: 'PUT', body: {
+  ...streamDraft, workingDefinition: streamWorking,
 } })
+assert.deepEqual(savedStreamSetup.workingDefinition, streamWorking)
+const updatedRecords = streamRecords.filter(item => item.id !== '604')
+await admin.request(cataloguePath, { method: 'PUT', body: {
+  expectedRevision: streamCatalogue.revision, records: updatedRecords,
+} })
+await admin.request(supplementalPath, { method: 'PUT', status: 422, body: {
+  expectedRevision: 1, definition: supplementalDefinition,
+} })
+await admin.request(applicationSetupPath, { method: 'PUT', status: 422, body: {
+  ...streamDraft, expectedRevision: savedStreamSetup.revision, workingDefinition: streamWorking,
+} })
+const unfinished = { formId, definition: { ...definition, questions: [], pages: [{ ...definition.pages[0], questionIds: [] }] } }
+const workingSetup = await admin.request(applicationSetupPath, { method: 'PUT', body: {
+  workingDefinition: unfinished,
+  ...setupCommand, expectedRevision: savedStreamSetup.revision, action: 'save', acknowledged: false,
+} })
+assert.deepEqual(workingSetup.workingDefinition, unfinished)
 assert.deepEqual(await admin.request(applicationSetupPath), workingSetup)
 await admin.request(applicationSetupPath, { method: 'PUT', status: 409, body: setupCommand })
 const releaseCommand = { ...setupCommand, expectedRevision: workingSetup.revision }
@@ -740,6 +831,7 @@ const setApplicationRole = (role: 'viewer' | 'contributor' | 'manager') =>
 await setApplicationRole('viewer')
 await owner.request(opportunityPath + '/publication', { status: 403 })
 const opportunitySnapshot = await applicant.request(opportunityPath + '/publication')
+assert.deepEqual(opportunitySnapshot.bundles[0].forms[1].definition, supplementalDefinition)
 const selectedStreams = [streams[0]!, streams[2]!].map(({ id, title }) => ({ id, title }))
 const adminOpportunities = await admin.request(agencyPath + '?kind=opportunity')
 assert.equal(adminOpportunities.contexts.length, 1)
@@ -773,9 +865,19 @@ await setApplicationRole('contributor')
 const applicationId = (await applicant.request(applicationDrafts, { method: 'POST', body: {} })).id
 const applicationPath = applicationDrafts + '/' + applicationId
 const applicationSubmit = submissionPath(applicationId, { subject: 'application', contextId: opportunityId })
+const workshop = { en: 'Workshop', fr: 'Atelier' }
+const supplementalAnswers = {
+  update: 'A fictional supplemental application form.',
+  q_1: 'workshop@example.org', q_2: '12',
+  q_3: JSON.stringify([{ id: 'r_1', cells: { column_1: 'Room A' } }]),
+  q_4: JSON.stringify({ version: 1, rows: [{ ...newActivityRow('r_1'), name: workshop, description: workshop,
+    expectedResults: workshop, startDate: '2027-01-01', endDate: '2027-01-02' }] }),
+  q_5: JSON.stringify({ version: 1, rows: [{ ...newBudgetRow('r_1', budgetQuestion.config), costItemId: streamCosts.costItems[0]!.id,
+    subsection: 'Venue', description: 'Room rental', totalCost: '20.00', programFunding: '15.00' }] }),
+}
 const applicationAnswers = [
   { formId, answers: { update: 'A fictional funding application.' } },
-  { formId: supplementalForm, answers: { update: 'A fictional supplemental application form.' } },
+  { formId: supplementalForm, answers: supplementalAnswers },
 ]
 const checks: ApplicationChecks = {
   eligible: true, legalName: 'Example, "Community" Association', organizationType: 'Association',
@@ -892,6 +994,8 @@ assert.deepEqual(await applicant.request(opportunityPath + '/submissions'), [app
 assert.deepEqual(applicationReceipt.items.map((item: { answers: { update: string } }) => item.answers.update),
   ['A fictional funding application.', 'A fictional supplemental application form.'])
 assert.deepEqual(applicationReceipt.context.streams, selectedStreams)
+assert.deepEqual(applicationReceipt.items[1].definition, supplementalDefinition)
+assert.deepEqual(applicationReceipt.items[1].answers, supplementalAnswers)
 const submittedActivity = { ...emptyActivity, activations: 1, starts: 1, submitted: 1 }
 assert.deepEqual(await admin.request(reportsPath), submittedActivity)
 const reportRecord = reportList + '/' + applicationReceipt.submissionId
@@ -928,7 +1032,7 @@ assert.deepEqual((await applicant.request(opportunityPath + '/publication')).con
 assert.equal(updatedOpportunity.context.supportEmail, 'updated@example.test')
 assert.equal(updatedOpportunity.context.businessReference, initialOpportunity.businessReference)
 await verifyOpportunityList(admin, updatedOpportunity)
-assert.deepEqual((await admin.request(cataloguePath)).records, records)
+assert.deepEqual((await admin.request(cataloguePath)).records, updatedRecords)
 assert.deepEqual((await applicant.request(opportunityPath + '/publication')).context.streams, selectedStreams)
 const editedOpportunity = (await admin.request(agencyPath + '?context=' + opportunityId)).selectedContext
 assert.equal(editedOpportunity.revision, 2)
@@ -980,7 +1084,7 @@ try {
   assert.equal(storedAgreement.streamRevision, 1)
   assert.deepEqual(storedAgreement.program, { id: program.id, revision: 1 })
   const setup = await adminStorage.query('SELECT records FROM business.manual_funding WHERE agency_id=$1', [agencyId])
-  assert.deepEqual(setup.rows, [{ records: [budgetRecord] }])
+  assert.deepEqual(setup.rows, [{ records: updatedRecords.slice(sharedRecords.length) }])
   const shared = await maintenance.query(
     'SELECT record FROM business.funding_records WHERE agency_id=$1 ORDER BY id', [agencyId],
   )
@@ -1120,7 +1224,7 @@ assert.ok(answersCsv.includes('"contextRevision","applicationRevision","submitte
 assert.ok(answersCsv.includes('"' + applicationReceipt.contextRevision + '","' + applicationReceipt.applicationRevision + '","' + applicationReceipt.submittedAt + '"'))
 assert.ok(checksCsv.includes('"revision","applicationRevision","eligible"'))
 assert.ok(checksCsv.includes('"' + displayRecordId('submission', applicationReceipt.submissionId) + '","1","' + applicationReceipt.applicationRevision + '"'))
-assert.equal(answersCsv.trimEnd().split('\r\n').length, 23)
+assert.equal(answersCsv.trimEnd().split('\r\n').length, 22 + Object.keys(supplementalAnswers).length)
 assert.equal(checksCsv.trimEnd().split('\r\n').length, 22)
 for (const id of [...laterIds, applicationReceipt.submissionId]) {
   const key = '"' + displayRecordId('submission', id) + '","1",'

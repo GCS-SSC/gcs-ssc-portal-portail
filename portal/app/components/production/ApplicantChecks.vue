@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SurveyCurrencyInput } from '@gcs-ssc-portal-portail/forms/components'
+import SurveyCurrencyInput from '../../../../shared/forms/components/SurveyCurrencyInput.vue'
 import { formatMoney } from '@gcs-ssc-portal-portail/forms/money'
 import { applicationCheckErrors } from '../../../../shared/applicationChecks'
 import type { ApplicationChecks } from '../../../../shared/applicationChecks'

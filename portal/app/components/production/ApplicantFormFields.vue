@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
+import SurveyRenderer from '../../../../shared/forms/components/SurveyRenderer.vue'
 import { resolveSurvey, validateAnswers } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyAnswers, SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
-import type { EditorErrorContext } from '@gcs-ssc-portal-portail/forms/useLocalErrorIndex'
+import type { EditorErrorContext } from '../../../../shared/forms/useLocalErrorIndex'
 
 const props = defineProps<{
   forms: readonly { formId: string; definition: SurveyDefinition }[]
@@ -27,7 +27,9 @@ async function moveStep(index: number) {
   selectedId.value = form.formId
   showingProgress.value = !backwards && index > 0
   await nextTick()
-  stepHeading.value?.focus()
+  if (!props.financialSteps) await nextTick()
+  const destination = stepHeading.value ?? renderer.value?.summaryHeading
+  destination?.focus()
 }
 const financialIndex = computed(() => props.forms.findIndex(form => form.definition.questions
   .some(question => question.type === (props.claimEditor ? 'claim' : 'forecast'))))
@@ -41,7 +43,13 @@ const expensesPage = computed(() => {
 })
 const showingProgress = ref(false)
 const claimPage = computed(() => claimEntry.value ? (showingProgress.value ? progressPage.value : expensesPage.value)?.id : undefined)
-defineExpose({ focusHeading: () => stepHeading.value?.focus() })
+const renderer = useTemplateRef('renderer')
+const formErrors = useTemplateRef<HTMLUListElement>('formErrors')
+const errorTitle = computed(() => t('Review the highlighted forms', 'Vérifiez les formulaires indiqués'))
+defineExpose({
+  focusHeading: () => stepHeading.value?.focus(),
+  correctionSummary: () => renderer.value?.summaryHeading ?? formErrors.value,
+})
 async function showProgress(value: boolean) {
   showingProgress.value = value
   await nextTick()
@@ -77,8 +85,8 @@ function errorContext(): EditorErrorContext | null {
 
 <template>
   <gcds-notice v-if="showErrors && errors.length" :lang="locale" notice-role="danger" notice-title-tag="h3"
-    :notice-title="t('Review the highlighted forms', 'Vérifiez les formulaires indiqués')">
-    <ul>
+    :notice-title="errorTitle">
+    <ul ref="formErrors" tabindex="-1" :aria-label="errorTitle">
       <li v-for="form in errors" :key="form.formId">
         <button class="applicant-form-error" type="button" @click="moveStep(forms.indexOf(form))">{{ form.definition.title[locale] }}</button>
       </li>
@@ -114,7 +122,7 @@ function errorContext(): EditorErrorContext | null {
       :notice-title="t('This form ends here', 'Ce formulaire se termine ici')">
       <p>{{ ending[locale] }}</p>
     </gcds-notice>
-    <SurveyRenderer :key="selected.formId" :definition="selected.definition" :locale="locale"
+    <SurveyRenderer ref="renderer" :key="selected.formId" :definition="selected.definition" :locale="locale"
       :forecast-editor="forecastEntry" :claim-editor="Boolean(claimEntry && !showingProgress)" :page-id="claimPage"
       :model-value="answers[selected.formId] ?? empty" :show-errors="showErrors" :error-context="errorContext"
       @update:model-value="change(selected.formId, $event)" />

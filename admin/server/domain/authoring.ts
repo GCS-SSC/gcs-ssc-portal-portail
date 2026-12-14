@@ -15,6 +15,7 @@ import { requireSameOrigin } from '../auth/request'
 import { lock } from '../database/transaction'
 import { readAgencyFiscalYears } from './agency-fiscal-years'
 import { readFundingCatalogue } from './manual-funding'
+import { verifyBudgetStreams } from './budget-streams'
 import { agencyTransaction, portalPublicationReader, portalPublisher } from '../database/portal'
 import { body, exact, fail, id, param, revision, sequence } from './http'
 import { fundingContextPage, latestFundingContexts } from './funding-browse'
@@ -135,11 +136,12 @@ export const saveForm = defineEventHandler(async event => {
   if (validated.kind === 'invalid') fail(422, 'Form definition is invalid', {
     details: validated.issues.map(issue => ({ ...issue, path: issue.path.join('.') })),
   })
-  return agencyTransaction(event, agencyId, async db => {
+  return agencyTransaction(event, agencyId, async (db, admin) => {
     const prior = (await db.query<{ revision: number }>(
       'SELECT revision FROM business.forms WHERE agency_id=$1 AND form_id=$2 ORDER BY revision DESC LIMIT 1', [agencyId, formId],
     )).rows[0]
     if ((prior?.revision ?? 0) !== input.expectedRevision) fail(409, 'Form revision changed')
+    await verifyBudgetStreams(validated.definition, { agencyId, admin, portal: db })
     const next = input.expectedRevision + 1
     await db.query('INSERT INTO business.forms VALUES ($1,$2,$3,$4)',
       [agencyId, formId, next, JSON.stringify(validated.definition)])

@@ -31,6 +31,22 @@ const subject = '/v1/business/organizations/1305/agreements/1304/subjects/agreem
 const publication = await portal(subject + '/publication')
 assert.equal(publication.publicationId, '1302')
 const agency = '/v1/business/agencies/1301'
+type CostRecord = { id: string; kind: string; parentId: string | null; title: { en: string; fr: string } }
+const { records }: { records: CostRecord[] } = await admin(agency + '/catalogue')
+const categories = records.filter(item => item.kind === 'streamCategory')
+assert.ok(!categories.some(item => item.parentId === '1307'))
+for (const [stream, unique] of [
+  ['1708', { en: 'Vehicle rental', fr: 'Location de véhicule' }],
+  ['1709', { en: 'Room rental', fr: 'Location de salle' }],
+] as const) {
+  const category = categories.find(item => item.parentId === stream)
+  assert.ok(category, 'Missing cost category for stream ' + stream)
+  assert.deepEqual(category.title, { en: 'Outreach events', fr: 'Activités de sensibilisation' })
+  const lines = records.filter(item => item.kind === 'streamLineItem' && item.parentId === category.id)
+  assert.deepEqual(new Set(lines.map(item => item.title)), new Set([
+    { en: 'Printing', fr: 'Impression' }, unique,
+  ]))
+}
 const opportunities = await admin(agency + '/opportunities')
 const application = await portal('/v1/business/organizations/1305/opportunities/1312/publication')
 assert.equal(application.publicationId, '1313')

@@ -1,6 +1,6 @@
 # Portal form designer proposals
 
-This historical proposal records the approved simulation. External mappings are [deferred](../deferred.md). See [Admin forms](admin-forms.md) and [Portal forms](portal-forms.md) for the implementation and scope of the financial workflows.
+This historical proposal records the [approved simulation](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/7a19de6f-5d84-4bdf-bf8e-26e72d9dbf5f). The [production implementation](t3-thread://v2/04368736-a954-4023-bd37-4fdf366baed8/10f66817-cccb-4b57-99c0-d665e211fff1) moved reusable form logic into the [forms package](../packages/portal-portail-forms/README.md). External mappings are [deferred](../deferred.md). See [Admin forms](admin-forms.md) and [Portal forms](portal-forms.md) for the implementation and scope of the financial workflows.
 
 ## Fields and layout
 
@@ -49,15 +49,17 @@ The interaction references are [Qualtrics Survey Flow](https://www.qualtrics.com
 
 ## Production handoff
 
-- Nested conditions and per-rule bilingual error messages are in scope for the production designer. The schema accepts legacy flat groups and rules without message overrides. Validate the tree and all references on save, import, and publication. Rerun the same visibility, route and validation semantics on the server when submitting against a pinned revision.
+- Nested conditions and per-rule bilingual error messages are in scope for the production designer. See [Admin authoring](admin-forms.md#designer-restoration-acceptance-cases) and [Portal responses](portal-forms.md#respondent-acceptance-cases) for the restoration scope. Validate the tree and all references on save, import, and publication. Rerun the same visibility, route and validation semantics on the server when submitting against a pinned revision.
 - Error messages are plain text. For a field with several failing authored rules, use the first failure in rule order. Ordinary format and static required errors take precedence. A matching conditional-required rule can supply its own message when an otherwise optional answer is missing. Keep stable machine-readable errors independent of the message and locale.
-- Open service decisions include publication and revision ownership, real user and organization permissions, edit-lock recovery, eligibility data and date boundaries, draft ownership and expiry, submission retries, GCS identity and address mapping, and actual file storage and retention. See [app boundaries](app-boundaries.md).
+- [Publication and ownership](implementation-plan.md#publish-context-to-portal), [authorization](portal-permissions.md) and [drafts and retries](portal-state.md#production-submission-lifecycle) follow the PostgreSQL contracts. The simulation’s editor handoff, designer-controlled audience, availability, resume switch and receipt message are outside this restoration. Package JSON transfer utilities do not imply an Admin file workflow. Existing repeats remain in scope, including uploads. [Repeat enhancements and file storage](../deferred.md#form-designer-parity) remain deferred.
 
 ## Deferred items
 
 The [root deferred backlog](../deferred.md#form-designer-parity) owns the remaining GC Forms, Qualtrics, and Microsoft Forms parity items.
 
 ## Try the simulation
+
+These instructions describe the former static demonstration. For the PostgreSQL apps use [Verification](verification.md).
 
 - In Administration, sign in as Camille Roy and open **Community access project** in **Forms → Agreement reporting**. Preview in either language, choose **No** for the early exit, or choose **Yes** to continue. A requested amount over CAD 5,000 combined with **Physical space** or **In person** reveals **Detailed budget**. Enter a proposed start date before January 1, 2027 to see the authored validation message in the preview language. Add a **Supporting documents** entry to test an upload in a repeat. Use a fictional PDF. The demo saves metadata only. For the address, try **123 Example Street, Ottawa, CA, ON, K1A 0B1**, phone **613-555-0100**, and fictional riding ID **35001**. For contact, use **Jamie Example**, **Project lead / Responsable du projet**, and **jamie@example.test**.
 - Open **Form file and editing access** to export the definition, import it as a new draft, or hand editing to Éloïse Martin. Sign in as Éloïse to test the editor handoff, release, and take-up.

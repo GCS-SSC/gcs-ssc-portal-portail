@@ -99,10 +99,6 @@
       "dependencies": {
         "zod": "4.6.7",
       },
-      "peerDependencies": {
-        "@gcds-core/components": "1.7.0",
-        "vue": "^3.5.0",
-      },
     },
     "packages/portal-portail-record-ids": {
       "name": "portal-portail-record-ids",

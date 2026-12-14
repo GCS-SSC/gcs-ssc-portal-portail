@@ -73,7 +73,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await expect(admin.getByRole('combobox', { name: 'Forecast cadence' })).toHaveValue('quarterly')
     await admin.getByRole('button', { name: 'Create form', exact: true }).click()
     await admin.getByRole('button', { name: 'Add a new section' }).click()
-    await admin.getByRole('button', { name: 'More field types', exact: true }).click()
+    await admin.getByRole('button', { name: 'Financial fields', exact: true }).click()
     const fieldTypes = admin.getByRole('combobox', { name: 'Type of field to add' })
     await expect(fieldTypes.getByRole('option', { name: 'Claim field' })).toHaveCount(1)
     await expect(fieldTypes.getByRole('option', { name: 'Forecast field' })).toHaveCount(1)

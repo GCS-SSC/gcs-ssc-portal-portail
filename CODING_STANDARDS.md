@@ -5,7 +5,7 @@ Use the [agent guide](AGENTS.md) for repository workflow and the [architecture i
 ## Workspace and runtime ownership
 
 - Admin and Portal own their routes, server modules, shells, fixtures, and builds. Publish through the restricted Portal database role. Import workspace packages through their exported entry points. Keep builds independent of sibling checkouts. [App boundaries](architecture/app-boundaries.md)
-- Keep shared presentation helpers and browser-safe authorization contracts in root `shared/`. Import form controls and schema utilities from the [forms package](packages/portal-portail-forms/README.md). Keep the package portable with explicit Vue imports and local dependencies. Keep state, fixtures, and credentials with their owners.
+- Keep shared presentation helpers and browser-safe authorization contracts in root `shared/`. Import Vue form controls and presentation helpers explicitly from [shared forms](shared/forms/). Use the [forms package](packages/portal-portail-forms/README.md) for schemas, builder operations, resolution, validation and JSON utilities. Keep it independent of Vue, GCDS and app code. Keep state, fixtures, and credentials with their owners.
 - Read credentials in server code and use the documented database roles. Browser code uses public configuration and client SDK entry points. Keep infrastructure secrets, connection strings, authorization policy, and server-only packages out of client imports and serialized config. Keep secrets, credential-bearing request data, and submission answers out of logs. [Production runtime](architecture/production-runtime.md)
 
 ## Authorization and API boundaries

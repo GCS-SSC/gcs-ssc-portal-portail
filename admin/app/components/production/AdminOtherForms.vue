@@ -2,7 +2,7 @@
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { answersSchema, designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
-import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
+import SurveyRenderer from '../../../../shared/forms/components/SurveyRenderer.vue'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { agencyBusinessPath, bilingualName, otherFormCategory, productionId, productionRevision } from '~/domain/production'
 import type { FormRevision } from '~/domain/production'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePreviewLanguage } from '~/domain/opportunityWorkspace'
-import { SurveyRenderer } from '@gcs-ssc-portal-portail/forms/components'
+import SurveyRenderer from '../../../../shared/forms/components/SurveyRenderer.vue'
 import type { ApplicationPreviewSource } from '~/domain/applicationPreview'
 import { applicationPreviewCopy } from '~/locales/applicationPreview'
 import { awardHint, fields, previewRevisions, useApplicationRehearsal } from '~/domain/applicationPreview'
@@ -9,7 +9,7 @@ const props = defineProps<ApplicationPreviewSource & { fromOverview?: boolean }>
 const emit = defineEmits<{ close: [] }>()
 const language = usePreviewLanguage()
 const copy = computed(() => applicationPreviewCopy[language.value])
-const { checks, answers, routes, index, current, denied, errors, attempted, next, back, restart } = useApplicationRehearsal(props)
+const { checks, answers, routes, index, current, ending, denied, errors, attempted, next, back, restart } = useApplicationRehearsal(props)
 const panel = ref<HTMLElement>()
 const heading = ref<HTMLElement>()
 const criteria = computed(() => props.opportunity.context.information?.eligibility?.[language.value] ?? copy.value.missing)
@@ -21,6 +21,7 @@ const options = computed(() => JSON.stringify((['yes', 'no'] as const).map(value
 const title = computed(() => {
   if (!index.value) return copy.value.eligibility
   if (index.value === 1) return copy.value.checks
+  if (ending.value) return copy.value.end
   return current.value?.form.definition.title[language.value] ?? copy.value.review
 })
 
@@ -56,7 +57,7 @@ async function move(action: () => boolean | void) {
 </script>
 
 <template>
-  <section ref="panel" :lang="language" class="application-preview">
+  <form ref="panel" novalidate @submit.prevent.stop="move(next)" :lang="language" class="application-preview">
     <gcds-select select-id="preview-language" name="preview-language" :label="copy.language" :lang="language" :value="language"
       validate-on="other" @gcdsChange="language = adminInput($event) === 'fr' ? 'fr' : 'en'">
       <option value="en" lang="en">English</option>
@@ -91,6 +92,7 @@ async function move(action: () => boolean | void) {
         :definition="current.form.definition" :page-id="current.page.id" :locale="language" :show-errors="attempted" :error-context="errorContext"
         @update:model-value="answers[current.position] = $event" />
     </template>
+    <p v-else-if="ending" class="criteria">{{ ending[language] }}</p>
     <template v-else>
       <p class="criteria">{{ criteria }}</p>
       <dl>
@@ -101,16 +103,15 @@ async function move(action: () => boolean | void) {
       <section v-for="{ form, route } in routes" :key="form.formId">
         <h4>{{ form.definition.title[language] }} · {{ copy.revision }} {{ form.revision }}</h4>
         <SurveyRenderer readonly :model-value="route.answers" :definition="form.definition" :locale="language" />
-        <p v-if="route.ending">{{ route.ending[language] }}</p>
       </section>
     </template>
     <div class="actions">
-      <gcds-button v-if="!denied && (index < 2 || current)" type="button" :lang="language" @gcdsClick="move(next)">{{ copy.next }}</gcds-button>
+      <gcds-button v-if="!denied && (index < 2 || current)" type="submit" :lang="language">{{ copy.next }}</gcds-button>
       <gcds-button v-if="index || denied" type="button" :lang="language" button-role="secondary" @gcdsClick="move(back)">{{ denied ? copy.change : copy.back }}</gcds-button>
       <gcds-button type="button" :lang="language" button-role="secondary" @gcdsClick="move(restart)">{{ copy.restart }}</gcds-button>
       <gcds-button type="button" :lang="language" button-role="secondary" @gcdsClick="emit('close')">{{ fromOverview ? copy.closeOverview : copy.close }}</gcds-button>
     </div>
-  </section>
+  </form>
 </template>
 
 <style scoped>

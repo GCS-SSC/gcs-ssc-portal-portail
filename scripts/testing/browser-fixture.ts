@@ -66,6 +66,29 @@ export async function seedManualCatalogue(db: Parameters<Migration['up']>[0]) {
     ON CONFLICT DO NOTHING`.execute(db)
 }
 
+export async function seedStreamCosts(db: Parameters<Migration['up']>[0]) {
+  const marker = await sql`INSERT INTO migrations.applied (name, checksum) VALUES ('fixtures/stream-costs-v1', 'v1')
+    ON CONFLICT DO NOTHING RETURNING name`.execute(db)
+  if (!marker.rows.length) return
+
+  const category = { en: 'Outreach events', fr: 'Activités de sensibilisation' }
+  const printing = { en: 'Printing', fr: 'Impression' }
+  for (const [stream, parentId, sharedId, uniqueId, title] of [
+    ['1708', '1710', '1711', '1712', { en: 'Vehicle rental', fr: 'Location de véhicule' }],
+    ['1709', '1713', '1714', '1715', { en: 'Room rental', fr: 'Location de salle' }],
+  ] as const) {
+    const costs = [
+      { id: parentId, kind: 'streamCategory', parentId: stream, amountCents: null, title: category },
+      { id: sharedId, kind: 'streamLineItem', parentId, amountCents: null, title: printing },
+      { id: uniqueId, kind: 'streamLineItem', parentId, amountCents: null, title },
+    ]
+    await sql`UPDATE business.manual_funding SET records = records || ${JSON.stringify(costs)}::jsonb, revision = revision + 1
+      WHERE agency_id = ${agencyId} AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(records) item WHERE item->>'id' IN (${parentId}, ${sharedId}, ${uniqueId})
+      )`.execute(db)
+  }
+}
+
 export function demoMigration(app: 'admin' | 'portal', password: string): Migration {
   const { id: identity, email } = fixtureAccounts[app]
   const name = app === 'admin' ? 'Demo Administrator' : 'Demo Applicant'

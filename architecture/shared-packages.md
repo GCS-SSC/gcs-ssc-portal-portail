@@ -25,3 +25,11 @@ Publish changes to the shared repository before pinning them here. Check out the
 ## Lint policy
 
 Portal and Admin use the shared rules through their flat config and supply the paths, import aliases, and authorization policy. New reusable rule implementations and their mechanics tests belong in the shared ESLint plugin. The apps keep their route maps, exceptions, and resolved-config tests. [Plugin options](../packages/gcs-common-lint/README.md)
+
+## Forms package acceptance
+
+The requested package boundary excludes all Vue UI from `@gcs-ssc-portal-portail/forms`. Starting with the package alone, a TypeScript consumer can use the schema, builder operations, resolver, validation, JSON and money utilities with Zod. The [boundary test](../tests/unit/forms-package.test.ts) rejects Vue files, additional dependencies and imports outside package source other than Zod, including Vue, GCDS and host modules.
+
+Admin and Portal import Vue components directly from [shared form components](../shared/forms/components/). The [shared UI modules](../shared/forms/) supply interface copy, entry and designer layouts, error focus, preview feedback and respondent presentation. Admin owns the question wizard and section outline. Moving the UI leaves routes, actions, saved definitions, answers and exits unchanged. The [Admin authoring](admin-forms.md#shared-builder-acceptance-cases) and [Portal respondent](portal-forms.md#respondent-acceptance-cases) journeys cover the assembled screens.
+
+The captured `@stakeholder/survey` grant fields were split between [budget calculations](../packages/portal-portail-forms/src/vendor/grant-totals.ts) and [field descriptions](../shared/forms/vendor/grant-fields.ts). The [original capture hashes](../packages/portal-portail-forms/src/source-provenance.json) record the upstream file before the split. Both the [package](../packages/portal-portail-forms/src/vendor/LICENSE) and [shared UI](../shared/forms/vendor/LICENSE) retain the MIT notice.

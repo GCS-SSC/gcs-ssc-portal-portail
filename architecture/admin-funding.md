@@ -22,6 +22,12 @@ The agency-scoped funding folders endpoint searches and pages programs with nest
 
 Admin funding and Portal opportunities use the same shared catalogue grid, search field, filter sidebar and result cards. Verify the journey by keyboard and at narrow widths, including loading, no matches, retry, paging, direct entry, and breadcrumb return. Browsing makes no persisted changes. Existing route and database authorization checks apply independently of the shared presentation.
 
+## Budget question sources
+
+- For the requested [Budget stream selection](admin-forms.md#budget-stream-acceptance-cases), an authorized form writer chooses streams from the current agency. Read each stream’s cost categories (`streamCategory`) and their child line items (`streamLineItem`). Selecting streams leaves the catalogue and agreement budgets unchanged.
+- Merge categories by normalized English and French names. Merge line items by both normalized names within their merged category. Keep identically named items in distinct categories separate. Exclude unselected streams. Reject unavailable or out-of-scope sources and inconsistent submitted choices on save. Reload current choices and retry or leave without saving. Published definitions and submitted answers retain their snapshots.
+- For the multi-stream edit regression, a form writer editing a Budget question in application setup can deselect and restore streams, clear all selections, exceed 200 items temporarily, switch to manual entry or go Back and return. Restore calculations and cost-sharing ratios by stable item ID within this edit. If a retained calculation loses its source category, show a localized instruction to reselect the source stream and block saving until resolved. Save only current choices. Cancel discards the edit.
+
 ## Organization linking removed
 
 - Per the request to defer linking, staff have no organization linking task, list, editor or actions in either language. The former Admin organizations URLs, including direct entry with agency and context, are unavailable. The candidate lookup and mapping write endpoints are removed. Unrecognized localized sections and unmatched Admin API requests reaching the HTML shell return HTTP 404. No replacement redirects or automatic associations.

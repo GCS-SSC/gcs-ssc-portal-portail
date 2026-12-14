@@ -60,13 +60,17 @@ test('eligibility exit, checks, conditionals, review, back and restart stay loca
   expect(session.answers.value).toEqual([{}])
 })
 
-test('an explicit ending skips later pages and keeps answers separate across selected forms', () => {
+test('an explicit ending stops all questionnaires until Back changes the branch or Restart clears it', () => {
   const source = fixture()
   const definition = source.forms[0]!.definition
   const page = definition.pages[0]!
   definition.pages.push({ ...page, id: 'later', questionIds: ['q_4'], groups: [] })
   page.questionIds = page.questionIds.filter(id => id !== 'q_4')
-  page.next = { kind: 'end', message: { en: 'Done', fr: 'Terminé' } }
+  page.next = { kind: 'end' }
+  page.branches.push({
+    when: { match: 'all', conditions: [{ questionId: 'q_3', operator: 'equals', value: 'yes' }] },
+    destination: { kind: 'end', message: { en: 'Done', fr: 'Terminé' } },
+  })
   source.forms.push({ formId: 'second', revision: 11, definition: structuredClone(activity) })
   const session = useApplicationRehearsal(source)
   Object.assign(session.checks.value, {
@@ -79,10 +83,20 @@ test('an explicit ending skips later pages and keeps answers separate across sel
   expect(session.next()).toBe(true)
   expect(session.routes.value[0]?.route.ending?.fr).toBe('Terminé')
   expect(session.routes.value[0]?.route.answers.q_4).toBeUndefined()
+  expect(session.current.value).toBeUndefined()
+  expect(session.routes.value).toHaveLength(1)
+  expect(session.next()).toBe(false)
+  expect(session.ending.value).toEqual({ en: 'Done', fr: 'Terminé' })
+  session.back()
+  expect(session.current.value?.page.id).toBe('details')
+  expect(session.ending.value).toBeUndefined()
+  session.answers.value[0]!.q_3 = 'no'
+  expect(session.next()).toBe(true)
   expect(session.current.value?.form.revision).toBe(11)
   expect(session.next()).toBe(false)
   session.answers.value[1] = { q_1: 'Second', q_2: 'Details', q_3: 'no' }
   expect(session.next()).toBe(true)
+  expect(session.ending.value).toBeUndefined()
   expect(session.routes.value.map(item => item.route.answers.q_1)).toEqual(['First', 'Second'])
 })
 

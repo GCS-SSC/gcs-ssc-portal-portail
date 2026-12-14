@@ -7,13 +7,41 @@
 Portal loads published forms for the authorized organization from its own database. Admin staff [publish a bundle](implementation-plan.md#publish-context-to-portal) from a configured funding record. Each draft uses its pinned definition.
 
 - Funding requests, Claim and Forecast amounts, and budget money inputs use `SurveyCurrencyInput.vue`. CAD is the default. The schema renderer also passes through the configured currency for existing financial definitions. It interprets separators using the selected language, rounds valid input to cents, and formats it on blur. English repairs a single comma followed by four or more grouping digits. Invalid drafts retain the original text and show a localized error. The Funding workspace omits the redundant summary from older definitions when rendering captured answers.
-- Computed text interpolates declared earlier answer references through the existing runtime. Date editing uses the installed GCDS Date Input in full format, with a localized month selector and ISO answer values. Checkboxes and multiple selection use its grouped Checkboxes control. Tables, activities and budgets compose existing GCDS controls with the survey runtime’s row models and validators.
+- Calculated text follows the [bilingual template contract](admin-forms.md#calculated-text-templates). Date editing uses the installed GCDS Date Input in full format, with a localized month selector and ISO answer values. Checkboxes and multiple selection use its grouped Checkboxes control. Tables, activities and budgets compose existing GCDS controls with the survey runtime’s row models and validators.
 - The Funding editor allows unfinished drafts. Review validates the active definition and shows correction links. Review and receipts use the same renderer in read-only mode. See [submission and retry](portal-state.md#production-submission-lifecycle) and [subject grants](portal-permissions.md).
+
+## Respondent acceptance cases
+
+For the [designer restoration](admin-forms.md#designer-restoration-acceptance-cases), exercise the same published questionnaire as an authorized organization member at `/funding/:id/apply` and `/agreements/:id/forms/:formId`. Start a draft or reopen it on its pinned revision. Check the corresponding Admin previews with identical answers.
+
+- Display bilingual headings and questions in resolved order, including subgroup placement and distinct repeated uploads. Change a controlling answer and recalculate visibility, required state and routing. Follow the first matching branch, otherwise use the configured default or continue in order. Hidden or skipped questions produce no required errors. Go to review ends this questionnaire and permits normal review. End with a message shows the localized exit and stops submission of the bundle without a receipt. Change the answer to recover or leave the form. Questionnaire rules cannot bypass fixed application checks.
+- Save incomplete work, leave and resume. At Review, reject invalid visible answers, including a missing conditionally required value. Show the first applicable localized message and focus the affected control from the correction link. Correct, review, return to edit or submit. Check ordinary No separately from affirmative attestation and zero separately from blank currency.
+- Re-evaluate against the pinned definition on the server. Denied, invalid and early-exit submissions create no receipt. Verify successful submission and [retry, cancellation and history](portal-state.md#production-submission-lifecycle). Reload the immutable definition, answers and attachment metadata after a later author edit. Exercise both languages, keyboard, focus and narrow layouts.
+
+### Funding question types
+
+For the [question table](admin-forms.md#question-type-acceptance-cases), enter either authorized respondent route above with a pinned draft. Reject a malformed email and invalid numbers at Review. Correct them, including zero, and verify Calculated text updates from the earlier answer without an editable value. Add, edit and remove table and activity rows, select configured activity options and enter a budget line against the configured year and cost item. Verify localized labels, amounts and totals. Save and reload in the other language. Check the same data on read-only review, return to edit or submit and reopen the receipt. The denial, retry and exit cases above apply.
+
+### Catalogue regressions
+
+For the [Astra catalogue recheck](admin-forms.md#astra-catalogue-recheck), use the pinned drafts, routes and exits above. Repeat in English and French, including at narrow widths.
+
+- Enter `1.00` for a Number compared with `1`. Verify the equality branch, then change the value and check the alternate route. Remove the last Table row and verify that Not answered matches after save and reload.
+- Select one or more choices and switch languages. Verify the translated wording and option labels in Calculated text during entry, Review and receipt display. Only the source selection IDs persist for these choices.
+- For the Astra multi-stream regression, have an Admin editor select streams with category names that coincide in one language or line names that coincide within a category. In the grouped list, Preview and Portal, append the other language in parentheses only to colliding names. Select each distinct item, save, switch languages and verify the same item IDs and corresponding labels on reload, Review and receipt.
+- Leave a budget cost blank. The summary must distinguish missing cost from zero. Save and resume, enter zero and verify a localized zero total. Clear it and verify the missing state returns.
+- Activate Add activity by keyboard at one row below the limit. When the button disappears, focus must move to the first editable control in the new row. Remove that row and repeat. Complete the activity, save and reopen to verify its values.
+
+### Correction links and focus
+
+For [review case 3](admin-forms.md#forms-review-acceptance-cases), leave required date, attestation, upload, checkbox group, multi-select, address and contact answers blank on the respondent routes above. Include currency and single choice as controls. Attempt Review in English and French. Focus must move to the localized summary. Activate each link with Enter and verify focus reaches the relevant editable control or group. Keep other answers intact. Correct and retry, save an incomplete draft and resume, or leave. Failed Review creates no receipt.
+
+When Review flags multiple questionnaires in a funding application, activate another questionnaire’s error button with Enter or a pointer. Focus the newly displayed correction summary, then follow its link to the answer. The renderer registers controls on mount and publishes corrections in a microtask, so ordinary questionnaires wait for the subsequent render before focusing the summary. Claim and Forecast navigation keeps focus on the step heading. Enter in a single-line answer saves the draft without starting Review. Reload to verify the saved answer.
 
 ## Definitions and runtime
 
-- The [forms package](../packages/portal-portail-forms/README.md) owns the browser-safe schema-v6 runtime and respondent renderer. Portal supplies definitions, answers, record context and persistence.
-- Runtime imports stay inside Portal. The sibling runtime and Administration designer UI are not runtime dependencies.
+- The [forms package](../packages/portal-portail-forms/README.md) owns the browser-safe schema-v6 runtime. The [shared respondent renderer](../shared/forms/components/SurveyRenderer.vue) presents resolved pages and errors. Portal supplies definitions, answers, record context and persistence.
+- Portal owns the route and data controller. Pass `page-id` for one resolved page and `readonly` for captured answers. [Entry layout](../shared/forms/entry-layout.ts) follows resolved order without changing raw answers and retains existing source rows beyond the configured cap. [Error presentation](../shared/forms/error-presentation.ts) derives messages and targets from values. The mounted UI owns DOM focus.
 - Custom form definitions combine ordinary questions, conditional content, repeating groups, Claim and Forecast field types, and attachment metadata.
 - A bundle owns an ordered array of form definitions and one subject. Each form's answer map uses stable question identifiers; financial values remain serialized draft strings.
 - The representative templates exercise the supported types. Supporting every sibling field type is outside this phase.

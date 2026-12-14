@@ -36,6 +36,7 @@ const showErrors = ref(false)
 const saved = ref(false)
 const failure = ref<'conflict' | 'denied' | 'validation' | 'request'>()
 let disposed = false
+const actionError = useTemplateRef<HTMLElement>('actionError')
 const formFields = useTemplateRef('formFields')
 const stageHeading = useTemplateRef<HTMLHeadingElement>('stageHeading')
 const query = computed(() => ({ organization: props.target.organizationId, agency: props.publication.agencyId }))
@@ -148,6 +149,13 @@ async function focusStage() {
   else formFields.value?.focusHeading()
 }
 
+async function focusCorrections() {
+  await nextTick()
+  if (disposed || pending.value || document.activeElement !== document.body) return
+  const summary = formFields.value?.correctionSummary() ?? actionError.value
+  summary?.focus()
+}
+
 async function write(action: 'save' | 'eligibility' | 'review' | 'submit' | 'cancel') {
   if (!draft.value || pending.value || locked.value) return
   if (application.value && action !== 'cancel' && action !== 'eligibility') {
@@ -219,6 +227,7 @@ async function write(action: 'save' | 'eligibility' | 'review' | 'submit' | 'can
     }
   } finally {
     pending.value = false
+    if (action === 'review' && failure.value === 'validation') await focusCorrections()
   }
 }
 
@@ -228,6 +237,7 @@ async function saveAndContinue(form: Pick<ApplicantBundle['forms'][number], 'for
   if (!saved.value) return
   if (Object.keys(validateAnswers(form.definition, answers.value[form.formId] ?? {})).length) {
     showErrors.value = true
+    await focusCorrections()
     return
   }
   showErrors.value = false
@@ -291,7 +301,7 @@ async function reloadDraft() {
     <template v-else>
       <h2 v-if="!financialEditor" ref="stageHeading" tabindex="-1">{{ review ? t('Review your answers', 'Vérifier vos réponses') : t('Draft', 'Brouillon') }}</h2>
       <p v-if="!review && !financialEditor">{{ t('Save your draft to keep a record of your edits. Use this page’s address to return to it.', 'Enregistrez le brouillon pour conserver vos modifications. Utilisez l’adresse de cette page pour y revenir.') }}</p>
-      <gcds-error-message v-if="failure" message-id="draft-action-error" role="alert">
+      <gcds-error-message v-if="failure" ref="actionError" tabindex="-1" message-id="draft-action-error" role="alert">
         <template v-if="application && failure === 'conflict'">{{ t('The draft or opportunity changed. Check whether applications are still open and reload your saved draft.', 'Le brouillon ou la possibilité a changé. Vérifiez si la période de demande est toujours ouverte et rechargez le brouillon enregistré.') }}</template>
         <template v-else-if="failure === 'conflict'">{{ t('The draft, its publication, or a financial balance changed. Review again or open the latest saved draft.', 'Le brouillon, sa publication ou un solde a changé. Vérifiez de nouveau ou ouvrez le dernier brouillon enregistré.') }}</template>
         <template v-else-if="failure === 'denied'">{{ t('You do not have access to complete this action.', 'Vous n’avez pas l’accès nécessaire pour effectuer cette action.') }}</template>

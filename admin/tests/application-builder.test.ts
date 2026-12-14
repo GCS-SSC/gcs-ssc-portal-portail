@@ -104,3 +104,25 @@ test('the tab and builder offer preview only for a complete saved set of questio
   expect(previewAvailable({ forms: [a] }, [{ ...form, definition: { ...definition, pages: [] } }])).toBe(false)
   expect(previewAvailable({ forms: [a], workingDefinition: form }, [form])).toBe(false)
 })
+
+test('working questionnaires enforce references before completion', () => {
+  const draft = createFormDefinition()
+  const page = draft.pages[0]!
+  const accepts = () => workingQuestionnaire.safeParse({ formId: '1', definition: draft }).success
+  expect(accepts()).toBe(true)
+  expect(questionnaireReady(draft)).toBe(false)
+  page.branches.push({
+    when: { match: 'all', conditions: [{ questionId: 'missing', operator: 'answered' }] },
+    destination: { kind: 'end' },
+  })
+  expect(accepts()).toBe(false)
+  page.questionIds.push('missing')
+  expect(accepts()).toBe(false)
+  page.branches = []
+  expect(accepts()).toBe(false)
+  page.questionIds.pop()
+  page.next = { kind: 'page', pageId: page.id }
+  expect(accepts()).toBe(false)
+  delete page.next
+  expect(accepts()).toBe(true)
+})

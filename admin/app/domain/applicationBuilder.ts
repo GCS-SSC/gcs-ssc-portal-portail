@@ -1,4 +1,4 @@
-import { applicationQuestionSchema, designerSurveySchema, validateDefinition } from '@gcs-ssc-portal-portail/forms'
+import { applicationQuestionSchema, designerSurveySchema, validateDefinition, workingApplicationQuestionSchema } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { z } from 'zod'
 import type { AgencyRecords, FormRevision } from './production'
@@ -9,9 +9,8 @@ import type { ApplicationSetup } from './applicationSetup'
 
 export const workingQuestionnaire = z.strictObject({
   formId: productionId,
-  definition: z.strictObject({
-    ...designerSurveySchema.shape,
-    questions: z.array(designerSurveySchema.shape.questions.element).max(200),
+  definition: designerSurveySchema.safeExtend({
+    questions: z.array(workingApplicationQuestionSchema).max(200),
     pages: z.array(designerSurveySchema.shape.pages.element).max(30),
   }),
 })

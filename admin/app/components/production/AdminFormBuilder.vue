@@ -2,22 +2,27 @@
 import { nanoid } from 'nanoid'
 import { maximumFields, nestedGroups } from '@gcs-ssc-portal-portail/forms'
 import AdminFormQuestion from './AdminFormQuestion.vue'
-import { formsCopy } from '@gcs-ssc-portal-portail/forms/forms-copy'
-import { DesignerStructure, FormInspector, FormMessages } from '@gcs-ssc-portal-portail/forms/components'
+import { designerContainers } from '../../../../shared/forms/designer-layout'
+import { formsCopy } from '../../../../shared/forms/forms-copy'
+import DesignerStructure from '../../../../shared/forms/components/DesignerStructure.vue'
+import FormInspector from '../../../../shared/forms/components/FormInspector.vue'
+import FormMessages from '../../../../shared/forms/components/FormMessages.vue'
 import type { DefinitionIssue, FinancialConfig } from '@gcs-ssc-portal-portail/forms'
-import { additionalTypes, addToSection, answerKind, blank, dependency, languages, moveQuestion, moveSection, ordered, pageIds, saveQuestion } from '~/domain/applicationSections'
+import { additionalTypes, addToSection, answerKind, blank, dependency, earlierAnswers, languages, moveQuestion, moveSection, ordered, pageIds, saveQuestion } from '~/domain/applicationSections'
 import type { Definition, Page, Question, SectionAction } from '~/domain/applicationSections'
+import { builderIssues } from '~/domain/builderValidation'
 import { applicationSections } from '~/locales/applicationSections'
 
 const props = defineProps<{
+  agencyId: string
   definition: Definition
   start?: number
   outlineId?: string
   writable: boolean
-  library?: { issues: DefinitionIssue[]; financial?: FinancialConfig; financialReference?: string }
+  library?: { agreement: boolean; issues: DefinitionIssue[]; financial?: FinancialConfig; financialReference?: string }
   guard: (changed: boolean) => boolean | Promise<boolean>
 }>()
-const emit = defineEmits<{ save: [definition: Definition]; cancel: []; update: [definition: Definition]; preview: []; select: [action: SectionAction] }>()
+const emit = defineEmits<{ save: [definition: Definition]; cancel: []; update: [definition: Definition]; preview: []; settings: []; select: [action: SectionAction] }>()
 const { locale } = useLocale()
 const copy = computed(() => applicationSections[locale.value])
 const working = shallowRef(props.definition)
@@ -26,36 +31,89 @@ const active = ref('')
 const page = computed(() => working.value.pages.find(item => item.id === active.value))
 const title = ref(blank())
 const editing = shallowRef<{ question?: Question }>()
+const sources = computed(() => earlierAnswers(working.value, active.value, editing.value?.question?.id))
 const promptEditor = useTemplateRef<InstanceType<typeof AdminFormQuestion>>('promptEditor')
 const titleChanged = computed(() => !!page.value && languages.some(key => title.value[key] !== page.value?.title[key]))
-const dirty = computed(() => !!promptEditor.value?.dirty || titleChanged.value
+const inspected = shallowRef<Definition>()
+const inspectionChanged = computed(() => !!inspected.value && JSON.stringify(inspected.value) !== JSON.stringify(working.value))
+const dirty = computed(() => inspectionChanged.value || !!promptEditor.value?.dirty || titleChanged.value
   || JSON.stringify(working.value) !== JSON.stringify(props.definition))
 const forms = computed(() => formsCopy[locale.value])
 const start = computed(() => props.start ?? 1)
 const inspector = useTemplateRef<InstanceType<typeof FormInspector>>('inspector')
 const target = ref('')
-const extra = ref<typeof additionalTypes[number]>('currency')
-const available = computed(() => additionalTypes.filter(kind => props.library?.financial || !['claim', 'forecast'].includes(kind)))
-function inspect(id: string) {
+const localIssues = shallowRef<DefinitionIssue[]>([])
+const extra = ref<typeof additionalTypes[number]>('claim')
+function inspect(id: string, draft = working.value) {
   target.value = id
+  inspected.value = draft
+  localIssues.value = []
+  error.value = status.value = ''
   void nextTick(() => document.getElementById('forms-inspector-heading')?.focus())
 }
-function finishSettings() {
+function leaveInspector() {
   const id = target.value
   target.value = ''
-  focus(working.value.questions.some(item => item.id === id) ? id : active.value || '-overview')
+  inspected.value = undefined
+  localIssues.value = []
+  error.value = ''
+  if (page.value && working.value.questions.some(item => item.id === id)) focusButton('-settings-' + id)
+  else focus(active.value || '-overview')
+}
+async function cancelSettings() {
+  if (await props.guard(inspectionChanged.value)) leaveInspector()
+}
+function finishSettings() {
+  if (!inspected.value) return
+  if (page.value) {
+    const issues = builderIssues(inspected.value, 'section')
+    const index = inspected.value.questions.findIndex(item => item.id === target.value)
+    const questionIssues = issues.filter(issue => issue.path[0] === 'questions' && issue.path[1] === index)
+    if (questionIssues.length) {
+      localIssues.value = questionIssues
+      void nextTick(() => inspector.value?.focusErrors())
+      return
+    }
+    if (issues.some(issue => !issue.path.length)) {
+      error.value = 'invalidRule'
+      focus('-error')
+      return
+    }
+  }
+  working.value = inspected.value
+  leaveInspector()
 }
 function addExtra() {
   if (!rename()) return
   const result = addToSection(working.value, active.value, extra.value, toRaw(props.library?.financial))
-  if (!result) return
-  working.value = result.definition
-  inspect(result.id)
+  if (result) inspect(result.id, result.definition)
 }
-async function focusErrors() {
+async function focusErrors(issues: DefinitionIssue[] = []) {
   target.value = 'settings'
+  inspected.value = working.value
+  localIssues.value = props.library?.issues ?? issues
   await nextTick()
   await inspector.value?.focusErrors()
+}
+function submitBuilder() {
+  if (!props.writable) return
+  if (page.value) return finishSection()
+  if (props.library && !rows.value.length) return
+
+  if (!props.library) {
+    const issues = builderIssues(working.value)
+    if (issues.length) return focusErrors(issues)
+  }
+  emit('save', working.value)
+}
+function finishSection() {
+  if (!rename()) return
+  if (builderIssues(working.value, 'section').length) {
+    error.value = 'invalidStructure'
+    focus('-error')
+    return
+  }
+  close(active.value)
 }
 function jump(action: SectionAction) {
   if (props.outlineId) return emit('select', action)
@@ -81,15 +139,34 @@ async function cancelQuestion() {
   focusButton(id ? '-edit-question-' + id : '-add-question')
 }
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const error = ref('')
+const error = ref<'' | 'missing' | 'invalidRule' | 'invalidStructure' | 'blocked'>('')
+const conflictId = ref('')
+function invalidTitle(key: typeof languages[number]) {
+  return !title.value[key].trim() || title.value[key].length > 200
+}
+const errorMessage = computed(() => {
+  switch (error.value) {
+    case '': return ''
+    case 'missing': return languages.some(invalidTitle) ? copy.value.missing : ''
+    case 'blocked': return copy.value.blocked + ' — ' + conflictId.value
+    default: return forms.value[error.value]
+  }
+})
 const status = ref('')
 const instanceId = useId()
 const prefix = computed(() => props.outlineId ?? instanceId)
+const placement = computed(() => {
+  const groups = designerContainers(working.value).filter(item => item.id !== item.pageId)
+  return new Map(groups.flatMap(group => group.questionIds.map(id => [id, group.title[locale.value]] as const)))
+})
 const rows = computed(() => working.value.pages.map((item, index) => ({
   item, index, questions: pageIds(item).flatMap(id => working.value.questions.find(question => question.id === id) ?? []),
 })).filter(row => !active.value || row.item.id === active.value))
 watch([() => props.definition, () => props.writable], () => {
-  if (props.library && props.definition === working.value) return
+  if (props.writable && props.library && props.definition === working.value) return
+  inspected.value = undefined
+  target.value = ''
+  directSection = false
   working.value = props.definition
   active.value = ''
   editing.value = undefined
@@ -125,8 +202,8 @@ async function cancel() {
   focusButton(id ? '-edit-section-' + id : '-add-section')
 }
 function rename() {
-  if (languages.some(key => !title.value[key].trim() || title.value[key].length > 200)) {
-    error.value = copy.value.missing
+  if (languages.some(invalidTitle)) {
+    error.value = 'missing'
     focus('-error')
     return false
   }
@@ -137,7 +214,8 @@ function rename() {
 }
 function accept(candidate: Definition) {
   const conflict = dependency(candidate)
-  error.value = conflict ? copy.value.blocked + ' — ' + conflict : ''
+  conflictId.value = conflict ?? ''
+  error.value = conflict ? 'blocked' : ''
   if (conflict) {
     focus('-error')
     return false
@@ -176,23 +254,24 @@ function typeName(question: Question) {
   const kind = answerKind(question)
   if (kind) return copy.value.types[kind][0]
   const additional = additionalTypes.find(item => item === question.type)
-  return additional ? forms.value[additional === 'currency' ? 'currencyAmount' : additional] : forms.value.selectedField
+  return additional ? forms.value[additional] : forms.value.selectedField
 }
 </script>
 
 <template>
   <div :id="prefix + '-overview'" tabindex="-1" class="form-builder">
-    <p v-if="error" :id="prefix + '-error'" role="alert" tabindex="-1">{{ error }}</p>
+    <p v-if="errorMessage" :id="prefix + '-error'" role="alert" tabindex="-1">{{ errorMessage }}</p>
     <div v-if="writable" role="status">{{ status }}</div>
-    <FormInspector v-if="library && target" ref="inspector" v-model:definition="working" :target="target" :locale="locale"
-      :specialized="working.questions.some(question => question.id === target && !answerKind(question))"
-      :issues="library.issues" :financial="library.financial" :financial-reference="library.financialReference"
-      :done-label="copy.done" @done="finishSettings" />
-    <AdminFormQuestion ref="promptEditor" v-else-if="editing && writable" :question="editing.question" :section="title[locale]"
+    <FormInspector v-if="writable && inspected" ref="inspector" :definition="inspected" @update:definition="inspected = $event; error = ''; localIssues = []" :target="target" :locale="locale"
+      :specialized="inspected.questions.some(question => question.id === target && !answerKind(question))"
+      :issues="localIssues" :financial="library?.financial" :financial-reference="library?.financialReference"
+      :done-label="copy.done" @done="finishSettings" @cancel="cancelSettings" />
+    <AdminFormQuestion :key="agencyId" :agency-id="agencyId" ref="promptEditor" v-else-if="editing && writable" :sources="sources" :question-count="working.questions.length" :question="editing.question" :section="title[locale]"
       @cancel="cancelQuestion" @save="save" />
-    <template v-else>
-      <template v-if="library && !page">
-        <h2 id="forms-mode-heading" tabindex="-1">{{ forms.configure }}</h2>
+    <component :is="writable ? 'form' : 'div'" v-else novalidate @submit.prevent.stop="submitBuilder">
+      <gcds-button type="button" v-if="outlineId" :id="prefix + '-settings'" :lang="locale" button-role="secondary" @gcdsClick="emit('settings')">{{ forms.formSettings }}</gcds-button>
+      <template v-if="writable && !page">
+        <component :is="library ? 'h2' : 'h4'" id="forms-mode-heading" tabindex="-1">{{ library ? forms.configure : forms.formSettings }}</component>
         <div class="translations">
           <gcds-input v-for="key in languages" :key="key" :input-id="'forms-title-' + key" :name="'forms-title-' + key"
             :lang="locale" :label="key === 'en' ? forms.englishTitle : forms.frenchTitle" :value="working.title[key]"
@@ -211,68 +290,73 @@ function typeName(question: Question) {
         <div class="bar section-heading">
           <component :is="library ? 'h3' : 'h4'" :id="prefix + item.id" tabindex="-1">{{ index + start }}. {{ item.title[locale] || copy.add }}</component>
           <div v-if="!page && (writable || outlineId)" class="tools">
-            <gcds-button v-if="rows.length > 1" size="small" :lang="locale" button-role="secondary" :disabled="index === 0" @gcdsClick="jump({ kind: 'move', index, delta: -1 })">{{ copy.up }}</gcds-button>
-            <gcds-button v-if="rows.length > 1" size="small" :lang="locale" button-role="secondary" :disabled="index === rows.length - 1" @gcdsClick="jump({ kind: 'move', index, delta: 1 })">{{ copy.down }}</gcds-button>
-            <gcds-button size="small" :lang="locale" button-role="secondary" :id="prefix + '-edit-section-' + item.id" @gcdsClick="jump({ kind: 'edit', page: item })">{{ copy.edit }}</gcds-button>
+            <gcds-button type="button" v-if="rows.length > 1" size="small" :lang="locale" button-role="secondary" :disabled="index === 0" @gcdsClick="jump({ kind: 'move', index, delta: -1 })">{{ copy.up }}</gcds-button>
+            <gcds-button type="button" v-if="rows.length > 1" size="small" :lang="locale" button-role="secondary" :disabled="index === rows.length - 1" @gcdsClick="jump({ kind: 'move', index, delta: 1 })">{{ copy.down }}</gcds-button>
+            <gcds-button type="button" size="small" :lang="locale" button-role="secondary" :id="prefix + '-edit-section-' + item.id" @gcdsClick="jump({ kind: 'edit', page: item })">{{ copy.edit }}</gcds-button>
           </div>
         </div>
         <div v-if="page && writable" class="translations">
           <gcds-input v-for="key in languages" :key="key" :lang="locale" :input-id="'section-' + key" :name="'section-' + key"
             :label="copy.title + ' — ' + copy[key]" required :maxlength="200" validate-on="other" :value="title[key]"
+            :error-message="error === 'missing' && invalidTitle(key) ? copy.titleError : ''"
             @gcdsInput="title[key] = adminInput($event)" />
         </div>
+        <p v-if="page && writable && questions.some(question => answerKind(question))">{{ copy.removal }}</p>
         <p v-if="!questions.length">{{ copy.empty }}</p>
         <ol v-else role="list" :class="{ summary: !page }">
           <li v-for="(question, position) in questions" :id="prefix + question.id" :key="question.id" tabindex="-1">
-            <strong>{{ question.label[locale] }}</strong>
-            <span>{{ typeName(question) }} · {{ question.required ? copy.required : copy.omitted }}</span>
+            <div>
+              <span v-if="placement.has(question.id)" class="placement">{{ placement.get(question.id) }}</span>
+              <strong>{{ question.label[locale] }}</strong>
+            </div>
+            <span>{{ typeName(question) }} · {{ question.type === 'computed' ? copy.displayOnly : question.required ? copy.required : copy.omitted }}</span>
             <div v-if="page && writable" class="tools">
-              <gcds-button size="small" :lang="locale" button-role="secondary" :disabled="boundary(item, question.id, -1)" @gcdsClick="move(position, -1, question)">{{ copy.up }}</gcds-button>
-              <gcds-button size="small" :lang="locale" button-role="secondary" :disabled="boundary(item, question.id, 1)" @gcdsClick="move(position, 1, question)">{{ copy.down }}</gcds-button>
-              <gcds-button v-if="answerKind(question)" size="small" :lang="locale" button-role="secondary" :id="prefix + '-edit-question-' + question.id" @gcdsClick="editQuestion(question)">{{ copy.editQuestion }}</gcds-button>
-              <gcds-button v-if="library" size="small" :lang="locale" button-role="secondary" @gcdsClick="inspect(question.id)">{{ copy.settings }}</gcds-button>
+              <gcds-button type="button" size="small" :lang="locale" button-role="secondary" :disabled="boundary(item, question.id, -1)" @gcdsClick="move(position, -1, question)">{{ copy.up }}</gcds-button>
+              <gcds-button type="button" size="small" :lang="locale" button-role="secondary" :disabled="boundary(item, question.id, 1)" @gcdsClick="move(position, 1, question)">{{ copy.down }}</gcds-button>
+              <gcds-button type="button" v-if="answerKind(question)" size="small" :lang="locale" button-role="secondary" :id="prefix + '-edit-question-' + question.id" @gcdsClick="editQuestion(question)">{{ copy.editQuestion }}</gcds-button>
+              <gcds-button type="button" :id="prefix + '-settings-' + question.id" size="small" :lang="locale" button-role="secondary" @gcdsClick="inspect(question.id)">{{ answerKind(question) ? forms.rules : copy.settings }}</gcds-button>
             </div>
           </li>
         </ol>
         <div v-if="page && writable" class="section-actions">
-          <gcds-details v-if="library" :lang="locale" :details-title="copy.additional">
+          <gcds-details v-if="library?.agreement" :lang="locale" :details-title="forms.financialFields">
             <slot name="funding" />
-            <gcds-select select-id="forms-add-type" name="forms-add-type" :label="forms.addType" :value="extra" :lang="locale"
-              validate-on="other" @gcdsChange="extra = available.find(kind => kind === adminInput($event)) ?? extra">
-              <option v-for="kind in available" :key="kind" :value="kind">{{ forms[kind === 'currency' ? 'currencyAmount' : kind] }}</option>
+            <gcds-select v-if="library.financial" select-id="forms-add-type" name="forms-add-type" :label="forms.addType" :value="extra" :lang="locale"
+              validate-on="other" @gcdsChange="extra = additionalTypes.find(kind => kind === adminInput($event)) ?? extra">
+              <option v-for="kind in additionalTypes" :key="kind" :value="kind">{{ forms[kind] }}</option>
             </gcds-select>
-            <gcds-button :lang="locale" button-role="secondary" :disabled="working.questions.length + (extra === 'repeat' ? 2 : 1) > maximumFields" @gcdsClick="addExtra">{{ forms.add }}</gcds-button>
+            <gcds-button type="button" v-if="library.financial" :lang="locale" button-role="secondary" :disabled="working.questions.length >= maximumFields" @gcdsClick="addExtra">{{ forms.add }}</gcds-button>
           </gcds-details>
-          <gcds-button :lang="locale" button-role="secondary" :disabled="working.questions.length >= maximumFields" :id="prefix + '-add-question'" @gcdsClick="editQuestion()">{{ copy.addQuestion }}</gcds-button>
-          <gcds-details v-if="library && questions.length" :lang="locale" :details-title="forms.routing">
+          <gcds-button type="button" :lang="locale" button-role="secondary" :disabled="working.questions.length >= maximumFields" :id="prefix + '-add-question'" @gcdsClick="editQuestion()">{{ copy.addQuestion }}</gcds-button>
+          <gcds-details :lang="locale" :details-title="forms.routing">
             <DesignerStructure :definition="working" :locale="locale" :page-id="item.id" @update:definition="working = ordered($event, $event.pages)" />
           </gcds-details>
           <div class="bar footer">
             <div class="tools">
-              <gcds-button :lang="locale" @gcdsClick="rename() && close(item.id)">{{ copy.done }}</gcds-button>
-              <gcds-button :lang="locale" button-role="secondary" @gcdsClick="cancel">{{ copy.cancel }}</gcds-button>
+              <gcds-button type="submit" :lang="locale">{{ copy.done }}</gcds-button>
+              <gcds-button type="button" :lang="locale" button-role="secondary" @gcdsClick="cancel">{{ copy.cancel }}</gcds-button>
             </div>
-            <gcds-button :lang="locale" button-role="danger" @gcdsClick="dialog?.showModal()">{{ copy.remove }}</gcds-button>
+            <gcds-button type="button" :lang="locale" button-role="danger" @gcdsClick="dialog?.showModal()">{{ copy.remove }}</gcds-button>
           </div>
         </div>
       </section>
       <div v-if="!page && (writable || outlineId)">
-        <gcds-button :lang="locale" button-role="secondary" :disabled="rows.length >= 30" :id="prefix + '-add-section'" @gcdsClick="jump({ kind: 'add' })">{{ copy.add }}</gcds-button>
+        <gcds-button type="button" :lang="locale" button-role="secondary" :disabled="rows.length >= 30" :id="prefix + '-add-section'" @gcdsClick="jump({ kind: 'add' })">{{ copy.add }}</gcds-button>
         <div v-if="writable" class="tools footer">
-          <gcds-button :lang="locale" :disabled="!!library && !rows.length" @gcdsClick="emit('save', working)">{{ library ? forms.save : copy.save }}</gcds-button>
-          <gcds-button v-if="library" :lang="locale" button-role="secondary" :disabled="!rows.length" @gcdsClick="emit('preview')">{{ forms.preview }}</gcds-button>
-          <gcds-button v-else :lang="locale" button-role="secondary" @gcdsClick="emit('cancel')">{{ copy.cancel }}</gcds-button>
+          <gcds-button type="submit" :lang="locale" :disabled="!!library && !rows.length">{{ library ? forms.save : copy.save }}</gcds-button>
+          <gcds-button type="button" v-if="library" :lang="locale" button-role="secondary" :disabled="!rows.length" @gcdsClick="emit('preview')">{{ forms.preview }}</gcds-button>
+          <gcds-button type="button" v-else :lang="locale" button-role="secondary" @gcdsClick="emit('cancel')">{{ copy.cancel }}</gcds-button>
         </div>
       </div>
       <dialog v-if="page && writable" ref="dialog" :aria-labelledby="prefix + '-delete'">
         <h4 :id="prefix + '-delete'">{{ copy.remove }} — {{ title[locale] || page.title[locale] || copy.add }}</h4>
         <p>{{ copy.count }} — {{ pageIds(page).length }}</p>
         <div class="dialog-actions">
-          <gcds-button :lang="locale" button-role="secondary" @gcdsClick="dialog?.close()">{{ copy.cancel }}</gcds-button>
-          <gcds-button :lang="locale" button-role="danger" @gcdsClick="remove">{{ copy.confirm }}</gcds-button>
+          <gcds-button type="button" :lang="locale" button-role="secondary" @gcdsClick="dialog?.close()">{{ copy.cancel }}</gcds-button>
+          <gcds-button type="button" :lang="locale" button-role="danger" @gcdsClick="remove">{{ copy.confirm }}</gcds-button>
         </div>
       </dialog>
-    </template>
+    </component>
   </div>
 </template>
 
@@ -288,6 +372,7 @@ section { margin-block: 1.5rem; }
 ol { list-style: none; margin: 0; padding: 0; }
 li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 1rem; align-items: center; border-bottom: 1px solid var(--gcds-border-default); padding: 1rem; }
 .summary li { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.placement { display: block; }
 li span { color: var(--gcds-text-secondary); font: var(--gcds-font-text-small); }
 .section-actions { margin-top: 1.5rem; }
 .footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--gcds-border-default); gap: 1rem; }

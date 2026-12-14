@@ -40,12 +40,19 @@ export function useApplicationRehearsal(source: ApplicationPreviewSource) {
     ...checks.value, eligible: checks.value.eligible === 'yes', confirmed: checks.value.confirmed === 'yes',
     amountCents: parseFundingAmount(checks.value.amountCents) ?? undefined,
   }, source.opportunity.context.information ?? {}))
-  const routes = computed(() => source.forms.map((form, position) => ({
-    form, position, route: resolveAdvancedSurvey(form.definition, answers.value[position] ?? {}),
-  })))
+  const routes = computed(() => {
+    const resolved = []
+    for (const [position, form] of source.forms.entries()) {
+      const route = resolveAdvancedSurvey(form.definition, answers.value[position] ?? {})
+      resolved.push({ form, position, route })
+      if (route.ending) break
+    }
+    return resolved
+  })
   const pages = computed(() => routes.value.flatMap(({ form, position, route }) =>
     route.pages.map((page, number) => ({ form, position, page, number }))))
   const current = computed(() => pages.value[index.value - 2])
+  const ending = computed(() => index.value === pages.value.length + 2 ? routes.value.at(-1)?.route.ending : undefined)
   function restart() {
     index.value = 0
     checks.value = initial()
@@ -54,6 +61,7 @@ export function useApplicationRehearsal(source: ApplicationPreviewSource) {
   }
   watch(() => JSON.stringify([source.applicationRevision, source.opportunity, source.forms]), restart, { immediate: true })
   function next() {
+    if (denied.value || (index.value >= 2 && !current.value)) return false
     attempted.value = true
     if (!index.value && !checks.value.eligible) return false
     if (index.value === 1 && Object.keys(errors.value).length) return false
@@ -71,5 +79,5 @@ export function useApplicationRehearsal(source: ApplicationPreviewSource) {
     denied.value = attempted.value = false
     index.value = Math.max(0, index.value - 1)
   }
-  return { checks, answers, routes, index, current, denied, errors, attempted, next, back, restart }
+  return { checks, answers, routes, index, current, ending, denied, errors, attempted, next, back, restart }
 }

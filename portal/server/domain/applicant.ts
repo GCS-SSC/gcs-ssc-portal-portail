@@ -9,7 +9,7 @@ import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
-import { answersSchema, baseQuestionId, emptyClaimAnswer, readClaimAnswer, readUploadAnswer, validateSurveyAnswers } from '@gcs-ssc-portal-portail/forms'
+import { answersSchema, baseQuestionId, emptyClaimAnswer, readClaimAnswer, readUploadAnswer, resolveSurvey, validateSurveyAnswers } from '@gcs-ssc-portal-portail/forms'
 import { requirePortalAccess } from '../auth/access'
 import { requireSameOrigin } from '../auth/request'
 import { getAuthDb } from '../auth/runtime'
@@ -349,6 +349,9 @@ function prepareForms(snapshot: Publication, current: Publication, scope: Scope,
         ? { ...question, config: { ...question.config, balanceEnforcement: 'advisory' as const } } : question),
     } : form.definition
     const checked = validateSurveyAnswers(definition, entry.answers, mode)
+    if (mode === 'submit' && resolveSurvey(definition, entry.answers).ending) {
+      issues.push({ path: `forms.${index}`, code: 'end', message: 'This form ends here.' })
+    }
     const attachments = []
     let balanceContext: ReturnType<typeof financialContext>
     for (const [answerId, raw] of Object.entries(checked.answers)) {

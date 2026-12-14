@@ -33,7 +33,7 @@ const emit = defineEmits<{
 const { locale } = useLocale()
 const c = computed(() => applicationBuilderCopy[locale.value])
 const p = computed(() => applicationPreviewCopy[locale.value])
-const { busy, failure, run } = useAdminAction()
+const { busy, failure, staleBudget, run } = useAdminAction()
 const path = computed(() => agencyBusinessPath(props.agencyId) + '/opportunities/' + props.opportunity.id + '/application')
 const editable = computed(() => props.writable && !props.setup.published)
 const panel = ref<'builder' | 'eligibility' | 'checks' | 'review' | 'create' | 'editor'>('builder')
@@ -129,15 +129,16 @@ watch([path, () => props.opportunity.revision, () => props.setup.revision, () =>
   title.en = title.fr = ''
   show('builder', sameRecord && revision === savedRevision.value ? revision : undefined)
 })
-async function openEditor(value: z.infer<typeof workingQuestionnaire>, action: SectionAction) {
+async function openEditor(value: z.infer<typeof workingQuestionnaire>, action?: SectionAction) {
   if (!editable.value || !await guard()) return
   selected.value = ''
-  const section = action.kind === 'edit' ? action.page : action.kind === 'move' ? value.definition.pages[action.index] : undefined
-  opener = 'outline-' + value.formId + (section ? '-edit-section-' + section.id : '-add-section')
+  const section = action?.kind === 'edit' ? action.page : action?.kind === 'move' ? value.definition.pages[action.index] : undefined
+  opener = 'outline-' + value.formId + (!action ? '-settings' : section ? '-edit-section-' + section.id : '-add-section')
   editor.value = workingQuestionnaire.parse({ formId: value.formId, definition: value.definition })
   show('editor')
   await nextTick()
-  sections.value?.enter(action)
+  if (action) sections.value?.enter(action)
+  else document.getElementById('forms-mode-heading')?.focus()
 }
 async function create() {
   const name = formName.value
@@ -174,7 +175,8 @@ async function commit() {
     const id = draft.formId
     return adminRequest(agencyBusinessPath(agency) + '/forms/' + id, z.object({ formId: productionId, revision: productionRevision }),
       { method: 'PUT', body: { expectedRevision, definition: draft.definition } })
-  })
+  }, draft.definition)
+  if (!pin && props.setup === original) heading.value?.focus()
   if (!pin || props.setup !== original) return
   pending.value = pin
   await attach()
@@ -194,7 +196,7 @@ async function persist(changes: Changes, action: ApplicationSetupCommand['action
     forms: pins.value, acknowledged: props.setup.acknowledged, workingDefinition: props.setup.workingDefinition, ...changes,
   }
   savedRevision.value = undefined
-  const result = await run(() => adminRequest(url, applicationSetup, { method: 'PUT', body }))
+  const result = await run(() => adminRequest(url, applicationSetup, { method: 'PUT', body }), body.workingDefinition?.definition)
   if (url !== path.value || props.preview || body.contextRevision !== props.opportunity.revision || body.expectedRevision !== props.setup.revision) return
   pauseDialog.value?.close()
   if (result) {
@@ -218,8 +220,8 @@ function isChecked(event: Event) {
 
 <template>
   <h2 ref="heading" tabindex="-1">{{ panel === 'review' ? c.review : c.title }}</h2>
-  <AdminRequestError :code="failure" />
-  <gcds-button v-if="failure" :lang="locale" button-role="secondary" @gcdsClick="reload">{{ c.reload }}</gcds-button>
+  <AdminRequestError :code="failure" :stale-budget="staleBudget" />
+  <gcds-button v-if="failure && !staleBudget" :lang="locale" button-role="secondary" @gcdsClick="reload">{{ c.reload }}</gcds-button>
   <p v-if="savedRevision === setup.revision" role="status">{{ c.saved }}</p>
   <div :inert="busy" :aria-busy="busy" :class="{ outline: panel === 'builder' && !preview }">
     <template v-if="preview">
@@ -236,16 +238,16 @@ function isChecked(event: Event) {
     <template v-else-if="panel === 'editor' && editor">
       <h3>{{ editor.definition.title[locale] }}</h3>
       <gcds-button v-if="!editable" :lang="locale" button-role="secondary" @gcdsClick="changePanel('builder')">{{ c.back }}</gcds-button>
-      <AdminFormBuilder ref="sections" :start="firstSection(pins.findIndex(pin => pin.formId === editor?.formId))" :guard="guard" :definition="editor.definition" :writable="editable" @save="saveWorking" @cancel="changePanel('builder')" />
+      <AdminFormBuilder :agency-id="agencyId" ref="sections" :start="firstSection(pins.findIndex(pin => pin.formId === editor?.formId))" :guard="guard" :definition="editor.definition" :writable="editable" @save="saveWorking" @cancel="changePanel('builder')" />
     </template>
-    <template v-else-if="panel === 'create'">
+    <form v-else-if="panel === 'create'" novalidate @submit.prevent.stop="create">
       <gcds-input v-for="lang in languages" :key="lang" :input-id="'application-title-' + lang" :name="'title-' + lang"
         :label="c[lang]" :lang="locale" :value="title[lang]" required :maxlength="200" validate-on="other" @gcdsInput="title[lang] = adminInput($event)" />
       <div class="dialog-actions">
-        <gcds-button :lang="locale" :disabled="!formName.success" @gcdsClick="create">{{ c.create }}</gcds-button>
-        <gcds-button :lang="locale" button-role="secondary" @gcdsClick="changePanel('builder')">{{ c.cancel }}</gcds-button>
+        <gcds-button type="submit" :lang="locale" :disabled="!formName.success">{{ c.create }}</gcds-button>
+        <gcds-button type="button" :lang="locale" button-role="secondary" @gcdsClick="changePanel('builder')">{{ c.cancel }}</gcds-button>
       </div>
-    </template>
+    </form>
     <template v-else>
       <p v-if="setup.updatedAt">{{ c.edited }} {{ new Date(setup.updatedAt).toLocaleString(locale) }}</p>
       <p v-if="setup.published">{{ status }}</p>
@@ -284,9 +286,9 @@ function isChecked(event: Event) {
         <section v-for="(pin, index) in pins" :key="pin.formId" class="questionnaire">
           <h3>{{ resolved[index]?.definition.title[locale] }} <span>· {{ displayRecordId('form', pin.formId) }} · {{ p.revision }} {{ pin.revision }}</span></h3>
           <p v-if="!resolved[index]" role="alert">{{ c.unavailable }}</p>
-          <AdminFormBuilder v-else :definition="resolved[index].definition" :start="firstSection(index)" :guard="guard"
+          <AdminFormBuilder :agency-id="agencyId" v-else :definition="resolved[index].definition" :start="firstSection(index)" :guard="guard"
             :writable="false" :outline-id="panel === 'builder' && editable && !working ? 'outline-' + pin.formId : undefined"
-            @select="resolved[index] && openEditor(resolved[index], $event)" />
+            @settings="resolved[index] && openEditor(resolved[index])" @select="resolved[index] && openEditor(resolved[index], $event)" />
           <div v-if="panel === 'builder' && editable && !working" class="dialog-actions">
             <gcds-button v-if="pins.length > 1" :lang="locale" button-role="secondary" :disabled="!index" @gcdsClick="move(index, -1)">{{ c.up }}</gcds-button>
             <gcds-button v-if="pins.length > 1" :lang="locale" button-role="secondary" :disabled="index === pins.length - 1" @gcdsClick="move(index, 1)">{{ c.down }}</gcds-button>
@@ -300,8 +302,8 @@ function isChecked(event: Event) {
         <template v-else>
           <section v-if="working" class="questionnaire">
             <h3>{{ c.working }} · {{ working.definition.title[locale] }}</h3>
-            <AdminFormBuilder :definition="working.definition" :start="firstSection(pins.findIndex(pin => pin.formId === working?.formId))"
-              :guard="guard" :writable="false" :outline-id="editable ? 'outline-' + working.formId : undefined" @select="working && openEditor(working, $event)" />
+            <AdminFormBuilder :agency-id="agencyId" :definition="working.definition" :start="firstSection(pins.findIndex(pin => pin.formId === working?.formId))"
+              :guard="guard" :writable="false" :outline-id="editable ? 'outline-' + working.formId : undefined" @settings="working && openEditor(working)" @select="working && openEditor(working, $event)" />
             <p v-if="!questionnaireReady(working.definition)">{{ c.invalid }}</p>
             <div class="dialog-actions">
               <gcds-button v-if="editable && questionnaireReady(working.definition)" :lang="locale" @gcdsClick="commit">{{ c.commit }}</gcds-button>

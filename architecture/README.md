@@ -14,13 +14,13 @@
 - [Administration funding](admin-funding.md) covers the catalogue, agreement context, [opportunity overview tabs](admin-funding.md#opportunity-overview-tabs), [funding agency selection](admin-funding.md#funding-agency-selection), and manual catalogue edits.
 - [Funding opportunity and application setup](funding-opportunity-setup.md) separates [current behavior](funding-opportunity-setup.md#current-implementation) from the walkthrough, [implementation acceptance matrix](funding-opportunity-setup.md#implementation-acceptance-matrix) and [open policy decisions](funding-opportunity-setup.md#decisions-before-release).
 - [Shared packages](shared-packages.md) covers the Git pin, build access, and reusable lint rules.
-- [Forms package](../packages/portal-portail-forms/README.md) documents the reusable builder, renderer, JSON utilities and Vue integration.
-- [Administration forms](admin-forms.md): [shared builder](admin-forms.md#shared-builder-acceptance-cases), versions, previews, and supported field types.
+- [Forms package](../packages/portal-portail-forms/README.md) documents the schema, builder operations, validation and JSON utilities. [Forms package acceptance](shared-packages.md#forms-package-acceptance) separates the TypeScript package from the shared Vue UI.
+- [Administration forms](admin-forms.md): [shared builder](admin-forms.md#shared-builder-acceptance-cases), [catalogue and rule acceptance cases](admin-forms.md#designer-restoration-acceptance-cases), [question types](admin-forms.md#question-type-acceptance-cases), [review regression cases](admin-forms.md#forms-review-acceptance-cases), [catalogue regressions](admin-forms.md#astra-catalogue-recheck), [calculated text templates](admin-forms.md#calculated-text-templates), versions and previews.
 - [Organization form publishing proposal](organization-form-publication.md) records the requested journey and the policy decisions needed for enforcement.
 - [Administration form designer proposals](admin-form-designer-proposals.md) records simulation decisions, test scenarios, and deferred items.
 - [Administration state](admin-state.md): agency and access state, [direct publication](admin-funding.md#direct-publication-to-portal-organizations) and PostgreSQL persistence.
 - [Portal permissions](portal-permissions.md): membership, grants, and subject visibility.
-- [Portal forms](portal-forms.md): survey provenance, configurable financial fields, and validation.
+- [Portal forms](portal-forms.md): [respondent acceptance cases](portal-forms.md#respondent-acceptance-cases), configurable financial fields and validation.
 - [Portal lifecycle and state](portal-state.md): drafts, immutable receipts, status and retry.
 - [Portal navigation](portal-navigation.md): route ownership, organization context and entry.
 - [Verification](verification.md): configured commands and required browser journeys.
