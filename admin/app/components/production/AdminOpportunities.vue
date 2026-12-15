@@ -24,7 +24,7 @@ import AdminOpportunityAudience from './AdminOpportunityAudience.vue'
 import AdminOpportunityReports from './AdminOpportunityReports.vue'
 
 const props = defineProps<{ agencyId: string; writable: boolean }>()
-const { locale, localePath, t } = useLocale()
+const { locale, localePath, browserPath, t } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const path = agencyBusinessPath(props.agencyId) + '/catalogue'
@@ -42,7 +42,7 @@ const labels = computed(() => opportunityOverview[locale.value])
 const selection = computed(() => opportunitySelection(route.query))
 provide(previewKey, previewLanguage(() => locale.value, () => selection.value.id))
 const section = computed(() => selection.value.section)
-const destination = (id?: string, view?: OpportunitySection, task?: string) => localePath(opportunityPath(route.query, id, view, task))
+const destination = (id?: string, view?: OpportunitySection, task?: string) => browserPath(opportunityPath(route.query, id, view, task))
 const items = computed(() => snapshot.value?.items ?? [])
 const write = useAdminAction()
 const trail = useFundingBreadcrumbs()

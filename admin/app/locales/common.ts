@@ -34,11 +34,27 @@ const fr: typeof en = {
 export const common = { en, fr }
 export type CommonKey = keyof typeof en
 
-export function localePathFor(path: string, locale: Locale): string {
+function adminUrl(path: string) {
   const base = new URL('https://admin.example.invalid')
   const url = new URL(path, base)
   if (url.origin !== base.origin) throw new Error('Expected an internal Administration destination.')
-  url.searchParams.delete('lang')
+  if (url.searchParams.has('lang')) url.searchParams.delete('lang')
+  return url
+}
+
+function translatedPath(url: URL, locale: Locale) {
+  const form = url.pathname.match(/^(\/(?:en\/forms|fr\/formulaires))(\/.*)$/)
+  const page = localizedPagePath(form?.[1] ?? url.pathname, locale)
+  return page + (form?.[2] ?? '') + url.search + url.hash
+}
+
+export function browserPathFor(path: string, locale: Locale) {
+  return translatedPath(adminUrl(path), locale)
+}
+
+export function localePathFor(path: string, locale: Locale): string {
+  const url = adminUrl(path)
+  if (/^\/(en|fr)(\/|$)/.test(url.pathname)) return translatedPath(url, locale)
   const canonical = canonicalPagePath(url.pathname)
   for (const key of new Set(url.searchParams.keys())) {
     const value = url.searchParams.get(key)

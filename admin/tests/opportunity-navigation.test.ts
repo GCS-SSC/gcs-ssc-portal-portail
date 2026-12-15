@@ -1,16 +1,21 @@
 import { expect, test } from 'bun:test'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { opportunityPath, opportunitySelection } from '../app/domain/opportunityNavigation'
-import { localePathFor } from '../app/locales/common'
+import { browserPathFor } from '../app/locales/common'
 
 const agency = routeRecordId('agency', '12')
 const opportunity = routeRecordId('opportunity', '25')
 test('localized opportunity links keep repeated filters and pagination through overview and return', () => {
   const query = { agency, q: 'a & b', stream: ['a', 'b'], page: '3' }
   const list = opportunityPath(query)
-  expect(localePathFor(opportunityPath(query, '25'), 'fr')).toBe('/fr/appels-de-propositions?' + new URLSearchParams(list.split('?')[1]) + '&opportunity=' + opportunity)
+  expect(browserPathFor(opportunityPath(query, '25'), 'fr')).toBe('/fr/appels-de-propositions?' + new URLSearchParams(list.split('?')[1]) + '&opportunity=' + opportunity)
   expect(opportunityPath({ ...query, opportunity, section: 'listing', task: 'summary', returnTo: 'application', listingTab: '3' })).toBe(list)
   expect(opportunitySelection({ opportunity }).id).toBe('25')
+  const path = opportunityPath({ agency, stream: '1307', context: [null, routeRecordId('context', '1304')] }, '25')
+  const url = new URL(browserPathFor(path, 'en'), 'https://admin.example.invalid')
+  expect(url.searchParams.get('opportunity')).toBe(opportunity)
+  expect(url.searchParams.get('stream')).toBe('1307')
+  expect(url.searchParams.getAll('context')).toEqual(['', routeRecordId('context', '1304')])
 })
 test('invalid opportunity references never select a record or silently open the list', () => {
   for (const value of ['25', agency, null, [opportunity, opportunity]]) expect(opportunitySelection({ opportunity: value }).id).toBe('')

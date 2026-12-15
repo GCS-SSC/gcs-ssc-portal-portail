@@ -26,7 +26,7 @@ export function opportunityPath(query: LocationQuery, id?: string, section: Oppo
   for (const [key, value] of Object.entries(query)) {
     if (['opportunity', 'tab', 'section', 'task', 'returnTo', 'listingTab'].includes(key)) continue
     for (const item of Array.isArray(value) ? value : [value]) {
-      if (item !== null) params.append(key, item)
+      params.append(key, item ?? '')
     }
   }
   if (id) {

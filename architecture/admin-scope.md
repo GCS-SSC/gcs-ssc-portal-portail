@@ -7,6 +7,13 @@
 - Editing credentials returns to manual entry. A failed sign-in keeps the form and focuses the error. Selecting a persona again restores the seeded credentials. Reload restores the root prefill. Production sign-in uses manual credentials.
 - Verify role-scoped reads and denials, retry, sign-out, and French keyboard selection on a narrow viewport. Existing authorization unit tests own the underlying policy.
 
+## Header navigation acceptance
+
+These cases follow [N1](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens), [record references](adr-0004-record-identifiers.md) and the existing [Admin shell](ui-conventions.md#composition-and-navigation). Keep the GCDS controls, spacing, menus and role checks. Navigation writes no business data.
+
+- Signed-in staff can switch languages by keyboard or open the alternate link directly. Translate the page name, retaining the supplied path identity, query values, repeated keys and fragment. Header destinations and parent links carrying browser references keep their values. Only links made from internal IDs generate new Sqids.
+- From Access → API keys as root, or Funding, Configuration and Opportunities as authorized staff, direct entry with a raw, wrong-kind or repeated reference stays invalid after switching and reloading. Use the existing return link to recover or Back to revisit the previous page. A valid reference reopens the same record. Switching in place keeps an unsaved draft on that record, while reload restores persisted data.
+
 ## Scope and history
 
 The approved 2026-11-11 demo established agency delegation, funding setup, forms and organization links. The later [shared directory request](admin-funding.md#direct-publication-to-portal-organizations) supersedes the organization linking workflow. [Historical verification](delivery-status.md) describes that simulation. The manual-only runtime uses [PostgreSQL state](admin-state.md). The former external setup is [deferred](../deferred.md). Staff provisioning remains root-only. Portal setup is unavailable in the current workspace.

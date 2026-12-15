@@ -3,7 +3,7 @@ import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import { bilingualPages, canonicalPagePath, localizedPagePath } from '../../shared/page-locales'
 import { isUnavailableFormsRoute } from '../shared/form-navigation'
 import { fundingPage } from '../app/composables/useFundingBreadcrumbs'
-import { localePathFor } from '../app/locales/common'
+import { browserPathFor, localePathFor } from '../app/locales/common'
 
 describe('Administration shell boundaries', () => {
   test('retire the agency form list while retaining publication, submissions and form records', () => {
@@ -53,8 +53,26 @@ describe('Administration shell boundaries', () => {
     expect(streamUrl.hash).toBe(sectionAnchor)
   })
 
+  test('existing browser references stay unchanged across languages, including invalid ones', () => {
+    const agency = routeRecordId('agency', '1301')
+    const wrong = routeRecordId('form', '1301')
+    for (const value of ['1301', wrong, agency, agency + '&agency=' + agency]) {
+      const query = '?view=keys&agency=' + value + '&filter=a%20b&filter=c#details'
+      expect(localePathFor('/en/access' + query, 'fr')).toBe('/fr/acces' + query)
+      expect(browserPathFor('/fr/acces' + query, 'en')).toBe('/en/access' + query)
+    }
+    for (const value of ['1308', 'agency', agency, wrong]) {
+      const suffix = '/' + value + '?agency=' + agency + '&context=1304'
+      expect(browserPathFor('/en/forms' + suffix, 'fr')).toBe('/fr/formulaires' + suffix)
+      expect(localePathFor('/fr/formulaires' + suffix, 'en')).toBe('/en/forms' + suffix)
+    }
+    expect(localePathFor('/en/funding?record=1304&group=1302', 'fr')).toBe('/fr/financement?record=1304&group=1302')
+    expect(localePathFor('/fr/appels-de-propositions?opportunity=1312', 'en')).toBe('/en/opportunities?opportunity=1312')
+  })
+
   test('locale destinations stay within this independent app', () => {
     expect(() => localePathFor('https://portal.example.invalid/forms', 'en')).toThrow()
+    expect(() => browserPathFor('//portal.example.invalid/forms', 'fr')).toThrow()
   })
 })
 

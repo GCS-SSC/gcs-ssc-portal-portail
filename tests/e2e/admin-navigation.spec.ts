@@ -1,0 +1,105 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { routeRecordId } from 'portal-portail-record-ids'
+
+const { TEST_ADMIN_ORIGIN: origin, DEMO_PASSWORD: password } = process.env
+const agency = routeRecordId('agency', '1301')
+const opportunity = routeRecordId('opportunity', '1312')
+const toggle = (page: Page) => page.locator('gcds-lang-toggle').getByRole('link')
+const menu = (page: Page) => page.getByRole('button', { name: 'Menu', exact: true })
+
+async function signIn(page: Page) {
+  if (!password) throw new Error('Run with the seeded PostgreSQL browser harness')
+  await page.locator('#login-email').fill('demo-admin@example.test')
+  await page.locator('#login-password').fill(password)
+  await page.locator('main form').getByRole('button', { name: /^(Sign in|Se connecter)$/ }).press('Enter')
+  await expect(page.getByRole('link', { name: 'CAA', exact: true })).toBeVisible()
+}
+
+test.use({ viewport: { width: 375, height: 812 } })
+test.beforeEach(async ({ page }) => {
+  if (!origin) throw new Error('Run with the seeded PostgreSQL browser harness')
+  await page.goto(origin + '/en')
+  await signIn(page)
+})
+
+test('language links and keyboard switches keep invalid references invalid', async ({ page }) => {
+  const error = page.locator('main gcds-error-message')
+  for (const [english, french, query] of [
+    ['/en/access', '/fr/acces', '?view=keys&agency=1301'],
+    ['/en/funding', '/fr/financement', '?agency=' + opportunity],
+    ['/en/configuration/agency', '/fr/configuration/organisme', '?agency=' + agency + '&agency=' + agency],
+  ]) {
+    await page.goto(origin + english + query)
+    await expect(error).toBeVisible()
+    await expect(toggle(page)).toHaveAttribute('href', french + query)
+    await toggle(page).press('Enter')
+    await expect(page).toHaveURL(origin + french + query)
+    await expect(error).toBeVisible()
+    await expect(page.locator('.funding-agency-switch, #access-connection')).toHaveCount(0)
+    await page.reload()
+    await expect(error).toBeVisible()
+    await expect(toggle(page)).toHaveAttribute('href', english + query)
+    await toggle(page).press('Enter')
+    await expect(page).toHaveURL(origin + english + query)
+    await expect(error).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Choose an agency on Home' }).press('Enter')
+  await expect(page.getByRole('link', { name: 'CAA', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(error).toBeVisible()
+})
+
+test('header and breadcrumb links keep supplied references when returning to a parent', async ({ page }) => {
+  for (const scope of ['1301', opportunity, agency + '&agency=' + agency]) {
+    await page.goto(origin + '/en/funding?agency=' + scope)
+    await expect(page.locator('main gcds-error-message')).toBeVisible()
+    await menu(page).press('Enter')
+    const access = page.locator('.compact-admin-nav').getByRole('link', { name: 'Access', exact: true })
+    await expect(access).toHaveAttribute('href', '/en/access?agency=' + scope)
+    await access.press('Enter')
+    await expect(page).toHaveURL(origin + '/en/access?agency=' + scope)
+    await expect(page.locator('.funding-agency-switch')).toHaveCount(0)
+  }
+  const context = 'agency=' + agency + '&context=1304'
+  await page.goto(origin + '/fr/formulaires/1308?' + context)
+  await expect(page.locator('main gcds-error-message')).toBeVisible()
+  await expect(toggle(page)).toHaveAttribute('href', '/en/forms/1308?' + context)
+  const parent = page.locator('gcds-breadcrumbs').getByRole('link', { name: 'Formulaires' })
+  await expect(parent).toHaveAttribute('href', '/fr/formulaires?view=publish&' + context)
+  await parent.press('Enter')
+  await expect(page).toHaveURL(origin + '/fr/formulaires?view=publish&' + context)
+  await expect(page.locator('main gcds-error-message')).toBeVisible()
+})
+
+test('an internally generated key link keeps its agency and unsaved connection across languages', async ({ page }) => {
+  await page.goto(origin + '/en/access')
+  const keys = page.getByRole('link', { name: 'API keys · Community Access Agency' })
+  const query = '?view=keys&agency=' + agency
+  await expect(keys).toHaveAttribute('href', '/en/access' + query)
+  await keys.press('Enter')
+  const input = page.locator('#access-connection')
+  await input.fill('90001')
+  for (const path of ['/fr/acces', '/en/access']) {
+    await toggle(page).press('Enter')
+    await expect(page).toHaveURL(origin + path + query)
+    await expect(input).toHaveValue('90001')
+    await expect(page.locator('#access-key-agency')).toHaveCount(0)
+  }
+  await page.reload()
+  await expect(input).toHaveValue('')
+  await expect(page.getByRole('heading', { name: 'Community Access Agency' })).toBeVisible()
+})
+
+test('opportunity return links preserve raw and repeated filters', async ({ page }) => {
+  const query = '?agency=' + agency + '&stream=1307&context&context=' + routeRecordId('context', '1304')
+  await page.goto(origin + '/en/opportunities' + query + '&opportunity=1312')
+  await expect(page.getByText('This opportunity is unavailable.')).toBeVisible()
+  await toggle(page).press('Enter')
+  await expect(page.getByText('Cet appel de propositions est inaccessible.')).toBeVisible()
+  await expect(page).toHaveURL(origin + '/fr/appels-de-propositions' + query + '&opportunity=1312')
+  const back = page.getByRole('link', { name: 'Retour aux appels de propositions' })
+  await back.press('Enter')
+  await expect(page).toHaveURL(url => url.searchParams.get('stream') === '1307'
+    && url.searchParams.getAll('context').length === 2 && !url.searchParams.has('opportunity'))
+})

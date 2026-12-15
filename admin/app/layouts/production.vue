@@ -3,7 +3,7 @@ import { canonicalPagePath } from '../../../shared/page-locales'
 import { productionCopy } from '~/locales/production'
 import type { CommonKey } from '~/locales/common'
 
-const { locale, localePath, setLocale, t } = useLocale()
+const { locale, localePath, browserPath, t } = useLocale()
 const router = useRouter()
 const route = router.currentRoute
 const auth = useAdminProduction()
@@ -13,7 +13,7 @@ const fundingAgency = useFundingAgency()
 const login = computed(() => currentPath.value === '/')
 const hasAgencySwitch = computed(() => Boolean(fundingAgency.value) && !login.value && currentPath.value !== '/home')
 const home = computed(() => localePath(login.value ? '/' : '/home'))
-const languageHref = computed(() => localePath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
+const languageHref = computed(() => browserPath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
 const header = useTemplateRef<HTMLElement>('header')
 const signOutFailed = ref(false)
 const loading = ref(false)
@@ -77,21 +77,22 @@ const breadcrumbs = computed(() => {
     }
   }
   if (path.startsWith('/forms/') && (query.context || query.view === 'other')) {
-    const context = new URLSearchParams({ view: query.view === 'other' ? 'other' : 'publish' })
-    for (const key of ['agency', 'context']) {
-      const value = query[key]
-      if (typeof value === 'string') context.set(key, value)
-    }
-    trail.push({ label: t('forms'), to: localePath('/forms?' + context) })
+    const to = router.resolve({
+      path: localePath('/forms'),
+      query: { view: query.view === 'other' ? 'other' : 'publish', agency: query.agency, context: query.context },
+    }).fullPath
+    trail.push({ label: t('forms'), to })
   }
   return trail
 })
 function destination(path: string) {
-  const agency = route.value.query.agency
-  const query = new URLSearchParams()
-  if (typeof agency === 'string' && path !== '/home') query.set('agency', agency)
-  if (path === '/funding') query.set('view', 'catalogue')
-  return localePath(query.size ? path + '?' + query : path)
+  return router.resolve({
+    path: localePath(path),
+    query: {
+      agency: path === '/home' ? undefined : route.value.query.agency,
+      view: path === '/funding' ? 'catalogue' : undefined,
+    },
+  }).fullPath
 }
 
 function focusMain() { document.getElementById('main-content')?.focus({ preventScroll: true }) }
@@ -120,7 +121,7 @@ async function navigateHeader(event: Event, destination: string) {
 function changeLanguage(event: Event) {
   if (!primaryClick(event)) return
   event.preventDefault()
-  void setLocale(locale.value === 'en' ? 'fr' : 'en')
+  void router.replace(languageHref.value)
 }
 async function refresh() {
   if (loading.value) return
