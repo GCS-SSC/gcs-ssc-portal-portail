@@ -17,14 +17,15 @@ export function listingDraft({ context }: ListingOpportunity, key: ListingField,
     : value && typeof value === 'object' ? [value] : []
   return {
     funderId: info.funder?.id ?? '',
+    supportSkipped: key === 'support' && Boolean(info.supportSkipped),
     amount: typeof value === 'number' ? (value / 100).toFixed(2).replace('.', locale === 'fr' ? ',' : '.') : '',
     opensAt: context.opensAt ?? '', closesAt: context.closesAt ?? '',
     rows: rows.length ? rows.map(row => ({ ...row })) : [blankText()],
     links: info.links?.map(link => ({ label: { ...link.label }, url: link.url })) ?? [],
   }
 }
-type Draft = ReturnType<typeof listingDraft>
-export function listingErrors(key: ListingField, draft: Draft, opportunity: ListingOpportunity) {
+export type ListingDraft = ReturnType<typeof listingDraft>
+export function listingErrors(key: ListingField, draft: ListingDraft, opportunity: ListingOpportunity) {
   const errors = new Map<string, 'window' | 'amount' | 'text' | 'duplicate' | 'url' | 'agencyRequired'>()
   if (key === 'funder') {
     if (!productionId.safeParse(draft.funderId).success) errors.set('funder', 'agencyRequired')
@@ -60,7 +61,7 @@ export function listingErrors(key: ListingField, draft: Draft, opportunity: List
 }
 
 export async function listingCommand({ opportunity, key, draft, skip }: {
-  opportunity: ListingOpportunity; key: ListingField; draft: Draft; skip?: boolean
+  opportunity: ListingOpportunity; key: ListingField; draft: ListingDraft; skip?: boolean
 }) {
   const { context, revision, id } = opportunity
   const information = listingInformationWrite(context.information ?? {})
@@ -110,4 +111,53 @@ export function listingValue({ context }: ListingOpportunity, key: ListingField,
   if (typeof value === 'number') return new Intl.NumberFormat(regional, { style: 'currency', currency: 'CAD' }).format(value / 100)
   if (Array.isArray(value)) return value.map(item => ('title' in item ? item.title : item)[locale]).join('\n')
   return value && ('title' in value ? value.title : value)[locale]
+}
+
+export type ListingPart = Exclude<keyof ListingDraft, 'supportSkipped'> | 'support' | 'en' | 'fr'
+export type ListingChoices = Partial<Record<ListingPart, 'mine' | 'latest'>>
+
+export function mergeListing({ key, original, local, latest, choices = {} }: {
+  key: ListingField; original: ListingDraft; local: ListingDraft; latest: ListingDraft; choices?: ListingChoices
+}) {
+  const conflicts: ListingPart[] = []
+  const draft = { ...latest }
+  function source(part: ListingPart, read: (values: ListingDraft) => unknown) {
+    const before = JSON.stringify(read(original))
+    const mine = JSON.stringify(read(local))
+    const saved = JSON.stringify(read(latest))
+    if (mine === before || mine === saved) return latest
+    if (saved === before || choices[part] === 'mine') return local
+    if (!choices[part]) conflicts.push(part)
+    return latest
+  }
+  const pair = (row: ReturnType<typeof blankText>) => [row.en.trim(), row.fr.trim()]
+  if (key === 'opensAt' || key === 'closesAt') {
+    for (const date of dates) {
+      draft[date] = source(date, values => {
+        const raw = values[date].trim()
+        return opportunityWindow.shape[date].safeParse(raw).data ?? raw
+      })[date]
+    }
+  } else if (key === 'funder') {
+    draft.funderId = source('funderId', values => values.funderId).funderId
+  } else if (key === 'minimumCents' || key === 'maximumCents' || key === 'totalCents') {
+    draft.amount = source('amount', values => parseFundingAmount(values.amount) ?? values.amount.trim()).amount
+  } else if (key === 'regions' || key === 'applicants' || key === 'objectives') {
+    draft.rows = source('rows', values => values.rows.map(pair)).rows
+  } else if (key === 'support' && (local.supportSkipped || latest.supportSkipped)) {
+    const support = source('support', values => values.supportSkipped ? null : values.rows.map(pair))
+    draft.supportSkipped = support.supportSkipped
+    draft.rows = support.supportSkipped ? [blankText()] : support.rows
+  } else {
+    const row = blankText()
+    for (const lang of languages) {
+      const selected = source(lang, values => values.rows[0]?.[lang].trim())
+      row[lang] = selected.rows[0]?.[lang] ?? ''
+    }
+    draft.rows = [row]
+    if (key === 'instructions') {
+      draft.links = source('links', values => values.links.map(link => [pair(link.label), link.url.trim()])).links
+    }
+  }
+  return { draft, conflicts }
 }

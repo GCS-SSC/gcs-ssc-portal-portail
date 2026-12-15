@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { listingTasks } from '../../shared/opportunitySetup'
-import { listingCommand, listingDraft, listingErrors, listingValue } from '../app/domain/opportunityListing'
+import { listingCommand, listingDraft, listingErrors, listingValue, mergeListing } from '../app/domain/opportunityListing'
 import { sharedOpportunity, sharedOpportunityWrite } from '../app/domain/production'
 import { opportunityOption } from '../app/domain/agencyFunding'
 
@@ -113,4 +113,110 @@ test('schedule commands use the same UTC precision on first save and retry', asy
   expect(command.window).toEqual({ opensAt: '2027-01-01T00:00:00Z', closesAt: '2027-03-01T00:00:00.12Z' })
   draft.opensAt = '2027-01-01T00:00:00.1234567Z'
   expect(listingErrors('opensAt', draft, opportunity).get('opensAt')).toBe('window')
+})
+
+test('reloading a stale date pair keeps independent edits and checks the combined window', async () => {
+  for (const key of ['opensAt', 'closesAt'] as const) {
+    const original = listingDraft(opportunity, key, 'en')
+    const local = { ...original, closesAt: '2027-01-25T00:00:00Z', opensAt: '2027-01-01T00:00:00.000Z' }
+    const saved = { ...opportunity, revision: 5, context: { ...opportunity.context,
+      opensAt: '2027-02-01T00:00:00Z', businessReference: 'G-13' } }
+    const latest = listingDraft(saved, key, 'en')
+    const { draft, conflicts } = mergeListing({ key, original, local, latest })
+    expect(conflicts).toEqual([])
+    expect(draft.opensAt).toBe(latest.opensAt)
+    expect(draft.closesAt).toBe(local.closesAt)
+    expect(listingErrors(key, draft, saved).get('closesAt')).toBe('window')
+    draft.closesAt = '2027-03-25T00:00:00Z'
+    expect(await listingCommand({ key, draft, opportunity: saved })).toMatchObject({
+      expectedRevision: 5, businessReference: 'G-13', window: { opensAt: latest.opensAt, closesAt: draft.closesAt },
+    })
+    const again = mergeListing({ key, original: latest, local: draft, latest: { ...latest, closesAt: '2027-03-20T00:00:00Z' } })
+    expect(again.conflicts).toEqual(['closesAt'])
+  }
+})
+
+test('merge bilingual prose independently and require a decision for each divergent translation', () => {
+  for (const key of ['summary', 'eligibility', 'description', 'relevantDates', 'support', 'instructions'] as const) {
+    const original = listingDraft(opportunity, key, 'fr')
+    const first = original.rows[0]!
+    const local = { ...original, rows: [{ ...first, en: 'Workshop' }] }
+    const latest = { ...original, rows: [{ ...first, fr: 'Atelier' }] }
+    const merged = mergeListing({ key, original, local, latest })
+    expect(merged.conflicts).toEqual([])
+    expect(merged.draft.rows).toEqual([{ en: 'Workshop', fr: 'Atelier' }])
+    const divergent = { key, original, local: merged.draft, latest: { ...original, rows: [{ en: 'Seminar', fr: 'Séminaire' }] } }
+    expect(mergeListing(divergent).conflicts).toEqual(['en', 'fr'])
+    const resolved = mergeListing({ ...divergent, choices: { en: 'latest', fr: 'mine' } })
+    expect(resolved.conflicts).toEqual([])
+    expect(resolved.draft.rows).toEqual([{ en: 'Seminar', fr: 'Atelier' }])
+    expect(mergeListing({ key, original, local, latest: local }).conflicts).toEqual([])
+    expect(local.rows[0]?.fr).toBe(first.fr)
+  }
+})
+
+test('ordered rows and guidance links require a whole list choice on divergent changes', () => {
+  const other = { en: 'Second', fr: 'Deuxième' }
+  for (const key of ['applicants', 'regions', 'objectives'] as const) {
+    const original = { ...listingDraft(opportunity, key, 'en'), rows: [title, other] }
+    const local = { ...original, rows: [other] }
+    const latest = { ...original, rows: [other, title] }
+    const input = { key, original, local, latest }
+    expect(mergeListing(input).conflicts).toEqual(['rows'])
+    expect(mergeListing({ ...input, choices: { rows: 'latest' } }).draft.rows).toEqual(latest.rows)
+    expect(mergeListing({ ...input, choices: { rows: 'mine' } }).draft.rows).toEqual(local.rows)
+    expect(mergeListing({ ...input, local: original }).draft.rows).toEqual(latest.rows)
+  }
+  const key = 'instructions'
+  const original = { ...listingDraft(opportunity, key, 'en'), rows: [title] }
+  const local = { ...original, links: [] }
+  const latest = { ...original, rows: [other], links: [{ label: title, url: 'https://example.test/new' }] }
+  expect(mergeListing({ key, original, local, latest }).conflicts).toEqual(['links'])
+  const removed = mergeListing({ key, original, local, latest, choices: { links: 'mine' } })
+  expect(removed.draft.links).toEqual([])
+  expect(removed.draft.rows).toEqual([other])
+  expect(mergeListing({ key, original, local: { ...original, rows: [other] }, latest }).draft.links).toEqual(latest.links)
+})
+
+test('support skip is an explicit alternative to a changed translation', async () => {
+  const key = 'support'
+  const original = listingDraft(opportunity, key, 'fr')
+  const skipped = { ...original, supportSkipped: true }
+  const changed = { ...original, rows: [{ ...title, fr: 'Jardins' }] }
+  for (const [local, latest] of [[skipped, changed], [changed, skipped]] as const) {
+    const input = { key, original, local, latest }
+    expect(mergeListing(input).conflicts).toEqual(['support'])
+    for (const support of ['mine', 'latest'] as const) {
+      const { draft } = mergeListing({ ...input, choices: { support } })
+      const skip = (support === 'mine' ? local : latest).supportSkipped
+      expect(draft.supportSkipped).toBe(skip)
+      const command = await listingCommand({ key, draft, opportunity, skip: draft.supportSkipped })
+      expect(command.information?.support).toEqual(skip ? undefined : changed.rows[0])
+    }
+  }
+  expect(mergeListing({ key, original, local: skipped, latest: skipped }).conflicts).toEqual([])
+})
+
+test('amounts compare by cents, validate against new limits and distinguish a blank from zero', () => {
+  const key = 'maximumCents'
+  const original = listingDraft(opportunity, key, 'fr')
+  const local = { ...original, amount: '250' }
+  const latest = { ...original, amount: '0,00' }
+  expect(mergeListing({ key, original, local, latest }).draft.amount).toBe('0,00')
+  expect(mergeListing({ key, original, local: { ...local, amount: '0.0' }, latest }).conflicts).toEqual([])
+  expect(mergeListing({ key, original, local: { ...local, amount: '' }, latest }).conflicts).toEqual(['amount'])
+  const newLimit = { ...opportunity, context: { ...opportunity.context, information: { maximumCents: 25000, totalCents: 30000 } } }
+  const merged = mergeListing({ key, original, local: { ...local, amount: '400' }, latest: listingDraft(newLimit, key, 'en') })
+  expect(merged.conflicts).toEqual([])
+  expect(listingErrors(key, merged.draft, newLimit).has('amount')).toBe(true)
+})
+
+test('funding organization choices compare agency IDs', () => {
+  const key = 'funder'
+  const original = listingDraft(opportunity, key, 'fr')
+  const local = { ...original, funderId: '1301' }
+  const latest = { ...original, funderId: '1302' }
+  expect(mergeListing({ key, original, local, latest }).conflicts).toEqual(['funderId'])
+  expect(mergeListing({ key, original, local, latest, choices: { funderId: 'latest' } }).draft.funderId).toBe('1302')
+  expect(mergeListing({ key, original, local, latest: local }).conflicts).toEqual([])
 })

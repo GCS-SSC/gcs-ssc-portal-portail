@@ -69,7 +69,7 @@ watch(() => props.task, async (task, previous) => {
     </template>
     <template v-else-if="field">
       <AdminOpportunityListingEditor v-if="writable && field !== 'destination'" :key="[agencyId, opportunity.id, field].join('/')"
-        :agency-id="agencyId" :opportunity="current" :field="field" @saved="afterSave" @cancel="back" />
+        :agency-id="agencyId" :opportunity="current" :field="field" @saved="afterSave" @cancel="back" @refresh="emit('refresh')" />
       <template v-else>
         <AdminOpportunityListingValue :agency-id="agencyId" :field="field" :opportunity="current" :locale="locale" :setup="setup" :records="records" />
         <div class="production-actions">
