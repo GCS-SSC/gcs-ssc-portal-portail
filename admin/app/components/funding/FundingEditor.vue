@@ -463,6 +463,7 @@ watch(selectedPage, () => {
 watch(() => props.loading, async loading => {
   if (loading) return
   await nextTick()
+  if (!recordHeading.value && document.activeElement?.id === 'main-content') return
   const focusTarget = recordHeading.value ?? article.value
   focusTarget?.focus()
 })

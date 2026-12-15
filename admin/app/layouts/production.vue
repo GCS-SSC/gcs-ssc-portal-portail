@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { canonicalPagePath } from '../../../shared/page-locales'
 import { productionCopy } from '~/locales/production'
 import type { CommonKey } from '~/locales/common'
@@ -101,6 +102,8 @@ function primaryClick(event: Event) {
     && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
 }
 function closeNavigation() {
+  const menu = header.value?.querySelector('.compact-admin-nav gcds-details')
+  if (menu && 'open' in menu) menu.open = false
   const nav = header.value?.querySelector('gcds-top-nav')
   const groups = [
     ...(nav?.querySelectorAll('gcds-nav-group[open]') ?? []),
@@ -114,9 +117,14 @@ function closeNavigation() {
 async function navigateHeader(event: Event, destination: string) {
   if (!primaryClick(event)) return
   event.preventDefault()
-  if (destination !== route.value.fullPath) await router.push(destination)
+  if (destination !== route.value.fullPath) {
+    const failure = await router.push(destination)
+    if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+  }
+  await nextTick()
   closeNavigation()
   focusMain()
+  if (compactNavigation.value) window.scrollTo(0, 0)
 }
 function changeLanguage(event: Event) {
   if (!primaryClick(event)) return
@@ -171,9 +179,11 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
       <div v-if="compactNavigation && auth.profile.value && !login" slot="menu" class="compact-admin-nav">
         <gcds-details :key="route.path" details-title="Menu" :lang="locale">
           <nav :aria-label="t('navigation')">
-            <NuxtLink :to="destination('/home')" :aria-current="currentPath === '/home' ? 'page' : undefined">{{ t('home') }}</NuxtLink>
+            <NuxtLink :to="home" @click.capture="navigateHeader($event, home)"
+              :aria-current="currentPath === '/home' ? 'page' : undefined">{{ t('home') }}</NuxtLink>
             <NuxtLink v-for="item in visibleNavigation.flatMap(group => [...group.items])" :key="item.path"
-              :to="destination(item.path)" :aria-current="currentPath === item.path || currentPath.startsWith(item.path + '/') ? 'page' : undefined">
+              :to="destination(item.path)" @click.capture="navigateHeader($event, destination(item.path))"
+              :aria-current="currentPath === item.path || currentPath.startsWith(item.path + '/') ? 'page' : undefined">
               {{ taskLabel(item.label) }}
             </NuxtLink>
             <gcds-button :lang="locale" button-role="secondary" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>

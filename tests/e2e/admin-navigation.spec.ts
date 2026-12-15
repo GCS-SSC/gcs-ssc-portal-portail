@@ -103,3 +103,37 @@ test('opportunity return links preserve raw and repeated filters', async ({ page
   await expect(page).toHaveURL(url => url.searchParams.get('stream') === '1307'
     && url.searchParams.getAll('context').length === 2 && !url.searchParams.has('opportunity'))
 })
+
+test('same-path menu selections close the disclosure and focus the destination', async ({ page }) => {
+  for (const [path, selection, label] of [
+    ['/en/funding', '', 'Funding catalogue'],
+    ['/fr/appels-de-propositions', '&opportunity=' + opportunity, 'Appels de propositions'],
+  ]) {
+    const list = origin + path + '?agency=' + agency
+    await page.goto(list + selection)
+    await expect(page.locator(selection ? '.funding-tabs' : '.funding-tasks')).toBeVisible()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await menu(page).press('Enter')
+      const link = page.locator('.compact-admin-nav').getByRole('link', { name: label, exact: true })
+      await link.press('Enter')
+      await expect(page).toHaveURL(list + (selection ? '' : '&view=catalogue'))
+      await expect(menu(page)).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.locator(selection ? '#catalogue-search' : '#funding-folder-search')).toBeVisible()
+      await expect(page.getByRole('main')).toBeFocused()
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+      await expect(page.getByRole('heading', { name: label, level: 1 })).toBeVisible()
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(list + selection)
+  }
+})
+
+test('choosing the current page with an equivalent encoded agency closes the compact menu', async ({ page }) => {
+  await page.goto(origin + '/en/opportunities?agency=' + agency.replace(/^G/, '%47'))
+  await expect(page.locator('#catalogue-search')).toBeVisible()
+  await menu(page).press('Enter')
+  await page.locator('.compact-admin-nav').getByRole('link', { name: 'Opportunities', exact: true }).press('Enter')
+  await expect(menu(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page).toHaveURL(url => url.searchParams.get('agency') === agency)
+})
