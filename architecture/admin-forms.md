@@ -133,6 +133,11 @@ Portal members open Other forms from the agreement sidebar and enter a form's dr
 
 Distribution targets each current recipient of a published agreement. Manual agreement contexts can store a business agreement number. Contexts without one use their source agreement ID. When several organizations have received an agreement, each receives the form and active runs count across those organizations.
 
+### Preserve each recipient’s agreement
+
+- [P1 from the workflow audit](admin-workflow-audit.md#protect-publication-and-saved-work) follows the [direct publication contract](admin-funding.md#direct-publication-to-portal-organizations). An agency writer opens Other forms and submissions from agreement Forms. Two organizations have different published revisions and Profile has newer, unpublished changes. Select an existing form and target the agreement by its current business number. Each organization receives the questionnaire under its own published dates, terms and budget mappings. Neither receives the unpublished changes.
+- Keep every unrelated bundle and form in order. Replace a previously distributed form in place or append a new one. If the selected ID is already an ordinary agreement pin for any recipient, reject the entire distribution. Choose a different form or audience and retry. Leaving before confirmation writes nothing. A lost response can be retried with the same command. Reload publication history and each Portal workspace to verify the revisions and original receipts. Readers cannot distribute.
+
 The production Forms workspace separates publication to a selected funding record from Other forms and submissions. The [funding workspace task contract](admin-funding.md#production-funding-workspace-tasks) owns entry, navigation, and exits.
 
 - In the live Admin form editor, Claim and Forecast appear in the field picker when the selected agreement has a published fiscal-year budget. The agreement editor shows authors without a budget the prerequisite and a link to the funding catalogue. The link uses the existing unsaved-edit confirmation. The hint creates no saved state or API changes.

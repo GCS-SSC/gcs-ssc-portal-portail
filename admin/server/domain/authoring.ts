@@ -20,6 +20,7 @@ import { agencyTransaction, portalPublicationReader, portalPublisher } from '../
 import { body, exact, fail, id, param, revision, sequence } from './http'
 import { fundingContextPage, latestFundingContexts } from './funding-browse'
 import { audience, selectOtherFormAudience } from './other-form-audience'
+import { distributeQuestionnaire } from './other-form-distribution'
 import { category, context, formPin, otherForm, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
@@ -220,10 +221,10 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
       ORDER BY r.context_id, r.organization_id`, [agencyId],
     )
     const { records } = await readFundingCatalogue(admin, agencyId, db)
-    const targets = selectOtherFormAudience(rows.flatMap(({ context, revision, contextId, organizationId }) => {
+    const targets = selectOtherFormAudience(rows.flatMap(({ context, contextId, organizationId }) => {
       if (context.kind !== 'agreement') return []
       const stream = records.find(item => item.kind === 'stream' && item.id === context.streamId)
-      return [{ contextId, organizationId, context, revision, number: context.agreementNumber ?? contextId,
+      return [{ contextId, organizationId, number: context.agreementNumber ?? contextId,
         programId: context.program?.id ?? (stream ? stream.parentId ?? undefined : undefined), streamId: context.streamId }]
     }), input.audience)
     if (!targets?.length) fail(422, 'Audience has no published agreements or agreement numbers are unknown or ambiguous')
@@ -232,17 +233,12 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
       await lock(db, 'publication', agencyId, organizationId, contextId)
       const head = await publicationHead(db, agencyId, target)
       if (!head) fail(409, 'Agreement publication changed')
-      const bundles = head.bundles
-      const forms = bundles.find(bundle => bundle.subject === 'agreement')?.forms ?? []
       const publicationId = 'other-' + createHash('sha256').update(JSON.stringify([input.commandId, contextId, organizationId])).digest('hex')
-      const payload = publication.parse({
-        formatVersion: 1, agencyId, publicationId, contextRevision: target.revision, organizationId, contextId, context: target.context,
-        bundles: [...bundles.filter(bundle => bundle.subject !== 'agreement'), {
-          subject: 'agreement', forms: [...forms.filter(form => form.formId !== input.form.formId),
-            { ...input.form, definition, otherForm: { maxRuns: input.maxRuns, category: selectedCategory } }],
-        }],
+      const record = distributeQuestionnaire(head, {
+        publicationId, form: { ...input.form, definition, otherForm: { maxRuns: input.maxRuns, category: selectedCategory } },
       })
-      await insertPublication(db, { record: payload, request: input })
+      if (!record) fail(422, 'An agreement already uses this questionnaire as an ordinary form')
+      await insertPublication(db, { record, request: input })
     }
     await auditAdminAccess(admin, { actorId: actor.userId, action: 'publication.distribute', targetId: input.commandId, agencyId })
     return { published: targets.length }

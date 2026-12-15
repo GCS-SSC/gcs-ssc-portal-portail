@@ -1379,6 +1379,39 @@ assert.equal(cancelled.terminal, true)
 assert.deepEqual(await applicant.request(newDraft + '/cancel' + limited.query, { method: 'POST', body: cancel }), cancelled)
 assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, false)
 await submitOtherForm(unlimitedForm)
+const recipientAgreement = subjectPath.replace('/' + organization.id + '/', '/' + otherOrganization.id + '/')
+const termsForSecondRecipient = { ...otherAgreements[0]!.context, closesAt: '2098-01-01T00:00:00Z', financial: [] }
+await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body: {
+  expectedRevision: 2, context: termsForSecondRecipient,
+} })
+await admin.request(agencyPath + '/publications', { method: 'POST', body: {
+  ...publicationCommand, organizationId: otherOrganization.id, publicationId: 'second-audience', contextRevision: 3,
+  bundles: [{ subject: 'agreement', forms: [{ formId: 'program-form', revision: 1 }] }],
+} })
+await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body: {
+  expectedRevision: 3, context: { ...termsForSecondRecipient, closesAt: '2097-01-01T00:00:00Z' },
+} })
+const audienceBefore = await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication')))
+const oneAgreement = {
+  ...publishOtherForm, commandId: 'keep-terms', audience: { kind: 'agreements', numbers: ['CA-001'] },
+}
+const distributeOnce = () => admin.request(otherFormsPath + '/publish', { method: 'POST', body: oneAgreement })
+assert.deepEqual(await distributeOnce(), { published: 2 })
+assert.deepEqual(await distributeOnce(), { published: 2 })
+const afterDistribution = await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication')))
+assert.deepEqual(afterDistribution.map(item => item.contextRevision), [2, 3])
+for (const [index, path] of [subjectPath, recipientAgreement].entries()) {
+  const distributed = await applicant.request(path + '/publication?formId=' + limitedForm)
+  assert.notEqual(distributed.publicationId, audienceBefore[index].publicationId)
+  assert.deepEqual(distributed.context, audienceBefore[index].context)
+  assert.deepEqual(afterDistribution[index].bundles, audienceBefore[index].bundles)
+}
+assert.equal((await applicant.request(forecastPath + '/publication')).contextRevision, 2)
+assert.deepEqual((await applicant.request(limitedReceiptPath + limited.query)).items, limited.receipt.items)
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 422, body: {
+  ...oneAgreement, commandId: 'ordinary-collision', form: { formId: 'program-form', revision: 1 },
+} })
+assert.deepEqual(await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication'))), afterDistribution)
 process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await keyClient.request(integrationPath + '/connection', { status: 401 })
