@@ -35,9 +35,13 @@ export function useAdminProduction() {
   const session = useState<z.infer<typeof sessionSchema> | undefined>('admin-production-session', () => undefined)
 
   const profile = useState<z.infer<typeof adminProfile> | undefined>('admin-production-profile', () => undefined)
+  const profileRequest = useState('admin-profile-request', () => 0)
 
   async function refreshProfile() {
-    profile.value = await adminRequest('/v1/access/me', adminProfile)
+    const current = ++profileRequest.value
+    const identity = session.value
+    const refreshed = await adminRequest('/v1/access/me', adminProfile)
+    if (current === profileRequest.value && session.value === identity) profile.value = refreshed
     return profile.value
   }
 

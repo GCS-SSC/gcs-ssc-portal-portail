@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { adminAccess, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'
 import type { AgencyEntry, StaffAccess } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
-import { agencyGrants, delegationPath, grantCommand } from '~/domain/agencyAccess'
+import { agencyGrants, delegationPath, grantCommand, refreshedGrant } from '~/domain/agencyAccess'
 
 const { locale, localePath, t } = useLocale()
 const { profile, refreshProfile } = useAdminProduction()
@@ -31,18 +31,26 @@ const viewLinks = computed(() => [
   { label: copy.value.keys, current: view.value === 'keys', to: localePath('/access?view=keys') },
 ])
 
-const { busy, failure, run } = useAdminAction()
+const { busy: writing, failure, run } = useAdminAction()
+const { busy: reading, failure: readFailure, run: read } = useAdminAction()
 const access = shallowRef<StaffAccess>()
-const status = ref<'agencySaved' | 'agencyUpdated' | 'accountSaved' | 'roleSaved' | 'keyRevoked'>()
-const section = ref<'agency' | 'account' | 'role' | 'key'>()
-const agencySaved = computed(() => status.value === 'agencySaved' || status.value === 'agencyUpdated')
+type AccessSuccess = 'accountSaved' | 'roleSaved' | 'issuedKey' | 'keyRevoked'
+const status = ref<AccessSuccess | 'agencySaved' | 'agencyUpdated'>()
+const pending = shallowRef<{ kind: 'profile' } | {
+  kind: 'access'; scope?: string; userId: string; agencyId: string
+}>()
+const matchingScope = computed(() => pending.value?.kind !== 'access' || props.agencyId === pending.value.scope)
+const busy = computed(() => writing.value || reading.value || !!pending.value)
+const recovery = useTemplateRef<HTMLElement>('recovery')
 const selectedAgency = useFundingAgency()
 const accountDraft = reactive({ name: '', email: '', password: '' })
 const roleDraft = reactive({ userId: '', agencyId: props.agencyId ?? '', role: '' })
 const roleForm = useTemplateRef<HTMLFormElement>('roleForm')
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
 const secret = ref('')
+const connectionConflict = ref(false)
 const keyDialog = useTemplateRef<HTMLDialogElement>('keyDialog')
+const issueButton = useTemplateRef<HTMLElement>('issueButton')
 const revokeDialog = useTemplateRef<HTMLDialogElement>('revokeDialog')
 const target = shallowRef<StaffAccess['keys'][number]>()
 const agencies = computed(() => profile.value?.agencies ?? [])
@@ -73,71 +81,109 @@ const roleAgencies = computed(() => route.query.agency === undefined ? agencies.
 const roleAgency = computed(() => roleAgencies.value.find(item => item.id === roleDraft.agencyId))
 const grants = computed(() => access.value && roleAgency.value ? agencyGrants(access.value, roleAgency.value.id) : [])
 const currentRole = computed(() => grants.value.find(item => item.id === roleDraft.userId)?.role ?? '')
-const roleDirty = computed(() => view.value === 'roles' && roleDraft.role !== currentRole.value)
-const savingRole = computed(() => view.value === 'roles' && busy.value && section.value === 'role')
-const { guard, resolveDiscard } = useApplicationDiscard(roleDirty, savingRole)
+const roleDirty = computed(() => !pending.value && view.value === 'roles' && roleDraft.role !== currentRole.value)
+const { guard, resolveDiscard } = useApplicationDiscard(roleDirty, writing)
 
-watch([view, () => props.agencyId], ([next, agencyId], [previous, previousId]) => {
+watch([task, () => props.agencyId], ([next, agencyId], [previous, previousId]) => {
   if (agencyId !== previousId) Object.assign(roleDraft, { agencyId: agencyId ?? '', userId: '', role: '' })
-  if (next === 'roles' || previous === 'roles') resetRole()
+  if (!pending.value) clearFeedback()
+  if (previous === 'accounts') accountDraft.password = ''
+  if (next === 'roles' || previous === 'roles') roleDraft.role = currentRole.value
+  if (previous === 'keys') {
+    clearSecret()
+    revokeDialog.value?.close()
+    target.value = undefined
+  }
 })
 
 watch(heading, element => {
   if (view.value === 'accounts' || view.value === 'roles') element?.focus()
 })
 
-async function readAccess() {
-  access.value = await adminRequest('/v1/access', adminAccess)
+async function retry() {
+  if (reading.value) return
+  const recovering = !!readFailure.value && !!pending.value
+  await read(async () => {
+    if (pending.value?.kind === 'profile') {
+      await refreshProfile()
+    } else {
+      access.value = await adminRequest('/v1/access', adminAccess)
+      if (pending.value && matchingScope.value) {
+        roleDraft.userId = pending.value.userId
+        roleDraft.agencyId = pending.value.agencyId
+      }
+      if (!matchingScope.value) clearFeedback()
+      Object.assign(roleDraft, refreshedGrant(access.value, roleDraft))
+    }
+    pending.value = undefined
+  })
+  await nextTick()
+  if (document.activeElement === document.body) {
+    if (readFailure.value) recovery.value?.focus()
+    else if (recovering) heading.value?.focus()
+    else restoreIssueFocus()
+  }
 }
-function retry() { void run(readAccess) }
+
+function refreshAccess(success: AccessSuccess) {
+  status.value = success
+  pending.value = { kind: 'access', scope: props.agencyId, userId: roleDraft.userId, agencyId: roleDraft.agencyId }
+  return retry()
+}
 function clearSecret() {
   keyDialog.value?.close()
   secret.value = ''
 }
+function restoreIssueFocus() {
+  if (secret.value || status.value !== 'issuedKey' || task.value !== 'keys') return
+  if (recovery.value) recovery.value.focus()
+  else issueButton.value?.shadowRoot?.querySelector('button')?.focus()
+}
 onMounted(() => {
-  retry()
+  void retry()
   window.addEventListener('pagehide', clearSecret)
 })
 onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
 
 watch([task, () => selectedAgency.value?.id], ([next], [previous, previousId]) => {
-  if (next === 'new-agency' || next === 'edit-agency') start('agency')
   const edit = previous === 'edit-agency' && next === 'agencies' && previousId
     ? document.getElementById('edit-' + displayRecordId('agency', previousId)) : undefined
   if (edit) edit.focus()
   else heading.value?.focus()
 }, { flush: 'post' })
 
-function start(next: typeof section.value) {
-  section.value = next
+function clearFeedback() {
   status.value = undefined
   failure.value = undefined
+  connectionConflict.value = false
 }
 async function agencyCommitted(saved: AgencyEntry) {
   const editing = task.value === 'edit-agency'
   status.value = editing ? 'agencyUpdated' : 'agencySaved'
-  if (editing && profile.value) {
-    profile.value.agencies = agencies.value.map(agency => agency.id === saved.id ? saved : agency)
+  pending.value = { kind: 'profile' }
+  if (profile.value) {
+    const updated = editing
+      ? agencies.value.map(agency => agency.id === saved.id ? saved : agency)
+      : [...agencies.value, saved]
+    profile.value = { ...profile.value, agencies: updated }
   }
   await router.push(localePath('/access'))
-  await run(refreshProfile)
+  await retry()
 }
 async function createAccount() {
-  start('account')
+  if (busy.value) return
+  clearFeedback()
   const parsed = z.object({ name: z.string().trim().min(1).max(120), email: z.email().max(254), password: z.string().min(12).max(128) })
     .safeParse({ ...accountDraft, email: accountDraft.email.trim() })
   if (!parsed.success) { failure.value = 'invalid'; return }
-  await run(async () => {
-    const created = await adminRequest('/v1/access/accounts', staffAccount, { method: 'POST', body: parsed.data })
-    Object.assign(accountDraft, { name: '', email: '', password: '' })
-    roleDraft.userId = created.id
-    roleDraft.role = currentRole.value
-    status.value = 'accountSaved'
-    await readAccess()
-  })
+  const created = await run(() => adminRequest('/v1/access/accounts', staffAccount, { method: 'POST', body: parsed.data }))
+  if (!created) return
+  Object.assign(accountDraft, { name: '', email: '', password: '' })
+  roleDraft.userId = created.id
+  return refreshAccess('accountSaved')
 }
 function resetRole() {
-  start('role')
+  clearFeedback()
   roleDraft.role = currentRole.value
 }
 function discardRole() {
@@ -157,7 +203,7 @@ async function choosePair(field: 'userId' | 'agencyId', event: Event) {
 }
 async function saveRole() {
   if (busy.value || !access.value) return
-  start('role')
+  clearFeedback()
   const body = grantCommand({ access: access.value, agencyIds: roleAgencies.value.map(item => item.id) }, roleDraft)
   if (!body) {
     failure.value = 'invalid'
@@ -166,38 +212,35 @@ async function saveRole() {
     roleForm.value?.querySelector('[name="' + field + '"]')?.shadowRoot?.querySelector('select')?.focus()
     return
   }
-  await run(async () => {
-    await adminRequest('/v1/access/grants', z.unknown(), { method: 'PUT', body })
-    status.value = 'roleSaved'
-    await readAccess()
-    roleDraft.role = currentRole.value
-  })
+  await run(() => adminRequest('/v1/access/grants', z.unknown(), { method: 'PUT', body }))
+  if (!failure.value) await refreshAccess('roleSaved')
 }
 async function issueKey() {
-  start('key')
+  if (busy.value) return
+  clearFeedback()
+  target.value = undefined
   const id = productionId.safeParse(keyDraft.connectionId.trim())
   if (!id.success || !keyDraft.agencyId || !keyDraft.operations.length) { failure.value = 'invalid'; return }
-  await run(async () => {
-    const key = await adminRequest('/v1/access/keys', issuedKey, {
-      method: 'POST', body: { agencyId: keyDraft.agencyId, connectionId: id.data, operations: keyDraft.operations },
-    })
-    secret.value = key.token
-    keyDraft.connectionId = ''
-    await nextTick()
-    keyDialog.value?.showModal()
-    await readAccess()
-  })
+  const key = await run(() => adminRequest('/v1/access/keys', issuedKey, {
+    method: 'POST', body: { agencyId: keyDraft.agencyId, connectionId: id.data, operations: keyDraft.operations },
+  }))
+  if (!key) {
+    connectionConflict.value = failure.value === 'conflict'
+    return
+  }
+  secret.value = key.token
+  keyDraft.connectionId = ''
+  await nextTick()
+  keyDialog.value?.showModal()
+  return refreshAccess('issuedKey')
 }
 async function revokeKey() {
   const key = target.value
   revokeDialog.value?.close()
-  if (!key) return
-  start('key')
-  await run(async () => {
-    await adminRequest(`/v1/access/keys/${key.id}`, z.object({ revoked: z.literal(true) }), { method: 'DELETE', body: {} })
-    status.value = 'keyRevoked'
-    await readAccess()
-  })
+  if (busy.value || !key) return
+  clearFeedback()
+  const result = await run(() => adminRequest(`/v1/access/keys/${key.id}`, z.object({ revoked: z.literal(true) }), { method: 'DELETE', body: {} }))
+  if (result) await refreshAccess('keyRevoked')
 }
 </script>
 
@@ -205,7 +248,7 @@ async function revokeKey() {
   <DemoPageHeading :title="t('access')" />
   <p v-if="busy && !access" role="status">{{ copy.loading }}</p>
   <template v-else-if="!access">
-    <AdminRequestError :code="failure" />
+    <AdminRequestError :code="readFailure" />
     <gcds-button :lang="locale" @gcdsClick="retry">{{ copy.retry }}</gcds-button>
   </template>
   <div v-else-if="invalidScope && (view === 'agencies' || view === 'accounts' || view === 'roles')" class="access-content">
@@ -218,25 +261,35 @@ async function revokeKey() {
       <section class="access-content" aria-labelledby="access-heading">
         <div class="access-heading">
           <h2 id="access-heading" ref="heading" tabindex="-1" @keydown.esc="agencyForm?.cancel()">{{ headingText }}</h2>
-          <NuxtLink v-if="task === 'agencies'" :to="localePath('/access?view=new-agency')">{{ copy.createAgency }}</NuxtLink>
+          <NuxtLink v-if="task === 'agencies' && !pending" :to="localePath('/access?view=new-agency')">{{ copy.createAgency }}</NuxtLink>
         </div>
+        <p v-if="pending && matchingScope && status && !secret" role="status">{{ copy[status] }}</p>
+        <div v-if="pending && readFailure" ref="recovery" tabindex="-1">
+          <AdminRequestError v-if="readFailure === 'expired' || readFailure === 'forbidden'" :code="readFailure" />
+          <gcds-error-message v-else message-id="access-refresh-error" :lang="locale">
+            {{ pending.kind === 'profile' ? copy.agencyRefreshFailed : copy.accessRefreshFailed }}
+          </gcds-error-message>
+          <gcds-button button-role="secondary" :lang="locale" @gcdsClick="retry">{{ copy.retry }}</gcds-button>
+        </div>
+        <p v-else-if="pending">{{ copy.loading }}</p>
         <template v-if="task === 'agencies'">
-          <p v-if="agencySaved" role="status">{{ status === 'agencyUpdated' ? copy.agencyUpdated : copy.agencySaved }}</p>
-          <AdminRequestError v-if="agencySaved" :code="failure" />
-          <gcds-button v-if="agencySaved && failure" button-role="secondary" :lang="locale"
-            :disabled="busy" @gcdsClick="run(refreshProfile)">{{ copy.retry }}</gcds-button>
+          <p v-if="!pending && (status === 'agencySaved' || status === 'agencyUpdated')" role="status">{{ copy[status] }}</p>
           <ul v-if="agencies.length" class="access-records">
             <li v-for="agency in agencies" :key="agency.id">
               <strong :lang="locale">{{ agency.name[locale] }}</strong>
               <p>{{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
               <div class="production-actions">
-                <NuxtLink :id="'edit-' + displayRecordId('agency', agency.id)" :to="localePath('/access?view=edit-agency&agency=' + agency.id)">
-                  {{ copy.edit }} · {{ agency.name[locale] }}
+                <NuxtLink :to="localePath('/access?view=edit-agency&agency=' + agency.id)" custom v-slot="{ href, navigate }">
+                  <a :id="'edit-' + displayRecordId('agency', agency.id)" :href="pending ? undefined : href ?? undefined"
+                    :role="pending ? 'link' : undefined" :aria-disabled="pending ? 'true' : undefined"
+                    :tabindex="pending ? -1 : undefined" @click="!pending && navigate($event)">
+                    {{ copy.edit }} · {{ agency.name[locale] }}
+                  </a>
                 </NuxtLink>
-                <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
+                <NuxtLink v-if="!pending" :to="localePath('/access?view=keys&agency=' + agency.id)">
                   {{ copy.keys }} · {{ agency.name[locale] }}
                 </NuxtLink>
-                <NuxtLink :to="localePath(delegationPath('roles', agency.id))">
+                <NuxtLink v-if="!pending" :to="localePath(delegationPath('roles', agency.id))">
                   {{ copy.roles }} · {{ agency.name[locale] }}
                 </NuxtLink>
               </div>
@@ -248,24 +301,24 @@ async function revokeKey() {
           <AdminRequestError code="missing" />
           <NuxtLink :to="localePath('/access')">{{ copy.agencies }}</NuxtLink>
         </template>
-        <AdminAgencyForm ref="agencyForm" v-else-if="task === 'new-agency' || task === 'edit-agency'" :key="task + selectedAgency?.id"
+        <AdminAgencyForm ref="agencyForm" v-else-if="!pending && (task === 'new-agency' || task === 'edit-agency')" :key="task + selectedAgency?.id"
           :agency="task === 'edit-agency' ? selectedAgency : undefined" @saved="agencyCommitted" />
-        <template v-else-if="view === 'accounts'">
+        <template v-else-if="!pending && view === 'accounts'">
           <ul class="access-records"><li v-for="account in access.accounts" :key="account.id">{{ account.name }} · {{ account.email }}<span v-if="account.isRoot"> · {{ copy.root }}</span></li></ul>
           <form class="production-form" novalidate @submit.prevent.stop="createAccount">
-            <AdminRequestError v-if="section === 'account'" :code="failure" />
+            <AdminRequestError v-if="failure !== 'conflict'" :code="failure" />
             <p v-if="status === 'accountSaved'" role="status">{{ copy.accountSaved }}</p>
-            <gcds-input input-id="access-name" name="name" :label="copy.fullName" :lang="locale" required validate-on="other"
+            <gcds-input input-id="access-name" :readonly="busy" name="name" :label="copy.fullName" :lang="locale" required validate-on="other"
               :value="accountDraft.name" @gcdsInput="accountDraft.name = adminInput($event)" />
-            <gcds-input input-id="access-email" name="email" :label="copy.email" :lang="locale" type="email" required validate-on="other"
-              :value="accountDraft.email" @gcdsInput="accountDraft.email = adminInput($event)" />
-            <gcds-input input-id="access-password" name="password" :label="copy.password" :hint="copy.passwordHint" :lang="locale"
+            <gcds-input input-id="access-email" :readonly="busy" name="email" :label="copy.email" :lang="locale" type="email" required validate-on="other"
+              :error-message="failure === 'conflict' ? copy.emailInUse : ''" :value="accountDraft.email" @gcdsInput="clearFeedback(); accountDraft.email = adminInput($event)" />
+            <gcds-input input-id="access-password" :readonly="busy" name="password" :label="copy.password" :hint="copy.passwordHint" :lang="locale"
             type="password" autocomplete="new-password" required validate-on="other" :value="accountDraft.password"
             @gcdsInput="accountDraft.password = adminInput($event)" />
             <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.createAccount }}</gcds-button></div>
           </form>
         </template>
-        <template v-else-if="view === 'roles'">
+        <template v-else-if="!pending && view === 'roles'">
           <template v-if="roleAgency">
             <h3>{{ copy.currentRoles }} · {{ roleAgency.name[locale] }}</h3>
             <ul v-if="grants.length" class="access-records" :aria-label="copy.currentRoles">
@@ -275,8 +328,8 @@ async function revokeKey() {
           </template>
           <p v-if="!people.length || !agencies.length">{{ copy.rolePrerequisites }}</p>
           <form v-else ref="roleForm" class="production-form" novalidate @submit.prevent.stop="saveRole">
-            <AdminRequestError v-if="section === 'role'" :code="failure" />
-            <p v-if="status === 'roleSaved'" role="status">{{ copy.roleSaved }}</p>
+            <AdminRequestError :code="failure" />
+            <p v-if="status === 'roleSaved' || status === 'accountSaved'" role="status">{{ copy[status] }}</p>
             <gcds-select select-id="access-role-user" name="user" :label="copy.staffAccount" :lang="locale" :value="roleDraft.userId"
               :hint="selectedPerson?.label" :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="choosePair('userId', $event)">
               <option value="">{{ copy.choose }}</option>
@@ -290,7 +343,7 @@ async function revokeKey() {
             </gcds-select>
             <gcds-select :key="JSON.stringify([roleDraft.userId, roleDraft.agencyId, currentRole])"
               select-id="access-role" name="role" :label="copy.role" :lang="locale" :value="roleDraft.role"
-              :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="start('role'); roleDraft.role = adminInput($event)">
+              :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="clearFeedback(); roleDraft.role = adminInput($event)">
               <option value="">{{ copy.choose }}</option>
               <option v-for="role in agencyRole.options" :key="role" :value="role">{{ copy[role] }}</option>
               <option v-if="currentRole" value="remove">{{ copy.removeRole }}</option>
@@ -301,7 +354,7 @@ async function revokeKey() {
             </div>
           </form>
         </template>
-        <template v-else-if="view === 'keys'">
+        <template v-else-if="!pending && view === 'keys'">
           <template v-if="scopedKeys && !keyAgency">
             <AdminRequestError code="missing" />
             <NuxtLink :to="localePath('/access')">{{ copy.agencies }}</NuxtLink>
@@ -320,17 +373,18 @@ async function revokeKey() {
             </ul>
             <p v-if="!agencies.length">{{ copy.noAgencies }}</p>
             <form v-else class="production-form" novalidate @submit.prevent.stop="issueKey">
-              <AdminRequestError v-if="section === 'key'" :code="failure" />
-              <p v-if="status === 'keyRevoked'" role="status">{{ copy.keyRevoked }}</p>
+              <AdminRequestError v-if="!connectionConflict" :code="failure" />
+              <p v-if="!secret && (status === 'keyRevoked' || status === 'issuedKey')" role="status">{{ copy[status] }}</p>
               <gcds-select v-if="!keyAgency" select-id="access-key-agency" name="keyAgency" :label="copy.agency" :lang="locale" :value="keyDraft.agencyId"
-                required validate-on="other" @gcdsChange="keyDraft.agencyId = adminInput($event)">
+                :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="clearFeedback(); keyDraft.agencyId = adminInput($event)">
                 <option value="">{{ copy.choose }}</option>
                 <option v-for="agency in agencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
               </gcds-select>
-              <gcds-input input-id="access-connection" name="connection" :label="copy.connectionId" :lang="locale"
-                required validate-on="other" :value="keyDraft.connectionId" @gcdsInput="keyDraft.connectionId = adminInput($event)" />
+              <gcds-input input-id="access-connection" :readonly="busy" name="connection" :label="copy.connectionId" :lang="locale"
+                required validate-on="other" :error-message="connectionConflict ? copy.connectionInUse : ''"
+                :value="keyDraft.connectionId" @gcdsInput="clearFeedback(); keyDraft.connectionId = adminInput($event)" />
               <p>{{ copy['connection:read'] }}</p>
-              <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.issueKey }}</gcds-button></div>
+              <div><gcds-button ref="issueButton" type="submit" :lang="locale" :disabled="busy">{{ copy.issueKey }}</gcds-button></div>
             </form>
           </template>
         </template>
@@ -345,12 +399,12 @@ async function revokeKey() {
       <gcds-button :lang="locale" button-role="danger" @gcdsClick="discardRole">{{ t('discardConfirm') }}</gcds-button>
     </div>
   </dialog>
-  <dialog ref="keyDialog" aria-labelledby="issued-key-title" @close="secret = ''">
+  <dialog ref="keyDialog" aria-labelledby="issued-key-title" @cancel.prevent="clearSecret" @close="secret = ''; restoreIssueFocus()">
     <h2 id="issued-key-title">{{ copy.issuedKey }}</h2>
     <p>{{ copy.oneTime }}</p>
     <gcds-input v-if="secret" input-id="issued-key" name="issued-key" :label="copy.keyValue" :value="secret"
       :lang="locale" autocomplete="off" readonly />
-    <div class="dialog-actions"><gcds-button autofocus :lang="locale" @gcdsClick="keyDialog?.close()">{{ copy.hideKey }}</gcds-button></div>
+    <div class="dialog-actions"><gcds-button autofocus :lang="locale" @gcdsClick="clearSecret">{{ copy.hideKey }}</gcds-button></div>
   </dialog>
   <dialog ref="revokeDialog" aria-labelledby="revoke-key-title">
     <h2 id="revoke-key-title">{{ copy.confirmRevoke }}</h2>

@@ -37,6 +37,7 @@ async function newAgency(page: Page) {
 }
 
 const db = new Pool({ connectionString })
+test.use({ trace: 'off' })
 test.skip(!origin || !password || !connectionString, 'Run with the seeded PostgreSQL browser harness.')
 test.afterAll(async () => { await db.end() })
 test.afterEach(async ({ page }) => {
@@ -45,6 +46,10 @@ test.afterEach(async ({ page }) => {
   expect(errors.filter(text => !/Failed to load resource.*(503|409)/.test(text))).toEqual([])
   expect((await page.requests()).filter(request => request.failure() && request.failure()?.errorText !== 'net::ERR_ABORTED')
     .map(request => request.url())).toEqual([])
+})
+
+test.afterEach(async ({ page }, result) => {
+  if (result.status !== result.expectedStatus) await page.close()
 })
 
 test('root corrects only the named agency and can discard, recover and retry in French', async ({ page, browser }) => {
@@ -206,3 +211,352 @@ test('confirming discard on a same-agency link cancels a proposed removal', asyn
   expect((await db.query('SELECT role FROM admin_agency_grant WHERE user_id = $1 AND agency_id = $2', [userId, agencyId])).rows)
     .toEqual([{ role: 'editor' }])
 })
+
+test.describe('Access write recovery', () => {
+  test.use({ viewport: { width: 375, height: 812 } })
+  test.beforeEach(async ({ page }) => { await login(page) })
+
+  const french = origin + '/fr/acces'
+  const retry = (page: Page) => page.getByRole('button', { name: /^(Try again|Réessayer)$/ })
+  const status = (page: Page) => page.locator('.access-content [role="status"]')
+  const connectionRow = (page: Page, connection: string) =>
+    page.locator('.access-records li').filter({ hasText: routeRecordId('source', connection) })
+
+  async function interruptRefresh(page: Page, writeRequest: string, resource = '/v1/access') {
+    const requests: string[] = []
+    page.on('request', request => {
+      const { pathname } = new URL(request.url())
+      if (pathname.startsWith('/v1/access')) requests.push(request.method() + ' ' + pathname)
+    })
+    await page.route('**' + resource, route => route.fulfill({ status: 503 }), { times: 2 })
+    return async (success: string, navigate?: () => Promise<void>) => {
+      const read = 'GET ' + resource
+      await expect(status(page)).toHaveText(success)
+      await expect(retry(page)).toBeEnabled()
+      await expect(page.locator('.access-content gcds-error-message')).toBeVisible()
+      await expect(page.locator('.access-content form')).toHaveCount(0)
+      if (resource === '/v1/access') await expect(page.locator('.access-records')).toHaveCount(0)
+      await navigate?.()
+      expect(requests).toEqual([writeRequest, read])
+      await retry(page).press('Enter')
+      await expect.poll(() => requests.length).toBe(3)
+      await expect(page.locator('.access-content div[tabindex="-1"]')).toBeFocused()
+      await expect(retry(page)).toBeEnabled()
+      await expect(status(page)).toHaveText(success)
+      await expect(page.locator('.access-content form')).toHaveCount(0)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+      await retry(page).press('Enter')
+      await expect(page.locator('#access-heading')).toBeFocused()
+      await expect(retry(page)).toHaveCount(0)
+      await expect(page.locator('.access-content gcds-error-message')).toHaveCount(0)
+      await expect(status(page)).toHaveText(success)
+      expect(requests).toEqual([writeRequest, read, read, read])
+    }
+  }
+
+  test('a created account remains selected after navigating to Roles during recovery', async ({ page }) => {
+    const email = 'officer-' + nanoid(8).toLowerCase() + '@example.test'
+    await page.goto(access + '?view=accounts&agency=' + agency)
+    await input(page, 'name').fill('Fictional Officer')
+    await input(page, 'email').fill(email)
+    await input(page, 'password').fill(password!)
+    const recover = await interruptRefresh(page, 'POST /v1/access/accounts')
+    await button(page, 'Create staff account').press('Enter')
+    await recover('Staff account created.', async () => {
+      await link(page, 'Agency roles').press('Enter')
+      await expect(page.getByRole('heading', { name: 'Agency roles', exact: true })).toBeFocused()
+      await expect(page).toHaveURL(access + '?view=roles&agency=' + agency)
+      await expect(page.locator('.access-content form')).toHaveCount(0)
+      const toggle = page.locator('gcds-lang-toggle').getByRole('link')
+      await toggle.press('Enter')
+      await expect(status(page)).toHaveText('Compte du personnel créé.')
+      await expect(button(page, 'Réessayer')).toBeVisible()
+      await toggle.press('Enter')
+      await expect(page).toHaveURL(access + '?view=roles&agency=' + agency)
+    })
+    const accounts = await db.query('SELECT id FROM "user" WHERE email = $1', [email])
+    expect(accounts.rowCount).toBe(1)
+    await expect(page.locator('#access-role-user')).toHaveValue(accounts.rows[0].id)
+    await expect(page.locator('#access-role-agency')).toHaveValue('1301')
+    await expect(page.locator('select#access-role')).toHaveValue('')
+    await page.goBack()
+    await expect(input(page, 'password')).toHaveValue('')
+    await expect(page.locator('.access-records')).toContainText(email)
+  })
+
+  test('a confirmed scoped grant survives a visit to Agencies during recovery', async ({ page }) => {
+    const { userId } = await staffAccount(page)
+    const target = access + '?view=roles&agency=' + agency
+    await page.goto(target)
+    await page.locator('#access-role-user').selectOption(userId)
+    await page.locator('select#access-role').selectOption('editor')
+    const recover = await interruptRefresh(page, 'PUT /v1/access/grants')
+    await button(page, 'Save agency role').press('Enter')
+    await recover('Agency role saved.', async () => {
+      await link(page, 'Funding agencies').press('Enter')
+      await expect(page).toHaveURL(access)
+      await expect.soft(status(page)).toHaveCount(0)
+      await page.goBack()
+      await expect(page).toHaveURL(target)
+      await expect(page.getByRole('heading', { name: 'Agency roles', exact: true })).toBeFocused()
+      await expect(status(page)).toHaveText('Agency role saved.')
+    })
+    await expect(page.locator('#access-role-user')).toHaveValue(userId)
+    await expect(page.locator('#access-role-agency')).toHaveValue('1301')
+    await expect(page.locator('select#access-role')).toHaveValue('editor')
+  })
+
+  for (const proposed of ['editor', 'remove']) {
+    test('refreshes the exact French grant after ' + proposed, async ({ page }) => {
+      const { userId, email } = await staffAccount(page)
+      const agencyId = await newAgency(page)
+      await write(page, 'access/grants', 'PUT', { agencyId, userId, role: 'viewer' })
+      await page.goto(french + '?view=roles')
+      await page.locator('#access-role-user').selectOption(userId)
+      await page.locator('#access-role-agency').selectOption(agencyId)
+      const role = page.locator('select#access-role')
+      await expect(role).toHaveValue('viewer')
+      await role.selectOption(proposed)
+      const recover = await interruptRefresh(page, 'PUT /v1/access/grants')
+      await button(page, 'Enregistrer le rôle').press('Enter')
+      await recover('Rôle enregistré.', async () => {
+        await link(page, 'Comptes du personnel').press('Enter')
+        await expect(page).toHaveURL(french + '?view=accounts')
+        await expect(page.locator('form')).toHaveCount(0)
+        await page.goBack()
+        await expect(page.getByRole('heading', { name: 'Rôles au sein des organismes', exact: true })).toBeFocused()
+        await expect(page).toHaveURL(french + '?view=roles')
+      })
+      await expect(page.locator('#access-role-user')).toHaveValue(userId)
+      await expect(page.locator('#access-role-agency')).toHaveValue(agencyId)
+      await expect(role).toHaveValue(proposed === 'remove' ? '' : proposed)
+      const rows = await db.query('SELECT role FROM admin_agency_grant WHERE agency_id = $1 AND user_id = $2', [agencyId, userId])
+      expect(rows.rows).toEqual(proposed === 'remove' ? [] : [{ role: proposed }])
+      if (proposed === 'remove') await expect(page.locator('.access-records')).toHaveCount(0)
+      else await expect(page.locator('.access-records li').filter({ hasText: email })).toContainText('Éditeur')
+      await page.locator('#access-role-agency').selectOption('1301')
+      await expect(status(page)).toHaveCount(0)
+    })
+  }
+
+  for (const dismiss of ['close', 'Escape']) {
+    test('an issued key stays hidden after ' + dismiss + ' through retry and reload', async ({ page }) => {
+      const connection = 'issue-' + nanoid()
+      await page.goto(access + '?view=keys')
+      const scope = page.locator('#access-key-agency')
+      await scope.selectOption('1301')
+      await input(page, 'connection').fill(connection)
+      const recover = await interruptRefresh(page, 'POST /v1/access/keys')
+      const dismissed = Promise.withResolvers<void>()
+      if (dismiss === 'Escape') {
+        await page.route('**/v1/access', async route => {
+          await dismissed.promise
+          await route.fallback()
+        }, { times: 1 })
+      }
+      await button(page, 'Issue API key').press('Enter')
+      const token = page.locator('gcds-input input#issued-key')
+      try {
+        await expect(token).toBeVisible()
+        if (dismiss === 'close') await button(page, 'Close and hide key').press('Enter')
+        else await page.keyboard.press('Escape')
+        await expect(token).toHaveCount(0)
+      } finally {
+        dismissed.resolve()
+      }
+      await expect(page.locator('.access-content div[tabindex="-1"]')).toBeFocused()
+      await recover('API key issued')
+      await expect(token).toHaveCount(0)
+      await expect(scope).toHaveValue('1301')
+      await expect(connectionRow(page, connection)).toContainText('Active')
+      await page.reload()
+      await expect(connectionRow(page, connection)).toHaveCount(1)
+      await expect(token).toHaveCount(0)
+    })
+  }
+
+  test('revocation hides stale controls and recovers an inactive key', async ({ page }) => {
+    const connectionId = 'revoke-' + nanoid()
+    const agencyId = await newAgency(page)
+    await write(page, 'access/keys', 'POST', { connectionId, agencyId, operations: ['connection:read'] }, 201)
+    const key = await db.query('SELECT id FROM agency_integration_key WHERE connection_id = $1', [connectionId])
+    await page.goto(french + '?view=keys&agency=' + routeRecordId('agency', agencyId))
+    const row = connectionRow(page, connectionId)
+    const revoke = row.getByRole('button')
+    await expect(revoke).toBeVisible()
+    const recover = await interruptRefresh(page, 'DELETE /v1/access/keys/' + key.rows[0].id)
+    await revoke.press('Enter')
+    await page.keyboard.press('Escape')
+    await revoke.press('Enter')
+    await button(page, 'Révoquer la clé').press('Enter')
+    await recover('Clé API révoquée.')
+    await expect(row).toContainText('Inactif')
+    await expect(revoke).toHaveCount(0)
+    await expect(page.locator('#access-key-agency')).toHaveCount(0)
+  })
+
+  for (const mode of ['create', 'edit']) {
+    test('agency ' + mode + ' protects the saved identity until profile recovery', async ({ page }) => {
+      const agencyId = mode === 'edit' ? await newAgency(page) : undefined
+      const name = 'Fictional Commission ' + nanoid(6)
+      await page.goto(access + (agencyId ? '?view=edit-agency&agency=' + routeRecordId('agency', agencyId) : '?view=new-agency'))
+      await input(page, 'agency-acronym').fill('FCC')
+      await input(page, 'agency-en').fill(name)
+      await input(page, 'agency-fr').fill('Commission fictive')
+      const recover = await interruptRefresh(page, agencyId ? 'PUT /v1/access/agencies/' + agencyId : 'POST /v1/access/agencies', '/v1/access/me')
+      await button(page, agencyId ? 'Save changes' : 'Create funding agency').press('Enter')
+      const edit = link(page, 'Edit · ' + name)
+      await recover(agencyId ? 'Funding agency updated.' : 'Funding agency created.', async () => {
+        await expect(edit).toBeDisabled()
+        await expect(link(page, 'Create funding agency')).toHaveCount(0)
+        await link(page, 'Staff accounts').press('Enter')
+        await expect(page).toHaveURL(access + '?view=accounts')
+        await expect(page.locator('.access-content form')).toHaveCount(0)
+        await page.goBack()
+        await expect(page.getByRole('heading', { name: 'Funding agencies', exact: true })).toBeFocused()
+        await expect(page).toHaveURL(access)
+      })
+      const saved = await db.query('SELECT id FROM admin_agency WHERE name_en = $1', [name])
+      expect(saved.rowCount).toBe(1)
+      if (agencyId) expect(saved.rows[0].id).toBe(agencyId)
+      await expect(edit).toBeEnabled()
+      await edit.press('Enter')
+      await expect(page).toHaveURL(access + '?view=edit-agency&agency=' + routeRecordId('agency', saved.rows[0].id))
+      await expect(input(page, 'agency-en')).toHaveValue(name)
+    })
+  }
+
+  test('a late agency retry cannot replace the next staff profile', async ({ page }) => {
+    const { email } = await staffAccount(page)
+    const agencyId = await newAgency(page)
+    await page.goto(access + '?view=edit-agency&agency=' + routeRecordId('agency', agencyId))
+    await input(page, 'agency-acronym').fill('RBC')
+    await page.route('**/v1/access/me', route => route.fulfill({ status: 503 }), { times: 1 })
+    await button(page, 'Save changes').press('Enter')
+    await expect(retry(page)).toBeVisible()
+    const waiting = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    await page.route('**/v1/access/me', async route => {
+      const response = await route.fetch()
+      waiting.resolve()
+      await release.promise
+      await route.fulfill({ response })
+    }, { times: 1 })
+    await retry(page).press('Enter')
+    await waiting.promise
+    const empty = page.getByText('No funding agencies are available to this account.')
+    try {
+      await button(page, 'Menu').press('Enter')
+      const signedOut = page.waitForResponse('**/v1/auth/sign-out')
+      await button(page, 'Sign out').press('Enter')
+      expect((await signedOut).ok()).toBe(true)
+      const signIn = page.locator('main form').getByRole('button', { name: 'Sign in' })
+      await expect(signIn).toBeEnabled()
+      await page.locator('#login-email').fill(email)
+      await page.locator('#login-password').fill(password!)
+      await signIn.press('Enter')
+      await expect(empty).toBeVisible()
+      const late = page.waitForResponse('**/v1/access/me')
+      release.resolve()
+      await (await late).finished()
+      await page.locator('gcds-lang-toggle').getByRole('link').press('Enter')
+      await expect(page.getByText('Aucun organisme de financement n’est accessible à ce compte.')).toBeVisible()
+      await expect(page.locator('gcds-card')).toHaveCount(0)
+    } finally {
+      release.resolve()
+    }
+  })
+
+  test('duplicate staff email can be corrected without reloading', async ({ page }) => {
+    const { email } = await staffAccount(page)
+    await page.goto(access + '?view=accounts')
+    await input(page, 'name').fill('Fictional Reviewer')
+    await input(page, 'email').fill(email)
+    await input(page, 'password').fill(password!)
+    await button(page, 'Create staff account').press('Enter')
+    await expect(page.getByText(/already uses this email address/)).toBeVisible()
+    await expect(input(page, 'name')).toHaveValue('Fictional Reviewer')
+    await input(page, 'email').fill('new-' + email)
+    await button(page, 'Create staff account').press('Enter')
+    await expect(status(page)).toHaveText('Staff account created.')
+  })
+
+  test('a connection belonging to another agency can be corrected in French', async ({ page }) => {
+    const connectionId = 'other-' + nanoid()
+    const agencyId = await newAgency(page)
+    await write(page, 'access/keys', 'POST', { connectionId, agencyId, operations: ['connection:read'] }, 201)
+    const existing = 'existing-' + nanoid()
+    await write(page, 'access/keys', 'POST', { connectionId: existing, agencyId: '1301', operations: ['connection:read'] }, 201)
+    await page.goto(french + '?view=keys&agency=' + agency)
+    await input(page, 'connection').fill(connectionId)
+    await button(page, 'Émettre une clé API').press('Enter')
+    await expect(page.getByText(/appartient à un autre organisme/)).toBeVisible()
+    await connectionRow(page, existing).getByRole('button').press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('gcds-error-message[message-id="admin-request-error"]')).toHaveCount(0)
+    await expect(input(page, 'connection')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText(/appartient à un autre organisme/)).toBeVisible()
+    await expect(input(page, 'connection')).toHaveValue(connectionId)
+    await input(page, 'connection').fill('new-' + connectionId)
+    await button(page, 'Émettre une clé API').press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(connectionRow(page, 'new-' + connectionId)).toContainText('Actif')
+    await expect(button(page, 'Émettre une clé API')).toBeFocused()
+  })
+})
+
+for (const earlierFirst of [true, false]) {
+  test('the newest staff profile wins when the older read finishes ' + (earlierFirst ? 'first' : 'last'), async ({ page, browser }) => {
+    await login(page)
+    const { userId, email } = await staffAccount(page)
+    const grant = (role: 'viewer' | 'editor') => write(page, 'access/grants', 'PUT', { agencyId: '1301', userId, role })
+    await grant('editor')
+    const staff = await browser.newPage()
+    const earlier = Promise.withResolvers<void>()
+    const later = Promise.withResolvers<void>()
+    const opened = Promise.withResolvers<void>()
+    const revoked = Promise.withResolvers<void>()
+    try {
+      await login(staff, email)
+      const url = origin + '/en/opportunities?agency=' + agency + '&opportunity=' + routeRecordId('opportunity', '1312') + '&tab=activity'
+      await staff.goto(url)
+      const submissions = button(staff, 'View submitted applications')
+      await expect(submissions).toBeEnabled()
+      const back = link(staff, 'Back to opportunity overview')
+      let count = 0
+      await staff.route('**/v1/access/me', async route => {
+        const first = ++count === 1
+        const response = await route.fetch()
+        if (first) opened.resolve()
+        else revoked.resolve()
+        await (first ? earlier : later).promise
+        await route.fulfill({ response })
+      })
+      await staff.route('**/reports/submissions?page=1', route => route.fulfill({ status: 403, json: {} }), { times: 1 })
+      await submissions.press('Enter')
+      await opened.promise
+      await back.press('Enter')
+      await expect(submissions).toBeEnabled()
+      await grant('viewer')
+      await submissions.press('Enter')
+      await revoked.promise
+      for (const pending of earlierFirst ? [earlier, later] : [later, earlier]) {
+        const received = staff.waitForResponse('**/v1/access/me')
+        pending.resolve()
+        await (await received).finished()
+      }
+      await expect(staff.getByText('You do not have permission to perform this action.')).toBeVisible()
+      await back.press('Enter')
+      await expect(staff.getByText('Completion rate', { exact: true })).toBeVisible()
+      await expect(submissions).toHaveCount(0)
+      expect(await staff.pageErrors()).toEqual([])
+    } finally {
+      earlier.resolve()
+      later.resolve()
+      await staff.close()
+    }
+  })
+}

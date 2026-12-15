@@ -16,6 +16,12 @@ export function agencyGrants(access: StaffAccess, agencyId: string) {
   })
 }
 
+export function refreshedGrant(access: StaffAccess, { userId, agencyId }: { userId: string; agencyId: string }) {
+  if (!access.accounts.some(account => account.id === userId && !account.isRoot)) return { userId: '', role: '' }
+  const grant = access.grants.find(item => item.userId === userId && item.agencyId === agencyId)
+  return { userId, role: grant?.role ?? '' }
+}
+
 export function grantCommand(
   { access, agencyIds }: { access: StaffAccess; agencyIds: string[] },
   { agencyId, userId, role }: { agencyId: string; userId: string; role: string },

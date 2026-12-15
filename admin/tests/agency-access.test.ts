@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { routeRecordId } from 'portal-portail-record-ids'
-import { agencyGrants, delegationPath, grantCommand } from '../app/domain/agencyAccess'
+import { agencyGrants, delegationPath, grantCommand, refreshedGrant } from '../app/domain/agencyAccess'
 import { adminAccess } from '../app/domain/production'
 import { localePathFor } from '../app/locales/common'
 
@@ -40,4 +40,14 @@ test('only a valid choice for the selected staff and agency produces a command',
     { userId: '10' }, { userId: '99' }, { agencyId: '81' }, { agencyId: '' }, { role: '' }, { role: 'root' },
   ]) expect(grantCommand(target, { ...draft, ...change })).toBeUndefined()
   expect(grantCommand({ access, agencyIds: ['81'] }, { userId: '12', agencyId: '81', role: 'remove' })).toBeUndefined()
+})
+
+test('a refresh reconciles the chosen person and role against only the latest grant for that pair', () => {
+  const pair = { userId: '11', agencyId: '80' }
+  expect(refreshedGrant(access, pair)).toEqual({ userId: '11', role: 'editor' })
+  expect(refreshedGrant({ ...access, grants: access.grants.slice(1) }, pair)).toEqual({ userId: '11', role: '' })
+  expect(refreshedGrant(access, { ...pair, agencyId: '' })).toEqual({ userId: '11', role: '' })
+  for (const userId of ['10', '99', '']) {
+    expect(refreshedGrant(access, { ...pair, userId })).toEqual({ userId: '', role: '' })
+  }
 })
