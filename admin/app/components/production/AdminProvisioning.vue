@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { adminAccess, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'
 import type { AgencyEntry, StaffAccess } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
-import { agencyGrants, delegationPath, grantCommand, refreshedGrant } from '~/domain/agencyAccess'
+import { agencyGrants, delegationPath, grantCommand, hasAccountDraft, refreshedGrant } from '~/domain/agencyAccess'
 
 const { locale, localePath, t } = useLocale()
 const { profile, refreshProfile } = useAdminProduction()
@@ -43,7 +43,8 @@ const matchingScope = computed(() => pending.value?.kind !== 'access' || props.a
 const busy = computed(() => writing.value || reading.value || !!pending.value)
 const recovery = useTemplateRef<HTMLElement>('recovery')
 const selectedAgency = useFundingAgency()
-const accountDraft = reactive({ name: '', email: '', password: '' })
+const emptyAccount = { name: '', email: '', password: '' }
+const accountDraft = reactive({ ...emptyAccount })
 const roleDraft = reactive({ userId: '', agencyId: props.agencyId ?? '', role: '' })
 const roleForm = useTemplateRef<HTMLFormElement>('roleForm')
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
@@ -69,9 +70,10 @@ const headingText = computed(() => {
   if (keyAgency.value) return keyAgency.value.name[locale.value]
   return viewLinks.value.find(item => item.current)?.label ?? copy.value.agencies
 })
-watch([scopedKeys, keyAgency], () => {
+function resetKey() {
   Object.assign(keyDraft, { agencyId: keyAgency.value?.id ?? '', connectionId: '', operations: integrationOperation.options.slice() })
-}, { immediate: true })
+}
+watch([scopedKeys, () => keyAgency.value?.id], resetKey, { immediate: true })
 
 const people = computed(() => access.value?.accounts.filter(account => !account.isRoot)
   .map(account => ({ id: account.id, label: account.name + ' · ' + account.email })) ?? [])
@@ -81,16 +83,18 @@ const roleAgencies = computed(() => route.query.agency === undefined ? agencies.
 const roleAgency = computed(() => roleAgencies.value.find(item => item.id === roleDraft.agencyId))
 const grants = computed(() => access.value && roleAgency.value ? agencyGrants(access.value, roleAgency.value.id) : [])
 const currentRole = computed(() => grants.value.find(item => item.id === roleDraft.userId)?.role ?? '')
-const roleDirty = computed(() => !pending.value && view.value === 'roles' && roleDraft.role !== currentRole.value)
-const { guard, resolveDiscard } = useApplicationDiscard(roleDirty, writing)
+const dirty = computed(() => {
+  if (view.value === 'accounts') return hasAccountDraft(accountDraft)
+  if (view.value === 'keys') return keyDraft.connectionId !== ''
+  return view.value === 'roles' && !pending.value && roleDraft.role !== currentRole.value
+})
+const { guard, resolveDiscard } = useApplicationDiscard(dirty, writing, { onLeave: clearSecret })
 
 watch([task, () => props.agencyId], ([next, agencyId], [previous, previousId]) => {
   if (agencyId !== previousId) Object.assign(roleDraft, { agencyId: agencyId ?? '', userId: '', role: '' })
   if (!pending.value) clearFeedback()
-  if (previous === 'accounts') accountDraft.password = ''
   if (next === 'roles' || previous === 'roles') roleDraft.role = currentRole.value
   if (previous === 'keys') {
-    clearSecret()
     revokeDialog.value?.close()
     target.value = undefined
   }
@@ -134,6 +138,11 @@ function clearSecret() {
   keyDialog.value?.close()
   secret.value = ''
 }
+function clearPrivateFields() {
+  Object.assign(accountDraft, emptyAccount)
+  keyDraft.connectionId = ''
+  clearSecret()
+}
 function restoreIssueFocus() {
   if (secret.value || status.value !== 'issuedKey' || task.value !== 'keys') return
   if (recovery.value) recovery.value.focus()
@@ -141,9 +150,12 @@ function restoreIssueFocus() {
 }
 onMounted(() => {
   void retry()
-  window.addEventListener('pagehide', clearSecret)
+  window.addEventListener('pagehide', clearPrivateFields)
 })
-onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', clearPrivateFields)
+  clearPrivateFields()
+})
 
 watch([task, () => selectedAgency.value?.id], ([next], [previous, previousId]) => {
   const edit = previous === 'edit-agency' && next === 'agencies' && previousId
@@ -178,7 +190,7 @@ async function createAccount() {
   if (!parsed.success) { failure.value = 'invalid'; return }
   const created = await run(() => adminRequest('/v1/access/accounts', staffAccount, { method: 'POST', body: parsed.data }))
   if (!created) return
-  Object.assign(accountDraft, { name: '', email: '', password: '' })
+  Object.assign(accountDraft, emptyAccount)
   roleDraft.userId = created.id
   return refreshAccess('accountSaved')
 }
@@ -186,8 +198,11 @@ function resetRole() {
   clearFeedback()
   roleDraft.role = currentRole.value
 }
-function discardRole() {
-  resetRole()
+function discardDraft() {
+  if (!pending.value) clearFeedback()
+  if (view.value === 'accounts') Object.assign(accountDraft, emptyAccount)
+  if (view.value === 'keys') resetKey()
+  if (view.value === 'roles') roleDraft.role = currentRole.value
   resolveDiscard(true)
 }
 async function choosePair(field: 'userId' | 'agencyId', event: Event) {
@@ -391,12 +406,12 @@ async function revokeKey() {
       </section>
     </div>
   </template>
-  <dialog ref="discardDialog" aria-labelledby="grant-discard-title" @cancel.prevent="resolveDiscard(false)">
-    <h2 id="grant-discard-title">{{ t('discardTitle') }}</h2>
+  <dialog ref="discardDialog" aria-labelledby="access-discard-title" @cancel.prevent="resolveDiscard(false)">
+    <h2 id="access-discard-title">{{ t('discardTitle') }}</h2>
     <p>{{ t('discardDescription') }}</p>
     <div class="dialog-actions">
       <gcds-button autofocus :lang="locale" button-role="secondary" @gcdsClick="resolveDiscard(false)">{{ t('cancel') }}</gcds-button>
-      <gcds-button :lang="locale" button-role="danger" @gcdsClick="discardRole">{{ t('discardConfirm') }}</gcds-button>
+      <gcds-button :lang="locale" button-role="danger" @gcdsClick="discardDraft">{{ t('discardConfirm') }}</gcds-button>
     </div>
   </dialog>
   <dialog ref="keyDialog" aria-labelledby="issued-key-title" @cancel.prevent="clearSecret" @close="secret = ''; restoreIssueFocus()">

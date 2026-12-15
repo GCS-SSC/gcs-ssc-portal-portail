@@ -86,7 +86,12 @@ test('an internally generated key link keeps its agency and unsaved connection a
     await expect(input).toHaveValue('90001')
     await expect(page.locator('#access-key-agency')).toHaveCount(0)
   }
+  const warning = page.waitForEvent('dialog', { timeout: 5000 }).then(async dialog => {
+    await dialog.accept()
+    return dialog.type()
+  })
   await page.reload()
+  expect(await warning).toBe('beforeunload')
   await expect(input).toHaveValue('')
   await expect(page.getByRole('heading', { name: 'Community Access Agency' })).toBeVisible()
 })

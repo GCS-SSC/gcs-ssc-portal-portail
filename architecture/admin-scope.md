@@ -29,6 +29,15 @@ The request to combine current Portal conventions with the old back office estab
 - Accounts, role changes, and key issuance and revocation retain their existing inputs, persistence, feedback, and authorization. An agency’s key link opens its named workspace and preselects that agency for issuance. An invalid, raw, wrong-kind, or unavailable agency reference shows an error and a return link. A staff account created in this visit is preselected when moving to Agency roles. Non-root sessions cannot enter the workspace.
 - Audit and Access Log expose local links to both existing views using the same navigation component. Existing server journeys cover persistence and authorization. Browser coverage exercises section links, direct entry, cancellation, and return from successful creation.
 
+### Protect unfinished Access entries
+
+[Admin workflow N1](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens) applies to root opening Staff accounts or API keys at `/en/access` or `/fr/acces` with `?view=accounts` or `?view=keys`, directly or from another section, optionally scoped by an agency Sqid.
+
+- Start empty. Any entered name, email, password or unissued connection ID needs protection, including incomplete or rejected input. An agency selection alone sets scope. Clearing all entered text removes the warning. Switching language in place keeps the draft and scope without prompting.
+- Before a section, query, agency or page change, including Back and sign-out, show the existing localized discard dialog once. Focus Cancel. Cancel or Escape restores focus and retains the fields. Discard clears the draft and its errors, even when the same section remains mounted, then follows the destination. Neither choice writes an account, grant or key.
+- Request the native warning on reload or close while dirty or writing. Cancelling keeps the draft. Leaving releases it. Keep passwords in the current form only and clear them on discard or creation. Block exits during a write. A confirmed creation or issuance leaves no draft warning and follows [Access recovery](#recover-after-an-access-change). Keep the one-time token out of draft state.
+- Check both languages, keyboard focus and narrow screens. Keep [agency corrections](#correct-an-agency) and [role proposals](#delegate-access-for-an-agency) independently scoped. Staff and invalid agency references still have no writable form.
+
 ### Recover after an Access change
 
 [Admin workflow A3](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens) covers signed-in root at `/en/access` or `/fr/acces`, including direct entry and agency-scoped links. Keep the existing header, section links, forms, confirmations and root-only guards.

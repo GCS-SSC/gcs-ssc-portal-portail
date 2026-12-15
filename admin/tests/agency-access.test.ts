@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { routeRecordId } from 'portal-portail-record-ids'
-import { agencyGrants, delegationPath, grantCommand, refreshedGrant } from '../app/domain/agencyAccess'
+import { agencyGrants, delegationPath, grantCommand, hasAccountDraft, refreshedGrant } from '../app/domain/agencyAccess'
 import { adminAccess } from '../app/domain/production'
 import { localePathFor } from '../app/locales/common'
 
@@ -22,6 +22,16 @@ test('accounts and roles retain the owning agency and allow an unscoped entry', 
   for (const view of ['accounts', 'roles'] as const) {
     expect(localePathFor(delegationPath(view, '80'), 'fr')).toBe('/fr/acces?view=' + view + '&agency=' + routeRecordId('agency', '80'))
     expect(localePathFor(delegationPath(view), 'en')).toBe('/en/access?view=' + view)
+  }
+})
+
+test('each staff field protects even an incomplete entry until it is cleared', () => {
+  const draft = { name: '', email: '', password: '' }
+  for (const field of ['name', 'email', 'password'] as const) {
+    draft[field] = ' '
+    expect(hasAccountDraft(draft)).toBe(true)
+    draft[field] = ''
+    expect(hasAccountDraft(draft)).toBe(false)
   }
 })
 

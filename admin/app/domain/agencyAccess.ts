@@ -8,6 +8,10 @@ export function delegationPath(view: 'accounts' | 'roles', agencyId?: string) {
   return '/access?' + query
 }
 
+export function hasAccountDraft(draft: { name: string; email: string; password: string }) {
+  return draft.name !== '' || draft.email !== '' || draft.password !== ''
+}
+
 export function agencyGrants(access: StaffAccess, agencyId: string) {
   const roles = new Map(access.grants.filter(grant => grant.agencyId === agencyId).map(grant => [grant.userId, grant.role]))
   return access.accounts.flatMap(account => {
