@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { withRejectedPauseCommit } from '../../scripts/testing/pause-commit'
 import { portalLayoutFixture } from '../../scripts/testing/portal-layout-fixture'
 import { publishedOpportunity } from './helpers/opportunity-operations'
-import { overviewTab } from './helpers/admin-opportunity'
+import { opportunityLink, overviewTab } from './helpers/admin-opportunity'
 import { pageUrl } from './helpers/page-url'
 
 const receipt = z.object({ submissionId: z.string() })
@@ -28,15 +28,27 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
   try {
     const { overview, reports, review, id, endpoint } = await publishedOpportunity(page, applicant)
     const stream = routeRecordId('agency', '1301') + '.' + routeRecordId('stream', '1307')
-    await page.goto(overview + '&page=3&q=Workshop&sort=name&stream=' + stream)
+    const fragment = '#report-results'
+    await page.goto(overview + '&page=3&q=Workshop&sort=name&stream=' + stream + '&filter=north&filter=south' + fragment)
     await overviewTab(page, 'Application activity')
+    expect(new URL(page.url()).hash).toBe(fragment)
     const report = page.locator('section.report')
     const counts = report.locator('dd')
+    async function follow(target: Locator) {
+      await expect(target).toHaveAttribute('href', /#report-results$/)
+      const destination = new URL(await target.getAttribute('href') ?? '', page.url())
+      expect(destination.pathname).toBe(new URL(page.url()).pathname)
+      expect(Object.fromEntries(destination.searchParams)).toMatchObject({ page: '3', q: 'Workshop', sort: 'name', stream })
+      expect(destination.searchParams.getAll('filter')).toEqual(['north', 'south'])
+      await target.press('Enter')
+      await expect(page).toHaveURL(destination.href)
+    }
     await expect(report.locator('dt')).toHaveText(['Started', 'In progress', 'Submitted', 'Completion rate', 'Start requests', 'Withdrawn', 'Cancelled'])
     await expect(counts).toHaveText(['0', '0', '0', 'No starts', '0', '0', '0'])
     await expect(report.getByText('All organizations and versions', { exact: true })).toBeVisible()
     await expect(report.getByText('No applications have been submitted for this opportunity.')).toBeVisible()
     await expect(button(report, 'View submitted applications')).toBeDisabled()
+    await expect(opportunityLink(report, 'View submitted applications')).toHaveCount(0)
     const activation = await applicant.request.post(endpoint + '/drafts', {
       headers: { origin: new URL(endpoint).origin }, data: {},
     })
@@ -59,16 +71,30 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
     await expect(report.getByText(/Submitted includes applications/)).toBeVisible()
     await explanation.press('Enter')
     await expect(report.getByText(/Submitted includes applications/)).toBeHidden()
-    await button(report, 'View submitted applications').press('Enter')
+    await follow(opportunityLink(report, 'View submitted applications'))
     await expect(report.getByRole('article')).toHaveCount(20)
     await expect(report.getByText(/All organizations and versions/)).toBeVisible()
-    await button(report, 'Next page').press('Enter')
-    const first = button(report, 'View application ' + references[0])
+    await expect(button(report, 'Previous page')).toBeDisabled()
+    await expect(opportunityLink(report, 'Previous page')).toHaveCount(0)
+    await follow(opportunityLink(report, 'Next page'))
+    const first = opportunityLink(report, 'View application ' + references[0])
     await expect(first).toBeVisible()
     const list = page.url()
     expect(new URL(list).searchParams.get('reportPage')).toBe('2')
     await page.reload()
-    await first.press('Enter')
+    await expect(button(report, 'Next page')).toBeDisabled()
+    await expect(opportunityLink(report, 'Next page')).toHaveCount(0)
+    const tab = page.context().waitForEvent('page')
+    await first.click({ modifiers: ['ControlOrMeta'] })
+    const separate = await tab
+    try {
+      await expect(separate.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
+      await expect(separate).toHaveURL(new URL(await first.getAttribute('href') ?? '', list).href)
+      await expect(page).toHaveURL(list)
+    } finally {
+      await separate.close()
+    }
+    await follow(first)
     await expect(report.getByRole('heading', { name: 'Submitted application', exact: true })).toBeFocused()
     await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
     await expect(report.getByText('Workshop Society ' + id)).toBeVisible()
@@ -86,8 +112,9 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
     await page.reload()
     await button(report, 'Retry').press('Enter')
     await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
-    await button(report, 'Back to submitted applications').press('Enter')
+    await follow(opportunityLink(report, 'Back to submitted applications'))
     await expect(first).toBeFocused()
+    await expect(page).toHaveURL(list)
     await expect(report.getByText('Page 2')).toBeVisible()
     const answersLabel = 'Download all answers (CSV)'
     await page.route(reports + '/export', route => route.fulfill({ status: 503 }), { times: 1 })
@@ -106,8 +133,9 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
       expect(row).toContain('"""Workshop proposal number ' + (index + 1) + '"""')
       expect(checks.find(line => line.startsWith(prefix))).toBe(prefix + '"2","true","Workshop Society ' + id + '","Non-profit","12 Example Street, Ottawa","true","250000","Ottawa"')
     }
-    await button(report, 'Back to overview').press('Enter')
+    await follow(opportunityLink(report, 'Back to overview'))
     await expect(counts).toHaveText(['22', '1', '21', '95.5%', '23', '0', '0'])
+    await expect(opportunityLink(page, 'Application activity')).toBeFocused()
     const activity = new URL(page.url()).searchParams
     expect(Object.fromEntries(activity)).toMatchObject({ tab: 'activity', page: '3', stream, q: 'Workshop', sort: 'name' })
     expect(activity.has('reportPage') || activity.has('submission')).toBe(false)
@@ -118,16 +146,22 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
     await expect(page).toHaveURL(pageUrl(detail, 'fr'))
     await page.reload()
     await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
-    await button(report, 'Retour aux demandes soumises').press('Enter')
-    await expect(button(report, 'Voir la demande ' + references[0])).toBeFocused()
-    await button(report, 'Page précédente').press('Enter')
+    await follow(opportunityLink(report, 'Retour aux demandes soumises'))
+    await expect(opportunityLink(report, 'Voir la demande ' + references[0])).toBeFocused()
+    await expect(page).toHaveURL(pageUrl(list, 'fr'))
+    await follow(opportunityLink(report, 'Page précédente'))
     await expect(report.getByRole('article')).toHaveCount(20)
-    await button(report, 'Retour à l’aperçu').press('Enter')
-    await page.goto(pageUrl(overview, 'fr'))
-    await overviewTab(page, 'Activité des demandes')
-    await button(report, 'Voir les demandes soumises').press('Enter')
+    await follow(opportunityLink(report, 'Retour à l’aperçu'))
+    await expect(opportunityLink(page, 'Activité des demandes')).toBeFocused()
+    await follow(opportunityLink(report, 'Voir les demandes soumises'))
     await expect(report.getByRole('article')).toHaveCount(20)
     await expect(report.getByText(/Tous les organismes et toutes les versions/)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect(page.locator('gcds-breadcrumbs-item').getByRole('link').last()).toHaveAttribute('href', /tab=activity#report-results$/)
+    await follow(opportunityLink(page, 'Retour au sommaire de l’appel'))
+    await expect(opportunityLink(page, 'Activité des demandes')).toBeFocused()
+    await follow(opportunityLink(page, 'Retour aux appels de propositions'))
+    await expect(page.locator('[data-result="' + displayRecordId('opportunity', id) + '"] h3 a')).toBeFocused()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   } finally {
     await applicant.close()
@@ -378,21 +412,23 @@ test('R2 • missing receipts, empty pages and expired sessions have distinct ex
     for (const value of [submissionId, routeRecordId('form', submissionId)]) {
       await page.goto(list + '&submission=' + value)
       await expect(report.getByText('This record is no longer available.')).toBeVisible()
+      await page.reload()
+      await expect(report.getByText('This record is no longer available.')).toBeVisible()
       await expect(button(report, 'Retry')).toHaveCount(0)
     }
     expect(requests).toEqual([])
     await page.goto(list + '&submission=' + routeRecordId('submission', '99999999'))
     await expect(report.getByText('This record is no longer available.')).toBeVisible()
-    await button(report, 'Back to submitted applications').press('Enter')
+    await opportunityLink(report, 'Back to submitted applications').press('Enter')
     await expect(report.getByRole('article')).toHaveCount(1)
     await expect(report.getByRole('heading', { level: 2 })).toBeFocused()
     await page.goto(list + '&reportPage=2')
     await expect(button(report, 'Download all answers (CSV)')).toBeDisabled()
     await expect(report.getByText('No applications on this page.')).toBeVisible()
     await page.route(url => url.href === reports + '/submissions?page=1', route => route.fulfill({ status: 503 }), { times: 1 })
-    await button(report, 'Previous page').press('Enter')
+    await opportunityLink(report, 'Previous page').press('Enter')
     await button(report, 'Retry').press('Enter')
-    const view = button(report, 'View application ' + routeRecordId('submission', submissionId))
+    const view = opportunityLink(report, 'View application ' + routeRecordId('submission', submissionId))
     await expect(view).toBeVisible()
     await page.context().clearCookies()
     await view.press('Enter')
@@ -430,21 +466,23 @@ test('R2 • readers and revoked writers leave reports without a retry or a file
     const report = staff.locator('section.report')
     const files: string[] = []
     staff.on('download', file => files.push(file.suggestedFilename()))
-    for (const action of ['', 'Voir la demande ' + routeRecordId('submission', submissionId), 'Télécharger les vérifications (CSV)']) {
+    const view = opportunityLink(report, 'Voir la demande ' + routeRecordId('submission', submissionId))
+    const downloadChecks = button(report, 'Télécharger les vérifications (CSV)')
+    for (const action of [undefined, view, downloadChecks]) {
       if (action) await role('editor')
       await staff.goto(list)
       if (action) {
-        await expect(button(report, action)).toBeEnabled()
+        await expect(action).toBeEnabled()
         await role('viewer')
-        await button(report, action).press('Enter')
+        await action.press('Enter')
       }
       await expect(report.getByText(/Vous n’avez pas l’autorisation/)).toBeVisible()
       await expect(button(report, 'Réessayer')).toHaveCount(0)
       await expect(report.getByRole('article')).toHaveCount(0)
       await expect(report.getByText('Private application')).toHaveCount(0)
-      await button(report, 'Retour à l’aperçu').press('Enter')
+      await opportunityLink(report, 'Retour à l’aperçu').press('Enter')
       await expect(report.getByText('Commencées', { exact: true })).toBeVisible()
-      await expect(button(report, 'Voir les demandes soumises')).toHaveCount(0)
+      await expect(report.getByText('Voir les demandes soumises', { exact: true })).toHaveCount(0)
     }
     expect(files).toEqual([])
   } finally {

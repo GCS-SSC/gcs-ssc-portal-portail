@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
 import type { z } from 'zod'
 import { agencyBusinessPath } from '~/domain/production'
 import type { AgencyRecords, sharedOpportunity } from '~/domain/production'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
-import { activity, completion, reportDetail, reportPage, reportSelection } from '~/domain/opportunityReports'
+import { opportunityPath } from '~/domain/opportunityNavigation'
+import { activity, completion, reportDetail, reportLocation, reportPage, reportSelection } from '~/domain/opportunityReports'
 import type { ExportKind, ReportDetail } from '~/domain/opportunityReports'
 import { reportCopy } from '~/locales/opportunityReports'
 import AdminApplicationEvidence from './AdminApplicationEvidence.vue'
@@ -14,8 +15,7 @@ const props = defineProps<{
   agencyId: string; opportunity: z.infer<typeof sharedOpportunity>; writable: boolean
   records: AgencyRecords; setup: ApplicationSetup; detail: boolean
 }>()
-const emit = defineEmits<{ navigate: [section: 'overview' | 'submissions'] }>()
-const { locale } = useLocale()
+const { locale, browserPath } = useLocale()
 const { refreshProfile, unverifiedAgencies } = useAdminProduction()
 const checkingAccess = ref(false)
 const checkFailed = ref(false)
@@ -23,11 +23,18 @@ const copy = computed(() => reportCopy[locale.value])
 const endpoint = computed(() => agencyBusinessPath(props.agencyId) + '/opportunities/' + encodeURIComponent(props.opportunity.id) + '/reports')
 const totals = shallowRef<z.infer<typeof activity>>()
 const route = useRoute()
-const router = useRouter()
+const sectionPath = computed(() => {
+  const target = props.detail ? 'overview' : 'submissions'
+  return browserPath(opportunityPath(route.query, props.opportunity.id, target) + route.hash)
+})
 const selection = computed(() => reportSelection(route.query))
 const page = computed(() => selection.value.page ?? 1)
 const selected = computed(() => selection.value.submissionId)
 const results = shallowRef<z.infer<typeof reportPage>>()
+const pages = computed(() => [
+  { label: 'previous', to: page.value > 1 ? reportLocation(route, { page: page.value - 1 }) : undefined },
+  { label: 'next', to: results.value?.more ? reportLocation(route, { page: page.value + 1 }) : undefined },
+] as const)
 const record = shallowRef<ReportDetail>()
 const busy = ref(true)
 const failure = ref<ReturnType<typeof adminFailure>>()
@@ -109,17 +116,9 @@ async function load(focus = true) {
     await nextTick()
     requestAnimationFrame(() => {
       if (current !== generation || document.activeElement !== heading.value) return
-      document.getElementById('view-' + displayRecordId('submission', opener))?.shadowRoot?.querySelector('button')?.focus()
+      document.getElementById('view-' + displayRecordId('submission', opener))?.focus()
     })
   }
-}
-
-function showPage(nextPage: number) {
-  return router.push({ query: { ...route.query, reportPage: nextPage > 1 ? String(nextPage) : undefined, submission: undefined } })
-}
-
-function showReceipt(id: string) {
-  return router.push({ query: { ...route.query, submission: routeRecordId('submission', id) } })
 }
 
 async function download(kind: ExportKind) {
@@ -170,14 +169,18 @@ onBeforeUnmount(() => { generation++ })
         <p v-if="detail">{{ opportunity.context.title[locale] }} · {{ copy.scope }}</p>
         <p v-else>{{ copy.overviewScope }}</p>
       </div>
-      <gcds-button v-if="totals && writable" :lang="locale" :disabled="!totals.submitted"
-        @gcdsClick="emit('navigate', 'submissions')">{{ copy.open }}</gcds-button>
+      <NuxtLink v-if="totals?.submitted && writable" v-slot="{ href, navigate }" :to="sectionPath" custom>
+        <gcds-button type="link" :lang="locale" :href="href" @click="navigate">{{ copy.open }}</gcds-button>
+      </NuxtLink>
+      <gcds-button v-else-if="totals && writable" :lang="locale" disabled>{{ copy.open }}</gcds-button>
       <gcds-button v-else-if="totals && unverifiedAgencies.includes(agencyId)" :lang="locale" :disabled="checkingAccess"
         button-role="secondary" @gcdsClick="checkAccess">{{ copy.checkAccess }}</gcds-button>
     </div>
-    <gcds-button v-if="detail" :lang="locale" button-role="secondary" @gcdsClick="returnToList ? showPage(page) : emit('navigate', 'overview')">
-      {{ returnToList ? copy.back : copy.overview }}
-    </gcds-button>
+    <NuxtLink v-if="detail" v-slot="{ href, navigate }" :to="returnToList ? reportLocation(route, { page }) : sectionPath" custom>
+      <gcds-button type="link" :lang="locale" :href="href" button-role="secondary" @click="navigate">
+        {{ returnToList ? copy.back : copy.overview }}
+      </gcds-button>
+    </NuxtLink>
     <p v-if="busy" role="status">{{ copy.loading }}</p>
     <template v-else-if="failure === 'unavailable'">
       <p role="alert">{{ copy.unavailable }}</p>
@@ -226,14 +229,21 @@ onBeforeUnmount(() => { generation++ })
           <template v-if="entry.applicationRevision">{{ copy.applicationVersion }} {{ entry.applicationRevision }} · </template>
           {{ displayRecordId('publication', entry.publicationId) }} ·
           <time :datetime="entry.submittedAt">{{ new Date(entry.submittedAt).toLocaleString(locale + '-CA') }}</time></p>
-        <gcds-button v-if="!record" :id="'view-' + displayRecordId('submission', entry.id)"
-          :lang="locale" @gcdsClick="showReceipt(entry.id)">{{ copy.view }} {{ displayRecordId('submission', entry.id) }}</gcds-button>
+        <NuxtLink v-if="!record" v-slot="{ href, navigate }" :to="reportLocation(route, { page, submissionId: entry.id })" custom>
+          <gcds-button :id="'view-' + displayRecordId('submission', entry.id)" type="link" :lang="locale" :href="href" @click="navigate">
+            {{ copy.view }} {{ displayRecordId('submission', entry.id) }}
+          </gcds-button>
+        </NuxtLink>
       </article>
       <AdminApplicationEvidence v-if="record" :record="record" />
       <template v-if="results && (page > 1 || results.more)">
         <p>{{ copy.page }} {{ page }}</p>
-        <gcds-button :lang="locale" :disabled="page === 1" @gcdsClick="showPage(page - 1)">{{ copy.previous }}</gcds-button>
-        <gcds-button :lang="locale" :disabled="!results.more" @gcdsClick="showPage(page + 1)">{{ copy.next }}</gcds-button>
+        <template v-for="item in pages" :key="item.label">
+          <NuxtLink v-if="item.to" v-slot="{ href, navigate }" :to="item.to" custom>
+            <gcds-button type="link" :lang="locale" :href="href" @click="navigate">{{ copy[item.label] }}</gcds-button>
+          </NuxtLink>
+          <gcds-button v-else :lang="locale" disabled>{{ copy[item.label] }}</gcds-button>
+        </template>
       </template>
     </template>
   </section>

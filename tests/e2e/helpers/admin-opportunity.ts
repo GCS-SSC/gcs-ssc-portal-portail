@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-export const opportunityLink = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
+export const opportunityLink = (page: Page | Locator, name: string) => page.getByRole('link', { name, exact: true })
 export async function overviewTab(page: Page, name: string) {
   const link = page.locator('nav.funding-tabs').getByRole('link', { name, exact: true })
   await link.press('Enter')

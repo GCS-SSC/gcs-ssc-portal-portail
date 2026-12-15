@@ -711,7 +711,7 @@ for (const earlierFirst of [true, false]) {
       await login(staff, email)
       const url = origin + '/en/opportunities?agency=' + agency + '&opportunity=' + routeRecordId('opportunity', '1312') + '&tab=activity'
       await staff.goto(url)
-      const submissions = button(staff, 'View submitted applications')
+      const submissions = link(staff, 'View submitted applications')
       await expect(submissions).toBeEnabled()
       const back = link(staff, 'Back to opportunity overview')
       let count = 0
@@ -768,7 +768,7 @@ for (const [language, outcome] of [['en', 'viewer'], ['fr', 'editor'], ['en', 'e
       await staff.goto(origin + path + '?agency=' + agency + '&opportunity=' + routeRecordId('opportunity', '1312') + '&section=submissions')
       const report = staff.locator('section.report')
       const reference = routeRecordId('submission', '1314')
-      const action = button(staff, fr ? 'Voir la demande ' + reference : 'Download application checks (CSV)')
+      const action = fr ? link(staff, 'Voir la demande ' + reference) : button(staff, 'Download application checks (CSV)')
       const open = report.getByText(fr ? 'Voir les demandes soumises' : 'View submitted applications', { exact: true })
       const check = button(staff, fr ? 'Vérifier mon accès' : 'Check my access')
       const totals = report.getByText(fr ? 'Taux d’achèvement' : 'Completion rate', { exact: true })
@@ -790,7 +790,7 @@ for (const [language, outcome] of [['en', 'viewer'], ['fr', 'editor'], ['en', 'e
       await expect(report.getByText(fr ? /Vous n’avez pas l’autorisation/ : /You do not have permission/)).toBeVisible()
       await expect(report.getByRole('article')).toHaveCount(0)
       await expect(report.getByText(reference, { exact: false })).toHaveCount(0)
-      await button(staff, fr ? 'Retour à l’aperçu' : 'Back to overview').press('Enter')
+      await link(staff, fr ? 'Retour à l’aperçu' : 'Back to overview').press('Enter')
       await expect(totals).toBeVisible()
       await expect(open).toHaveCount(0)
       await expect(staff.locator('.opportunity-summary').getByRole('button')).toHaveCount(0)
@@ -803,7 +803,10 @@ for (const [language, outcome] of [['en', 'viewer'], ['fr', 'editor'], ['en', 'e
       if (outcome === 'editor') await grant('editor')
       if (outcome === 'expired') await staff.context().clearCookies()
       if (outcome === 'removed') await grant(null)
+      await expect(check).toBeEnabled()
+      const checked = staff.waitForResponse('**/v1/access/me', { timeout: 5000 })
       await check.press('Enter')
+      expect((await checked).status()).toBe(outcome === 'expired' ? 401 : 200)
       await expect(check).toHaveCount(0)
       if (outcome === 'expired') {
         await expect(report.getByText(/Your session has ended/)).toBeVisible()
@@ -820,7 +823,7 @@ for (const [language, outcome] of [['en', 'viewer'], ['fr', 'editor'], ['en', 'e
       expect(restricted).toHaveLength(1)
       expect(files).toEqual([])
       if (outcome === 'editor') {
-        await open.press('Enter')
+        await link(staff, 'Voir les demandes soumises').press('Enter')
         await expect(action).toBeEnabled()
       }
       expect(await staff.pageErrors()).toEqual([])

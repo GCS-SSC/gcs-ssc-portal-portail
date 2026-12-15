@@ -1,6 +1,6 @@
 import { answersSchema, attachmentMetadataSchema, centsText, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
 import { formatMoney } from '@gcs-ssc-portal-portail/forms/money'
-import { readRouteId } from 'portal-portail-record-ids'
+import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import type { LocationQuery } from 'vue-router'
 import { z } from 'zod'
 import { applicationChecksSchema } from '../../../shared/applicationChecks'
@@ -16,6 +16,18 @@ export function reportSelection(query: LocationQuery) {
   const submissionId = query.submission === undefined ? undefined
     : productionId.safeParse(readRouteId('submission', query.submission)).data ?? ''
   return { page, submissionId }
+}
+
+export function reportLocation(
+  { query, hash }: { query: LocationQuery; hash: string },
+  { page, submissionId }: { page: number; submissionId?: string },
+) {
+  const next = { ...query }
+  if (page > 1) next.reportPage = String(page)
+  else delete next.reportPage
+  if (submissionId) next.submission = routeRecordId('submission', submissionId)
+  else delete next.submission
+  return { query: next, hash }
 }
 
 const count = z.number().int().nonnegative()

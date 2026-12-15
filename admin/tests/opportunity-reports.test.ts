@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { communityAccess } from './fixtures/forms'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { auditRecordReferences } from '../app/domain/audit-record-references'
-import { completion, reportCheckValue, reportDetail, reportSelection } from '../app/domain/opportunityReports'
+import { completion, reportCheckValue, reportDetail, reportLocation, reportSelection } from '../app/domain/opportunityReports'
 import { reportCsv, reportExport } from '../server/domain/report-csv'
 
 const record = reportExport.parse({
@@ -58,6 +58,20 @@ test('report URLs use one canonical page and one typed receipt reference', () =>
   for (const value of ['1261', displayRecordId('form', '1261'), displayRecordId('submission', '..'), '', null, [submission, submission]]) {
     expect(reportSelection({ submission: value }).submissionId).toBe('')
   }
+})
+
+test('receipt and paging destinations retain the fragment and unrelated catalogue values', () => {
+  const query = {
+    agency: displayRecordId('agency', '12'), opportunity: displayRecordId('opportunity', '25'), section: 'submissions',
+    page: '3', q: 'a & b', sort: 'name', filter: ['north', 'south'],
+  }
+  const hash = '#report-results'
+  const second = reportLocation({ query, hash }, { page: 2 })
+  expect(second).toEqual({ query: { ...query, reportPage: '2' }, hash })
+  const receipt = reportLocation(second, { page: 2, submissionId: '1261' })
+  expect(receipt).toEqual({ query: { ...query, reportPage: '2', submission: displayRecordId('submission', '1261') }, hash })
+  expect(reportLocation(receipt, { page: 2 })).toEqual(second)
+  expect(reportLocation(second, { page: 1 })).toEqual({ query, hash })
 })
 
 test('receipt detail retains pinned bilingual fields and per-answer upload metadata in submission order', () => {

@@ -42,7 +42,7 @@ const tabs = computed(() => [
   { id: 'audience', label: audienceCopy[locale.value].title },
   { id: 'activity', label: reportCopy[locale.value].title },
 ].map(item => ({
-  ...item, to: { query: { ...route.query, tab: item.id === 'listing' ? undefined : item.id } },
+  ...item, to: { query: { ...route.query, tab: item.id === 'listing' ? undefined : item.id }, hash: route.hash },
 })))
 const context = computed(() => props.opportunity.context)
 const summary = computed(() => [
@@ -96,7 +96,7 @@ function date(value: string) {
       :records="records" :writable="writable" @navigate="emit('navigate', $event)" />
     <AdminOpportunityAudience v-else-if="tab === 'audience'" v-bind="props" class="overview-detail" :review="false" @review="emit('review', $event)"
       @navigate="(section, task) => emit('navigate', section, task)" />
-    <AdminOpportunityReports v-else v-bind="props" class="overview-detail" :detail="false" @navigate="emit('navigate', $event)" />
+    <AdminOpportunityReports v-else v-bind="props" class="overview-detail" :detail="false" />
   </FundingTabs>
 </template>
 

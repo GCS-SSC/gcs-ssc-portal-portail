@@ -1175,7 +1175,7 @@ test.describe('PostgreSQL Admin', () => {
     await tabs.getByRole('link', { name: 'Activité des demandes' }).press('Enter')
     await expect(active).toHaveText('Activité des demandes')
     await expect(reference).toBeVisible()
-    await expect(button(panel, 'Voir les demandes soumises')).toBeEnabled()
+    await expect(panel.getByRole('link', { name: 'Voir les demandes soumises' })).toHaveAttribute('href', /section=submissions/)
     await expect(panel.getByText('Taux d’achèvement', { exact: true })).toBeVisible()
     await expect(panel.getByText(/100\s*%/)).toBeVisible()
     await panel.getByRole('button', { name: 'Comment les demandes sont comptées' }).press('Enter')

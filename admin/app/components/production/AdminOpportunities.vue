@@ -42,7 +42,7 @@ const labels = computed(() => opportunityOverview[locale.value])
 const selection = computed(() => opportunitySelection(route.query))
 provide(previewKey, previewLanguage(() => locale.value, () => selection.value.id))
 const section = computed(() => selection.value.section)
-const destination = (id?: string, view?: OpportunitySection, task?: string) => browserPath(opportunityPath(route.query, id, view, task))
+const destination = (id?: string, view?: OpportunitySection, task?: string) => browserPath(opportunityPath(route.query, id, view, task) + route.hash)
 const items = computed(() => snapshot.value?.items ?? [])
 const write = useAdminAction()
 const trail = useFundingBreadcrumbs()
@@ -307,7 +307,7 @@ async function save() {
       :preview="section === 'preview'" :preview-origin="applicationPreviewOrigin(route.query)" @refresh="load" @navigate="navigate" />
     <AdminOpportunityAudience v-if="section === 'publish'" v-bind="child" review :initial-choice="reviewOrganization"
       @published="confirmed = $event" @refresh="load" @navigate="navigate" />
-    <AdminOpportunityReports v-if="section === 'submissions'" v-bind="child" detail @navigate="navigate" />
+    <AdminOpportunityReports v-if="section === 'submissions'" v-bind="child" detail />
   </div>
   <template v-if="catalogue && !failure && selection.id === undefined">
     <FundingCatalogueList :items="opportunities" kind="opportunity" :locale="locale" :empty="copy.noOpportunities" :page-size="25">

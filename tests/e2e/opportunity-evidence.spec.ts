@@ -2,7 +2,8 @@ import { addFormField, applicationQuestionSchema } from '@gcs-ssc-portal-portail
 import { expect, test } from '@playwright/test'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { z } from 'zod'
-import { button, monitor, monitorWrites, questionnaires } from './helpers/application-rehearsal'
+import { opportunityLink } from './helpers/admin-opportunity'
+import { monitor, monitorWrites, questionnaires } from './helpers/application-rehearsal'
 import { newOpportunity } from './helpers/opportunity-operations'
 
 test('R2 • review the submitted bilingual forms after the library changes', async ({ page, browser }) => {
@@ -47,11 +48,12 @@ test('R2 • review the submitted bilingual forms after the library changes', as
     })).toBeOK()
     const errors = monitor(page)
     const writes = monitorWrites(page)
-    await page.goto(overview + '&section=submissions')
+    await page.goto(overview + '&section=submissions#evidence')
     const report = page.locator('section.report')
     const reference = displayRecordId('submission', submissionId)
-    await button(report, 'View application ' + reference).press('Enter')
+    await opportunityLink(report, 'View application ' + reference).press('Enter')
     await expect(report.getByRole('heading', { name: 'Submitted application', exact: true })).toBeFocused()
+    expect(new URL(page.url()).hash).toBe('#evidence')
     const answers = report.locator('.survey-answer dd')
     await expect(answers).toHaveText(['Book bus', 'No', 'Serve remote communities', 'First stop', 'Last stop', 'East', 'West, East', '2027-02-28'])
     await expect(report.getByRole('heading', { level: 2 })).toHaveText(['Submitted application', /Proposal.*Revision 1/, /Delivery.*Revision 1/])
@@ -74,8 +76,9 @@ test('R2 • review the submitted bilingual forms after the library changes', as
     await expect(report).not.toContainText(/Nouvelle édition|q_2@|r_z|attachment-1|\["east"/)
     await expect(report.locator('input,textarea,select,[download]')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await button(report, 'Retour aux demandes soumises').press('Enter')
-    await expect(button(report, 'Voir la demande ' + reference)).toBeFocused()
+    await opportunityLink(report, 'Retour aux demandes soumises').press('Enter')
+    await expect(opportunityLink(report, 'Voir la demande ' + reference)).toBeFocused()
+    expect(new URL(page.url()).hash).toBe('#evidence')
     expect(writes).toEqual([])
     expect(errors).toEqual([])
   } finally {

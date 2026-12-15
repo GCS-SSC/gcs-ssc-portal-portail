@@ -80,7 +80,7 @@ test('Administration switches between root and agency staff', async ({ page }) =
   await expect(panel.getByRole('button', { name: /Vérifier (la publication|et publier)/ })).toHaveCount(0)
   await tabs.getByRole('link', { name: 'Activité des demandes' }).press('Enter')
   await expect(panel.getByText('Taux d’achèvement', { exact: true })).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Voir les demandes soumises' })).toHaveCount(0)
+  await expect(panel.getByText('Voir les demandes soumises', { exact: true })).toHaveCount(0)
   const query = new URLSearchParams({ agency, view: 'catalogue' })
   await page.goto(pageUrl(origin + '/funding?' + query, 'fr'))
   for (const title of ['Investissement communautaire', 'Espaces communautaires', 'Résilience locale', 'Sensibilisation régionale']) {
