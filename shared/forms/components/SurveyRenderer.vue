@@ -20,7 +20,7 @@ import { projectEntryLayout } from '../entry-layout'
 import type { EntryNode, EntryOwner, EntryRenderNode, EntryRow, QuestionNode } from '../entry-layout'
 const props = defineProps<{
   definition: SurveyDefinition; modelValue: SurveyAnswers; locale: 'en' | 'fr'
-  readonly?: boolean; showAttachmentTypes?: boolean; claimEditor?: boolean; forecastEditor?: boolean
+  readonly?: boolean; showEvidenceDetails?: boolean; claimEditor?: boolean; forecastEditor?: boolean
   pageId?: string; currencyQuestionId?: string; showErrors?: boolean; errorContext?: () => EditorErrorContext | null
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: SurveyAnswers] }>()
@@ -382,7 +382,7 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
         <div v-if="questionFor(id)" class="survey-field">
           <template v-for="question in [questionFor(id)]" :key="question?.id">
             <template v-if="question">
-              <SurveyFinancial v-if="question.type === 'claim' || question.type === 'forecast'" :error-boundary="boundary" :claim-editor="claimEditor" :forecast-editor="forecastEditor" :question="question" :field-id="id" :model-value="modelValue[id] ?? ''" :locale="locale" :readonly="readonly" :show-errors="showErrors" @update:model-value="update(id, $event)" />
+              <SurveyFinancial v-if="question.type === 'claim' || question.type === 'forecast'" :error-boundary="boundary" :claim-editor="claimEditor" :forecast-editor="forecastEditor" :show-claim-date="showEvidenceDetails" :question="question" :field-id="id" :model-value="modelValue[id] ?? ''" :locale="locale" :readonly="readonly" :show-errors="showErrors" @update:model-value="update(id, $event)" />
               <fieldset v-else-if="question.type === 'repeat' || question.type === 'list'" v-error-group="{ kind: 'group', question: id, label: label(question, id) }" tabindex="-1" :data-entry-source="id" class="survey-repeat" :aria-describedby="errorFor(id) ? `${id}-group-error` : undefined">
                 <legend>{{ label(question, id) }} {{ question.required && !readonly ? t('(required)', '(obligatoire)') : '' }}</legend>
                 <gcds-error-message v-if="errorFor(id)" :id="`${id}-group-error`" :message-id="`${id}-group-error`" :lang="locale">{{ errorFor(id) }}</gcds-error-message>
@@ -406,7 +406,7 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
                   <h3 v-if="claimEditor || forecastEditor">{{ forecastEditor ? t('Attachments', 'Pièces jointes') : question.label[locale] }}</h3>
                   <SurveyAttachments :financial-editor="claimEditor || forecastEditor" :field="question" :field-label="label(question, id)"
                     :model-value="readUploadAnswer(modelValue[id] ?? '') ?? []" :locale="locale" :readonly="readonly"
-                    :show-types="showAttachmentTypes" :error="errorFor(id)" @update:model-value="update(id, $event.length ? JSON.stringify($event) : '')" />
+                    :show-types="showEvidenceDetails" :error="errorFor(id)" @update:model-value="update(id, $event.length ? JSON.stringify($event) : '')" />
                 </template>
                 <SurveyDateInput v-else-if="question.type === 'date'" :locale="locale" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error="errorFor(id)" @change="update(id, $event)" />
                 <gcds-checkboxes v-else-if="question.type === 'attestation'" validate-on="other" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]"

@@ -788,7 +788,7 @@ const claim = await applicant.request(claimDraftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId: claimPublicationId,
   forms: [{ formId: claimForm, answers: { expenses: JSON.stringify({
     version: 1, periodStart: 0, periodEnd: 2, isFinal: false, rows: [
-      { id: 'r_first', categoryId: 'category-403', subsectionId: 'section-501', description: 'First expense', amount: '10.25' },
+      { id: 'r_first', categoryId: 'category-403', subsectionId: 'section-501', description: 'First expense', claimDate: '2026-04-19', amount: '10.25' },
       { id: 'r_second', categoryId: 'category-403', subsectionId: 'section-501', description: 'Second expense', amount: '2.05' }
     ]
   }) } },
@@ -810,6 +810,8 @@ assert.equal(claimDetail.subject, 'claim')
 assert.equal(claimDetail.organizationId, organization.id)
 assert.equal(claimDetail.submittedAt, claimReceipt.submittedAt)
 assert.deepEqual(claimDetail.items, claimReceipt.items)
+assert.deepEqual(JSON.parse(claimDetail.items[0].answers.expenses).rows.map((row: { claimDate?: string }) => row.claimDate),
+  ['2026-04-19', undefined])
 const reviewQueue = (await admin.request(agencyPath + '/other-forms')).submissions
 assert.deepEqual(reviewQueue.map((entry: { id: string }) => entry.id),
   [claimReceipt.submissionId, corrected.submissionId, submitted.submissionId])

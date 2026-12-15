@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { z } from 'zod'
 import type { Page } from '@playwright/test'
 import { readRouteId, routeRecordId } from 'portal-portail-record-ids'
 import { pageUrl } from './page-url'
@@ -111,4 +112,56 @@ export async function reviewForecast(page: Page, origin: string, reference: stri
   await expect(page.getByText('Statut enregistré.', { exact: true })).toBeVisible()
   expect(writes).toBe(1)
   expect(errors).toEqual([])
+}
+
+const expenseDate = '2026-04-19'
+
+export async function setClaimDate(page: Page, { origin, agreementId, agencyId, draft }: {
+  origin: string; agreementId: string; agencyId: string; draft: string | null
+}) {
+  const draftId = readRouteId('draft', draft ?? '')
+  if (!draftId) throw new Error('Expected a saved claim draft')
+  const url = origin + '/v1/business/organizations/1305/agreements/' + agreementId + '/subjects/claim/drafts/' + draftId + '?agencyId=' + agencyId
+  const current = await page.request.get(url)
+  await expect(current).toBeOK()
+  const { revision, publicationId, forms } = z.object({
+    revision: z.number(), publicationId: z.string(),
+    forms: z.array(z.object({ formId: z.string(), answers: z.record(z.string(), z.string()) })),
+  }).parse(await current.json())
+  const item = forms.find(form => form.answers.expenses)
+  if (!item?.answers.expenses) throw new Error('Expected an expense answer')
+  const answer = z.looseObject({ rows: z.array(z.looseObject({ description: z.string() })) }).parse(JSON.parse(item.answers.expenses))
+  item.answers.expenses = JSON.stringify({
+    ...answer, rows: answer.rows.map(row => row.description === 'Workshop materials' ? { ...row, claimDate: expenseDate } : row),
+  })
+  await expect(await page.request.put(url, {
+    headers: { origin }, data: { expectedRevision: revision, publicationId, forms },
+  })).toBeOK()
+}
+
+export async function reviewClaimDate(page: Page, origin: string, reference: string) {
+  const url = origin + '/forms?agency=' + routeRecordId('agency', '1301') + '&view=other'
+  for (const locale of ['en', 'fr'] as const) {
+    const french = locale === 'fr'
+    await page.setViewportSize({ width: french ? 375 : 1280, height: 850 })
+    await page.goto(pageUrl(url, locale))
+    const row = page.getByRole('listitem').filter({ hasText: reference })
+    const review = row.getByRole('button', { name: /Review submission|Examiner la soumission/ })
+    await review.press('Enter')
+    const dialog = page.getByRole('dialog')
+    const expense = dialog.getByRole('row').filter({ hasText: 'Workshop materials' })
+    await expect(expense).toBeVisible()
+    const view = dialog.getByRole('button', { name: french ? 'Voir' : 'View', exact: true })
+    await expect(view).toBeVisible()
+    await view.press('Enter')
+    const details = dialog.locator('.survey-claim-row:visible')
+    await expect(details).toContainText('Workshop materials')
+    await expect(details).toContainText(french ? 'Date de la demande de remboursement' : 'Claim date')
+    await expect(details.locator('time')).toHaveText(expenseDate)
+    await expect(details.locator('time')).toHaveAttribute('datetime', expenseDate)
+    await expect(details).toContainText(french ? '12,50' : '12.50')
+    await page.keyboard.press('Escape')
+    await expect(review).toBeFocused()
+  }
+  await page.setViewportSize({ width: 1280, height: 850 })
 }

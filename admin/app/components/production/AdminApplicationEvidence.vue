@@ -31,7 +31,7 @@ function singlePage(definition: ReportDetail['items'][number]['definition']) {
   </template>
   <section v-for="item in record.items" :key="item.formId">
     <h2>{{ item.definition.title[locale] }} · {{ displayRecordId('form', item.formId) }} · {{ copy.revision }} {{ item.formRevision }}</h2>
-    <SurveyRenderer readonly show-attachment-types :definition="item.definition" :model-value="item.answers"
+    <SurveyRenderer readonly show-evidence-details :definition="item.definition" :model-value="item.answers"
       :page-id="singlePage(item.definition)" :locale="locale" />
   </section>
 </template>

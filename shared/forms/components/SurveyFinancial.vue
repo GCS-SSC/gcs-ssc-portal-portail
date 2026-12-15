@@ -9,7 +9,7 @@ import type { ClaimQuestion, ForecastQuestion, ClaimAnswer, ForecastAnswer } fro
 import { displayCurrencyInput, formatMoney } from '@gcs-ssc-portal-portail/forms/money'
 import type { ErrorBoundary } from '../useLocalErrorIndex'
 import type { ControlBinding, FinancialProjection, GroupBinding } from '../error-presentation'
-const props = defineProps<{ question: ClaimQuestion | ForecastQuestion; modelValue: string; locale: 'en' | 'fr'; readonly?: boolean; claimEditor?: boolean; forecastEditor?: boolean; showErrors?: boolean; fieldId: string; errorBoundary?: ErrorBoundary }>()
+const props = defineProps<{ question: ClaimQuestion | ForecastQuestion; modelValue: string; locale: 'en' | 'fr'; readonly?: boolean; showClaimDate?: boolean; claimEditor?: boolean; forecastEditor?: boolean; showErrors?: boolean; fieldId: string; errorBoundary?: ErrorBoundary }>()
 const financialRoot = ref<HTMLElement | null>(null)
 const vErrorControl = props.errorBoundary?.control ?? {}
 const vErrorGroup = props.errorBoundary?.group ?? {}
@@ -321,7 +321,15 @@ function updateForecast(rowIndex: number, periodIndex: number, next: string) {
         @survey-reveal-error-control="selectedClaim = row.id">
         <legend :class="{ 'claim-sr-only': claimEditor }">{{ t('Expense', 'Dépense') }} {{ index + 1 }}</legend>
         <h4 v-if="claimEditor">{{ t('Edit expense', 'Modifier la dépense') }} {{ index + 1 }}</h4>
-        <template v-if="readonly"><dl><dt>{{ t('Budget combination', 'Combinaison budgétaire') }}</dt><dd>{{ comboLabel(row.categoryId, row.subsectionId) }}</dd><template v-if="lineItemLabel(row)"><dt>{{ t('Line item', 'Poste budgétaire') }}</dt><dd>{{ lineItemLabel(row) }}</dd></template><dt>{{ t('Description', 'Description') }}</dt><dd>{{ row.description }}</dd><dt>{{ t('Amount', 'Montant') }}</dt><dd>{{ amountLabel(row.amount) }}</dd></dl></template>
+        <dl v-if="readonly">
+          <dt>{{ t('Budget combination', 'Combinaison budgétaire') }}</dt><dd>{{ comboLabel(row.categoryId, row.subsectionId) }}</dd>
+          <template v-if="lineItemLabel(row)"><dt>{{ t('Line item', 'Poste budgétaire') }}</dt><dd>{{ lineItemLabel(row) }}</dd></template>
+          <template v-if="showClaimDate && row.claimDate">
+            <dt>{{ t('Claim date', 'Date de la demande de remboursement') }}</dt><dd><time :datetime="row.claimDate">{{ row.claimDate }}</time></dd>
+          </template>
+          <dt>{{ t('Description', 'Description') }}</dt><dd>{{ row.description }}</dd>
+          <dt>{{ t('Amount', 'Montant') }}</dt><dd>{{ amountLabel(row.amount) }}</dd>
+        </dl>
         <div v-else :class="{ 'claim-fields': claimEditor }">
           <template v-for="control in [rowControl({ row, index, part: 'budget', paths: claimEditor ? [`rows.${index}.subsectionId`] : [`rows.${index}.categoryId`, `rows.${index}.subsectionId`] })]" :key="`${row.id}-budget`">
           <template v-if="claimEditor">

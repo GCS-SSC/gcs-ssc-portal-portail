@@ -1,4 +1,4 @@
-import { reviewForecast } from './helpers/receipt-review'
+import { reviewClaimDate, reviewForecast, setClaimDate } from './helpers/receipt-review'
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
 import { routeRecordId } from 'portal-portail-record-ids'
@@ -160,6 +160,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   await expect(page.getByRole('heading', { level: 2, name: 'Claim', exact: true })).toBeFocused()
 
   const claimUrl = new URL(page.url())
+  await setClaimDate(page, { origin, agreementId, agencyId, draft: claimUrl.searchParams.get('draft') })
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto(pageUrl(agreement + '/claims' + scope + '&draft=' + claimUrl.searchParams.get('draft') + '&lang=fr'))
   await expect(page.locator('gcds-side-nav')).toHaveCount(0)
@@ -169,6 +170,8 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   await page.getByRole('button', { name: 'Soumettre', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Soumission reçue' })).toBeVisible()
   await page.reload()
+  const claimReference = new URL(page.url()).searchParams.get('submission')
+  if (!claimReference) throw new Error('Missing Claim receipt reference')
   await expect(page.getByText('workshop-receipt.pdf', { exact: false })).toBeVisible()
 
   await page.goto(pageUrl(agreement + '/claims' + scope + '&lang=fr'))
@@ -275,6 +278,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await publisher.locator('gcds-select #publication-organization').selectOption('1305')
     await expect(publisher.locator('gcds-select #placement-claim-1308')).toHaveValue('before')
     await expect(publisher.locator('gcds-select #placement-forecast-1308')).toHaveValue('before')
+    await reviewClaimDate(publisher, adminOrigin, claimReference)
     await reviewForecast(publisher, adminOrigin, forecastReference)
   } finally {
     await publisher.close()

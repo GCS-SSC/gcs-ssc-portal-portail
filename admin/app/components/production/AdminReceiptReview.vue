@@ -151,7 +151,7 @@ onMounted(() => {
         <p>{{ displayRecordId('form', item.formId) }} · {{ common.revision }} {{ item.formRevision }}</p>
         <p v-if="item.balanceContext">{{ label('Fiscal year', 'Exercice financier') }} ·
           {{ displayRecordId('fiscalYear', item.balanceContext.fiscalYearId) }} · {{ item.balanceContext.balance.periodStart }}</p>
-        <SurveyRenderer :definition="item.definition" :locale="locale" :model-value="item.answers" readonly show-attachment-types />
+        <SurveyRenderer :definition="item.definition" :locale="locale" :model-value="item.answers" readonly show-evidence-details />
       </section>
       <form v-if="detail.submissionState === 'submitted' && !uncertain" class="production-form" novalidate
         :inert="busy" :aria-busy="busy" @submit.prevent.stop="saveStatus">
