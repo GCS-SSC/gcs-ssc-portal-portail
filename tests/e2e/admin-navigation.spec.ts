@@ -138,6 +138,36 @@ test('choosing the current page with an equivalent encoded agency closes the com
   await expect(page).toHaveURL(url => url.searchParams.get('agency') === agency)
 })
 
+test('narrow agency actions stay separated and the catalogue has a bounded focus outline', async ({ page }) => {
+  await page.goto(origin + '/fr/acces')
+  const row = page.locator('.access-records li').filter({ hasText: agency })
+  await expect(row.getByRole('link')).toHaveCount(3)
+  await page.evaluate(() => document.fonts.ready)
+  const actions = await row.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()))
+  for (const [index, action] of actions.entries()) {
+    expect(action.height).toBeGreaterThanOrEqual(44)
+    if (index) expect.soft(action.top).toBeGreaterThan(actions[index - 1].bottom)
+  }
+  await page.goto(origin + '/fr/financement?agency=' + agency + '&view=catalogue')
+  await expect(page.locator('#funding-folder-search')).toBeVisible()
+  await expect(page.locator('article.funding')).not.toBeFocused()
+})
+
+test('published application actions retain the original footer spacing in both languages', async ({ page }) => {
+  for (const [path, width] of [['/en/opportunities', 1366], ['/fr/appels-de-propositions', 375]] as const) {
+    await page.setViewportSize({ width, height: 810 })
+    await page.goto(origin + path + '?agency=' + agency + '&opportunity=' + opportunity + '&section=application')
+    const pause = page.getByRole('button', { name: / · Community Access Society$/ }).last()
+    await expect(pause).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const last = await pause.boundingBox()
+    const footer = await page.locator('gcds-footer').boundingBox()
+    if (!last || !footer) throw new Error('Expected a visible publication action and footer')
+    const spacing = await page.locator('.demo-main').evaluate(main => parseFloat(getComputedStyle(main).paddingBottom))
+    expect.soft(Math.abs(footer.y - last.y - last.height - spacing)).toBeLessThanOrEqual(3)
+  }
+})
+
 test('a failed sign-out can be retried or superseded by a new verified sign-in', async ({ page }) => {
   const signOut = page.getByRole('button', { name: /^(Sign out|Se déconnecter)$/ })
   const alert = page.getByRole('alert').filter({ hasText: /Sign-out failed|La déconnexion a échoué/ })

@@ -110,6 +110,7 @@ Before feature implementation/review, record in task notes or the feature archit
 
 ## Browser verification
 
+- For the [Admin workflow review](admin-workflow-audit.md), compare the same fictional records at 1366px in English and 375px in French. On Access, wrapped agency actions need visible separation and 44px targets. On the catalogue, focus the Programs heading when a load needs an explicit focus target, retaining main focus from Menu. On a published application, preserve the existing space from the last pause action to the footer.
 - Exercise changed journeys in the built static app: relevant links, sections, filtering, paging, dialogs, Save/Cancel, validation, and recovery.
 - Cover populated/empty states, implemented locales, keyboard/focus, narrow layouts, and reload when persistence is promised.
 - Inspect console errors/failed requests; report unreachable/unchecked states. Type/component tests supplement actual shell, overlay, focus, and navigation checks.

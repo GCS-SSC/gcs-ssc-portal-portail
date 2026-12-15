@@ -340,7 +340,7 @@ function isChecked(event: Event) {
             <gcds-button v-if="complete" :lang="locale" button-role="secondary" @gcdsClick="emit('navigate', 'preview')">{{ c.preview }}</gcds-button>
             <gcds-button :lang="locale" button-role="secondary" @gcdsClick="emit('navigate', 'listing')">{{ c.listing }}</gcds-button>
           </div>
-          <div v-if="setup.published && writable" class="dialog-actions">
+          <div v-if="setup.published && writable" class="dialog-actions pause-actions">
             <template v-if="intake.unavailablePause">
               <p role="alert">{{ c.pauseUnavailable }}</p>
               <gcds-button v-if="!failure" :lang="locale" button-role="secondary" @gcdsClick="reload">{{ c.reload }}</gcds-button>
@@ -378,6 +378,7 @@ function isChecked(event: Event) {
 
 <style scoped>
 section, .dialog-actions { margin-block: var(--gcds-spacing-300); overflow-wrap: anywhere; }
+.pause-actions { margin-block-end: 0; }
 .outline { max-width: 65rem; }
 .outline .standard { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; margin: 0; padding: .875rem 1rem; border-bottom: 1px solid var(--gcds-border-default); }
 .outline .standard:first-of-type { border-top: 1px solid var(--gcds-border-default); }

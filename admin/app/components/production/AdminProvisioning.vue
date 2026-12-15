@@ -229,15 +229,17 @@ async function revokeKey() {
             <li v-for="agency in agencies" :key="agency.id">
               <strong :lang="locale">{{ agency.name[locale] }}</strong>
               <p>{{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
-              <NuxtLink :id="'edit-' + displayRecordId('agency', agency.id)" :to="localePath('/access?view=edit-agency&agency=' + agency.id)">
-                {{ copy.edit }} · {{ agency.name[locale] }}
-              </NuxtLink>
-              <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
-                {{ copy.keys }} · {{ agency.name[locale] }}
-              </NuxtLink>
-              <NuxtLink :to="localePath(delegationPath('roles', agency.id))">
-                {{ copy.roles }} · {{ agency.name[locale] }}
-              </NuxtLink>
+              <div class="production-actions">
+                <NuxtLink :id="'edit-' + displayRecordId('agency', agency.id)" :to="localePath('/access?view=edit-agency&agency=' + agency.id)">
+                  {{ copy.edit }} · {{ agency.name[locale] }}
+                </NuxtLink>
+                <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
+                  {{ copy.keys }} · {{ agency.name[locale] }}
+                </NuxtLink>
+                <NuxtLink :to="localePath(delegationPath('roles', agency.id))">
+                  {{ copy.roles }} · {{ agency.name[locale] }}
+                </NuxtLink>
+              </div>
             </li>
           </ul>
           <p v-else>{{ copy.noAgencies }}</p>
@@ -368,7 +370,6 @@ async function revokeKey() {
 .access-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--gcds-spacing-200); }
 .access-heading h2 { margin-block: 0; }
 .access-heading a, .access-records a { display: inline-flex; align-items: center; min-block-size: 44px; }
-.access-records a { margin-inline-end: var(--gcds-spacing-200); }
 .access-records { list-style: none; padding: 0; }
 .access-records > li { border-block-start: 1px solid var(--gcds-border-default); padding-block: var(--gcds-spacing-150); overflow-wrap: anywhere; }
 @media (min-width: 48rem) {
