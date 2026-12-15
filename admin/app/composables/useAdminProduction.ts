@@ -36,13 +36,16 @@ export function useAdminProduction() {
 
   const profile = useState<z.infer<typeof adminProfile> | undefined>('admin-production-profile', () => undefined)
   const profileRequest = useState('admin-profile-request', () => 0)
+  const unverifiedAgencies = useState<string[]>('admin-unverified-agencies', () => [])
 
-  async function refreshProfile() {
+  async function refreshProfile({ deniedAgencyId }: { deniedAgencyId?: string } = {}) {
+    if (deniedAgencyId && !unverifiedAgencies.value.includes(deniedAgencyId)) unverifiedAgencies.value.push(deniedAgencyId)
     const current = ++profileRequest.value
     const identity = session.value
     const refreshed = await adminRequest('/v1/access/me', adminProfile)
-    if (current === profileRequest.value && session.value === identity) profile.value = refreshed
-    return profile.value
+    if (current !== profileRequest.value || session.value !== identity) return
+    profile.value = refreshed
+    unverifiedAgencies.value = []
   }
 
   async function refresh() {
@@ -58,6 +61,7 @@ export function useAdminProduction() {
     })
     session.value = undefined
     profile.value = undefined
+    unverifiedAgencies.value = []
     const current = await refresh()
     if (current) signOutFailed.value = false
     return current
@@ -67,7 +71,8 @@ export function useAdminProduction() {
     await $fetch('/v1/auth/sign-out', { method: 'POST', retry: 0 })
     session.value = null
     profile.value = undefined
+    unverifiedAgencies.value = []
   }
 
-  return { busy, signOutFailed, session, profile, refreshProfile, refresh, signIn, signOut }
+  return { busy, signOutFailed, session, profile, unverifiedAgencies, refreshProfile, refresh, signIn, signOut }
 }

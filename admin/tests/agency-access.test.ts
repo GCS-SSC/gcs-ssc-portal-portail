@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { routeRecordId } from 'portal-portail-record-ids'
-import { agencyGrants, delegationPath, grantCommand, hasAccountDraft, refreshedGrant } from '../app/domain/agencyAccess'
+import { agencyGrants, canWriteAgency, delegationPath, grantCommand, hasAccountDraft, refreshedGrant } from '../app/domain/agencyAccess'
 import { adminAccess } from '../app/domain/production'
 import { localePathFor } from '../app/locales/common'
 
@@ -59,5 +59,16 @@ test('a refresh reconciles the chosen person and role against only the latest gr
   expect(refreshedGrant(access, { ...pair, agencyId: '' })).toEqual({ userId: '11', role: '' })
   for (const userId of ['10', '99', '']) {
     expect(refreshedGrant(access, { ...pair, userId })).toEqual({ userId: '', role: '' })
+  }
+})
+
+test('an unconfirmed agency grant blocks cached write actions until the profile is checked', () => {
+  const agency = { id: '80', role: 'editor' } as const
+  for (const isRoot of [true, false]) {
+    expect(canWriteAgency({ agency, isRoot, unverified: ['80'] })).toBe(false)
+    expect(canWriteAgency({ agency, isRoot, unverified: ['81'] })).toBe(true)
+    expect(canWriteAgency({ agency: { ...agency, role: 'viewer' }, isRoot, unverified: [] })).toBe(isRoot)
+    expect(canWriteAgency({ agency: { ...agency, role: 'administrator' }, isRoot, unverified: [] })).toBe(true)
+    expect(canWriteAgency({ agency: undefined, isRoot, unverified: [] })).toBe(false)
   }
 })

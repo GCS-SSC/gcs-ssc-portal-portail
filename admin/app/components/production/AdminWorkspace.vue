@@ -7,11 +7,12 @@ import AdminAgencyWorkspace from './AdminAgencyWorkspace.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { fundingCopy } from '~/locales/funding'
 import { productionCopy } from '~/locales/production'
+import { canWriteAgency } from '~/domain/agencyAccess'
 
 const props = defineProps<{ section: 'home' | 'configuration' | 'access-log' | 'audit' | 'access' | 'funding' | 'opportunities' | 'forms' | 'unavailable' }>()
 const { locale, t, localePath } = useLocale()
 const route = useRoute()
-const { profile } = useAdminProduction()
+const { profile, unverifiedAgencies } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const agencies = computed(() => profile.value?.agencies ?? [])
 const agency = useFundingAgency()
@@ -41,7 +42,9 @@ const workspaceTasks = computed(() => [
     to: profile.value?.isRoot ? agencyDestination('/access') : undefined },
 ])
 const formView = computed(() => route.query.view === 'other' ? 'other' : 'publish')
-const writable = computed(() => Boolean(profile.value?.isRoot) || agency.value?.role === 'administrator' || agency.value?.role === 'editor')
+const writable = computed(() => canWriteAgency({
+  agency: agency.value, isRoot: Boolean(profile.value?.isRoot), unverified: unverifiedAgencies.value,
+}))
 const fundingTitle = computed(() => props.section === 'forms'
   ? formView.value === 'other' ? copy.value.otherFormsWork : copy.value.streamPublishForms
   : fundingLinks.value.find(item => item.current)?.label ?? '')

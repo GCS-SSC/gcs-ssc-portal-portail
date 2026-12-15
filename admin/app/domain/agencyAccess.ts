@@ -1,6 +1,6 @@
 import { routeRecordId } from 'portal-portail-record-ids'
 import { agencyRole } from './production'
-import type { StaffAccess } from './production'
+import type { AgencyEntry, StaffAccess } from './production'
 
 export function delegationPath(view: 'accounts' | 'roles', agencyId?: string) {
   const query = new URLSearchParams({ view })
@@ -37,4 +37,11 @@ export function grantCommand(
   }
   const parsed = agencyRole.safeParse(role)
   if (parsed.success) return { agencyId, userId, role: parsed.data }
+}
+
+export function canWriteAgency({ agency, isRoot, unverified }: {
+  agency: Pick<AgencyEntry, 'id' | 'role'> | undefined; isRoot: boolean; unverified: string[]
+}) {
+  if (!agency || unverified.includes(agency.id)) return false
+  return isRoot || agency.role === 'administrator' || agency.role === 'editor'
 }

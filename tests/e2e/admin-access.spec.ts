@@ -727,15 +727,20 @@ for (const earlierFirst of [true, false]) {
       await submissions.press('Enter')
       await opened.promise
       await back.press('Enter')
-      await expect(submissions).toBeEnabled()
+      const check = button(staff, 'Check my access')
+      await expect(check).toBeEnabled()
+      await expect(submissions).toHaveCount(0)
       await grant('viewer')
-      await submissions.press('Enter')
+      await check.press('Enter')
       await revoked.promise
       for (const pending of earlierFirst ? [earlier, later] : [later, earlier]) {
         const received = staff.waitForResponse('**/v1/access/me')
         pending.resolve()
         await (await received).finished()
+        await expect(submissions).toHaveCount(0)
       }
+      await expect(check).toHaveCount(0)
+      await staff.goBack()
       await expect(staff.getByText('You do not have permission to perform this action.')).toBeVisible()
       await back.press('Enter')
       await expect(staff.getByText('Completion rate', { exact: true })).toBeVisible()
@@ -744,6 +749,84 @@ for (const earlierFirst of [true, false]) {
     } finally {
       earlier.resolve()
       later.resolve()
+      await staff.close()
+    }
+  })
+}
+
+for (const [language, outcome] of [['en', 'viewer'], ['fr', 'editor'], ['en', 'expired'], ['fr', 'removed']] as const) {
+  test('R2 • denied reports recover only verified actions after a failed profile check • ' + language + ' • ' + outcome, async ({ page, browser }) => {
+    const fr = language === 'fr'
+    const staff = await browser.newPage(fr ? { viewport: { width: 375, height: 812 } } : {})
+    try {
+      await login(page)
+      const { userId, email } = await staffAccount(page)
+      const grant = (role: 'viewer' | 'editor' | null) => write(page, 'access/grants', 'PUT', { agencyId: '1301', userId, role })
+      await grant('editor')
+      await login(staff, email)
+      const path = fr ? '/fr/appels-de-propositions' : '/en/opportunities'
+      await staff.goto(origin + path + '?agency=' + agency + '&opportunity=' + routeRecordId('opportunity', '1312') + '&section=submissions')
+      const report = staff.locator('section.report')
+      const reference = routeRecordId('submission', '1314')
+      const action = button(staff, fr ? 'Voir la demande ' + reference : 'Download application checks (CSV)')
+      const open = report.getByText(fr ? 'Voir les demandes soumises' : 'View submitted applications', { exact: true })
+      const check = button(staff, fr ? 'Vérifier mon accès' : 'Check my access')
+      const totals = report.getByText(fr ? 'Taux d’achèvement' : 'Completion rate', { exact: true })
+      const heading = report.getByRole('heading', { level: 2 })
+      await expect(action).toBeEnabled()
+      await grant('viewer')
+      const files: string[] = []
+      const restricted: string[] = []
+      staff.on('download', file => files.push(file.suggestedFilename()))
+      staff.on('request', request => {
+        if (request.url().includes('/reports/')) restricted.push(request.url())
+      })
+      await staff.route('**/v1/access/me', route => route.fulfill({ status: 503 }), { times: 2 })
+      const denied = staff.waitForResponse('**/reports/' + (fr ? 'submissions/1314' : 'export'))
+      const profile = staff.waitForResponse('**/v1/access/me')
+      await action.press('Enter')
+      expect((await denied).status()).toBe(403)
+      expect((await profile).status()).toBe(503)
+      await expect(report.getByText(fr ? /Vous n’avez pas l’autorisation/ : /You do not have permission/)).toBeVisible()
+      await expect(report.getByRole('article')).toHaveCount(0)
+      await expect(report.getByText(reference, { exact: false })).toHaveCount(0)
+      await button(staff, fr ? 'Retour à l’aperçu' : 'Back to overview').press('Enter')
+      await expect(totals).toBeVisible()
+      await expect(open).toHaveCount(0)
+      await expect(staff.locator('.opportunity-summary').getByRole('button')).toHaveCount(0)
+      await check.press('Enter')
+      await expect(report.getByRole('alert')).toBeVisible()
+      await expect(totals).toBeVisible()
+      await expect(open).toHaveCount(0)
+      await expect(check).toBeFocused()
+      expect(await staff.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      if (outcome === 'editor') await grant('editor')
+      if (outcome === 'expired') await staff.context().clearCookies()
+      if (outcome === 'removed') await grant(null)
+      await check.press('Enter')
+      await expect(check).toHaveCount(0)
+      if (outcome === 'expired') {
+        await expect(report.getByText(/Your session has ended/)).toBeVisible()
+        await expect(report.getByRole('link', { name: 'Sign in' })).toBeVisible()
+        await expect(totals).toHaveCount(0)
+      } else if (outcome === 'removed') {
+        await expect(staff.getByText('Aucun organisme de financement n’est accessible à ce compte.')).toBeVisible()
+        await expect(report).toHaveCount(0)
+      } else {
+        await expect(heading).toBeFocused()
+        await expect(totals).toBeVisible()
+      }
+      await expect(open).toHaveCount(outcome === 'editor' ? 1 : 0)
+      expect(restricted).toHaveLength(1)
+      expect(files).toEqual([])
+      if (outcome === 'editor') {
+        await open.press('Enter')
+        await expect(action).toBeEnabled()
+      }
+      expect(await staff.pageErrors()).toEqual([])
+      expect((await staff.consoleMessages()).filter(message => message.type() === 'error' && !/Failed to load resource.*(401|403|503)/.test(message.text()))).toEqual([])
+      expect((await staff.requests()).filter(request => request.failure() && request.failure()?.errorText !== 'net::ERR_ABORTED')).toEqual([])
+    } finally {
       await staff.close()
     }
   })

@@ -16,7 +16,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ navigate: [section: 'overview' | 'submissions'] }>()
 const { locale } = useLocale()
-const { refreshProfile } = useAdminProduction()
+const { refreshProfile, unverifiedAgencies } = useAdminProduction()
+const checkingAccess = ref(false)
+const checkFailed = ref(false)
 const copy = computed(() => reportCopy[locale.value])
 const endpoint = computed(() => agencyBusinessPath(props.agencyId) + '/opportunities/' + encodeURIComponent(props.opportunity.id) + '/reports')
 const totals = shallowRef<z.infer<typeof activity>>()
@@ -44,19 +46,41 @@ let returnRow: string | undefined
 
 async function showFailure(code: ReturnType<typeof adminFailure>, current: number) {
   if (current !== generation) return
+  failure.value = code
+  busy.value = false
   if (code === 'forbidden') {
     try {
-      await refreshProfile()
+      await refreshProfile({ deniedAgencyId: props.agencyId })
     } catch (error) {
-      if (adminFailure(error) === 'expired') code = 'expired'
+      if (current === generation && adminFailure(error) === 'expired') failure.value = 'expired'
     }
   }
-  if (current === generation) failure.value = code
+}
+
+async function checkAccess() {
+  if (checkingAccess.value) return
+  const current = generation
+  checkingAccess.value = true
+  checkFailed.value = false
+  try {
+    await refreshProfile()
+  } catch (error) {
+    if (current !== generation) return
+    if (adminFailure(error) === 'expired') {
+      totals.value = undefined
+      failure.value = 'expired'
+    } else checkFailed.value = true
+  } finally {
+    if (current === generation) checkingAccess.value = false
+  }
+  await nextTick()
+  if (current === generation && document.activeElement === document.body) heading.value?.focus()
 }
 
 async function load(focus = true) {
   const current = ++generation
   failure.value = undefined
+  checkFailed.value = checkingAccess.value = false
   downloadFailed.value = downloading.value = false
   busy.value = true
   totals.value = results.value = record.value = undefined
@@ -116,9 +140,8 @@ async function download(kind: ExportKind) {
     if (code === 'unavailable') downloadFailed.value = true
     else {
       results.value = undefined
-      await showFailure(code, current)
-      if (generation !== current) return
       heading.value?.focus()
+      await showFailure(code, current)
     }
   } finally {
     if (generation === current) downloading.value = false
@@ -126,7 +149,10 @@ async function download(kind: ExportKind) {
 }
 
 onMounted(() => {
-  watch([endpoint, () => selection.value.page, selected, () => props.writable, () => props.setup.revision],
+  watch(() => props.writable, writable => {
+    if (props.detail && !writable && !failure.value) void load()
+  })
+  watch([endpoint, () => selection.value.page, selected, () => props.setup.revision],
     ([path, currentPage, receipt], [lastPath, lastPage, lastReceipt]) => {
       const returning = receipt === undefined && path === lastPath && currentPage === lastPage
       returnRow = returning ? lastReceipt : undefined
@@ -146,6 +172,8 @@ onBeforeUnmount(() => { generation++ })
       </div>
       <gcds-button v-if="totals && writable" :lang="locale" :disabled="!totals.submitted"
         @gcdsClick="emit('navigate', 'submissions')">{{ copy.open }}</gcds-button>
+      <gcds-button v-else-if="totals && unverifiedAgencies.includes(agencyId)" :lang="locale" :disabled="checkingAccess"
+        button-role="secondary" @gcdsClick="checkAccess">{{ copy.checkAccess }}</gcds-button>
     </div>
     <gcds-button v-if="detail" :lang="locale" button-role="secondary" @gcdsClick="returnToList ? showPage(page) : emit('navigate', 'overview')">
       {{ returnToList ? copy.back : copy.overview }}
@@ -157,6 +185,7 @@ onBeforeUnmount(() => { generation++ })
     </template>
     <AdminRequestError v-else-if="failure" :code="failure" />
     <template v-else-if="totals">
+      <p v-if="checkFailed" role="alert">{{ copy.accessFailed }}</p>
       <dl class="metrics">
         <div v-for="key in metrics" :key="key">
           <dt>{{ copy[key] }}</dt>

@@ -52,6 +52,12 @@ Each app installs the same versioned PostgreSQL migration and registers explicit
 - Accept one decimal page from 1 through 10000000 in the browser and list API. Reject malformed or repeated values and raw or wrong-kind submission links without opening another receipt. A missing receipt can return to the list. A successful empty page disables downloads and later empty pages retain Previous. Errors never imply zero submissions.
 - Readers see activity only. Direct reader entry and revoked write access show permission feedback with an Activity exit. Expiry offers sign-in. Missing records and denial have no Retry or file. Transient reads retry the current URL and failed downloads can be requested again. Discard late responses on navigation. Exercise both languages, narrow layouts, keyboard focus and scoped PostgreSQL reads. Navigation leaves submitted evidence unchanged.
 
+### Recovering report access
+
+- The R2 denial regression starts with an editor on the submitted applications URL above. After the grant changes, opening a receipt or exporting a CSV can return 403. Immediately discard the list and evidence and withhold that agency’s write actions while checking the staff profile. Keep the permission message and Activity exit. Do not repeat the denied operation or produce a file.
+- If `GET /v1/access/me` is slow or unavailable, Activity still requests reader totals. Show only successful counts and offer a separate access check. Another failed check leaves those counts and the check available. A current viewer keeps the counts alone. A confirmed writer can choose to open the list again. Losing agency access leaves the workspace through the usual agency selection flow. Expiry offers sign-in.
+- Leaving the report, switching languages or using browser history must not restore unconfirmed actions. Only the latest profile check for the same session can restore privileges. Reload uses the signed-in profile. Test both response orders, repeated failure, recovery and keyboard focus in English and narrow French against real grants. These checks change no grants, submissions or export history.
+
 ### Reading application evidence
 
 - In [R2](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens), a writer opens the selected submission from the list or its direct URL. Keep the report header, organization, receipt reference, version, date, lifecycle and staff status. Show the submitted checks with localized yes/no and exact CAD amounts, including false and zero. Omit absent checks.
