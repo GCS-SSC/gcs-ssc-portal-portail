@@ -48,7 +48,8 @@ function inspect(id: string, draft = working.value) {
   target.value = id
   inspected.value = draft
   localIssues.value = []
-  error.value = status.value = ''
+  error.value = ''
+  moved.value = undefined
   void nextTick(() => document.getElementById('forms-inspector-heading')?.focus())
 }
 function leaveInspector() {
@@ -152,7 +153,7 @@ const errorMessage = computed(() => {
     default: return forms.value[error.value]
   }
 })
-const status = ref('')
+const moved = shallowRef<{ name: Page['title']; position: number }>()
 const instanceId = useId()
 const prefix = computed(() => props.outlineId ?? instanceId)
 const placement = computed(() => {
@@ -170,7 +171,8 @@ watch([() => props.definition, () => props.writable], () => {
   working.value = props.definition
   active.value = ''
   editing.value = undefined
-  error.value = status.value = ''
+  error.value = ''
+  moved.value = undefined
 })
 function focus(id: string) {
   void nextTick(() => document.getElementById(prefix.value + id)?.focus())
@@ -184,7 +186,8 @@ function open(item?: Page) {
   if (!item) working.value = { ...working.value, pages: [...working.value.pages, target] }
   active.value = target.id
   title.value = { ...target.title }
-  status.value = error.value = ''
+  error.value = ''
+  moved.value = undefined
   focus(target.id)
 }
 function close(id: string) {
@@ -197,6 +200,7 @@ async function cancel() {
   if (directSection) return emit('cancel')
   if (!await props.guard(titleChanged.value || JSON.stringify(working.value) !== JSON.stringify(checkpoint.value))) return
   working.value = checkpoint.value
+  moved.value = undefined
   const id = page.value?.id
   active.value = error.value = ''
   focusButton(id ? '-edit-section-' + id : '-add-section')
@@ -243,7 +247,7 @@ function move(index: number, delta: 1 | -1, question?: Question) {
   if (!accept(candidate)) return
   const target = candidate.pages[index + delta]
   const name = question?.label ?? target?.title
-  status.value = name?.[locale.value] + ' — ' + copy.value.moved + ' ' + (index + delta + (question ? 1 : start.value))
+  moved.value = name && { name, position: index + delta + (question ? 1 : start.value) }
   focus(question?.id ?? target?.id ?? '-overview')
 }
 function boundary(item: Page, id: string, delta: 1 | -1) {
@@ -261,7 +265,9 @@ function typeName(question: Question) {
 <template>
   <div :id="prefix + '-overview'" tabindex="-1" class="form-builder">
     <p v-if="errorMessage" :id="prefix + '-error'" role="alert" tabindex="-1">{{ errorMessage }}</p>
-    <div v-if="writable" role="status">{{ status }}</div>
+    <div v-if="writable" role="status">
+      <template v-if="moved">{{ moved.name[locale] }} — {{ copy.moved }} {{ moved.position }}</template>
+    </div>
     <FormInspector v-if="writable && inspected" ref="inspector" :definition="inspected" @update:definition="inspected = $event; error = ''; localIssues = []" :target="target" :locale="locale"
       :specialized="inspected.questions.some(question => question.id === target && !answerKind(question))"
       :issues="localIssues" :financial="library?.financial"
