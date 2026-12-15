@@ -13,6 +13,7 @@ export function adminInput(event: Event) {
 export async function adminRequest<T>(path: string, schema: z.ZodType<T>, options?: {
   method: 'POST' | 'PUT' | 'DELETE'
   body: Record<string, unknown>
+  timeout?: number
 }): Promise<T> {
   return schema.parse(await $fetch<unknown>(path, { ...options, retry: 0, cache: 'no-store' }))
 }

@@ -1,3 +1,4 @@
+import { reviewForecast } from './helpers/receipt-review'
 import { pageUrl } from './helpers/page-url'
 import { expect, test } from '@playwright/test'
 import { routeRecordId } from 'portal-portail-record-ids'
@@ -236,6 +237,8 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   await page.getByRole('button', { name: 'Soumettre', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Soumission reçue' })).toBeVisible()
   await page.reload()
+  const forecastReference = new URL(page.url()).searchParams.get('submission')
+  if (!forecastReference) throw new Error('Missing Forecast receipt reference')
   await expect(page.getByText('forecast-plan.pdf', { exact: false })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.goto(pageUrl(agreement + '/claims' + scope))
@@ -272,6 +275,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
     await publisher.locator('gcds-select #publication-organization').selectOption('1305')
     await expect(publisher.locator('gcds-select #placement-claim-1308')).toHaveValue('before')
     await expect(publisher.locator('gcds-select #placement-forecast-1308')).toHaveValue('before')
+    await reviewForecast(publisher, adminOrigin, forecastReference)
   } finally {
     await publisher.close()
   }

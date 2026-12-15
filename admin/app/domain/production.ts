@@ -37,11 +37,13 @@ export const sharedOpportunityWrite = z.strictObject({
   window: opportunityWindow.optional(),
   information: opportunityDetailsSchema.safeExtend({ funderId: productionId.optional() }).optional(),
 })
+export const financialYear = z.object({
+  fiscalYearId: z.string(), balance: financialConfigSchema,
+  lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
+})
+
 export const businessContext = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: agreementNumber.optional(), financial: z.array(z.object({
-    fiscalYearId: z.string(), balance: financialConfigSchema,
-    lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
-  })).default([]) }),
+  z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: agreementNumber.optional(), financial: z.array(financialYear).default([]) }),
   opportunityContext,
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt))
 

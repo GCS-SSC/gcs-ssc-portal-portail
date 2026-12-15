@@ -38,7 +38,7 @@ class RuntimeClient {
   constructor(private origin: string, private token?: string) {}
 
   async request(path: string, { method = 'GET', body, status = 200, csv }: {
-    method?: string, body?: unknown, status?: number, csv?: 'answers' | 'checks'
+    method?: string, body?: unknown, status?: number | number[], csv?: 'answers' | 'checks'
   } = {}) {
     const headers = new Headers({ origin: this.origin, accept: csv ? 'text/csv' : 'application/json' })
     if (this.token) headers.set('authorization', 'Bearer ' + this.token)
@@ -60,7 +60,8 @@ class RuntimeClient {
     }
     assert.match(result.headers.get('content-type') ?? '', /^application\/json\b/i, method + ' ' + path)
     const response = await result.json()
-    assert.equal(result.status, status, method + ' ' + path + (typeof response?.message === 'string' ? ': ' + response.message : ''))
+    if (Array.isArray(status)) assert.ok(status.includes(result.status), method + ' ' + path + ' returned ' + result.status)
+    else assert.equal(result.status, status, method + ' ' + path + (typeof response?.message === 'string' ? ': ' + response.message : ''))
     return response
   }
 }
@@ -660,11 +661,24 @@ assert.equal(pendingQuestion[0]?.submissionId, financialReceipt.submissionId)
 assert.deepEqual(await owner.request(notificationsPath), [])
 const agreementFollowUpsPath = subjectPath.replace('/subjects/agreement', '/follow-ups?agency=' + encodeURIComponent(agencyId))
 const pendingThreads = await applicant.request(agreementFollowUpsPath)
+const submissionStatusPath = agencyPath + '/submissions/status'
+const reviewPath = (submissionId: string, revision: number) => agencyPath + '/submissions/' + submissionId + '?revision=' + revision
+const pendingReview = await admin.request(reviewPath(financialReceipt.submissionId, 1))
+assert.equal(pendingReview.requestsPending, true)
 assert.deepEqual(pendingThreads.map((row: { kind: string; status: string }) => [row.kind, row.status]), [['communications', 'pending']])
 await owner.request(agreementFollowUpsPath, { status: 403 })
 const reply = { ...fence(1), action: 'information-reply', requestId, message: 'The plan assumes a spring delivery.' }
 await owner.request(applicantFollowUp, { method: 'POST', status: 403, body: reply })
 const acceptedReply = await applicant.request(applicantFollowUp, { method: 'POST', body: reply })
+await admin.request(submissionStatusPath, { method: 'POST', status: 409, body: {
+  submissionId: pendingReview.id, revision: pendingReview.revision,
+  expectedSequence: pendingReview.sequence, expectedStatus: pendingReview.status,
+  status: { label: { en: 'Closed', fr: 'Fermé' }, colour: 'green', terminal: true },
+} })
+const afterReply = await admin.request(reviewPath(financialReceipt.submissionId, 1))
+assert.equal(afterReply.sequence, acceptedReply.sequence)
+assert.equal(afterReply.requestsPending, false)
+assert.equal(afterReply.status, null)
 await applicant.request(applicantFollowUp, { method: 'POST', status: 409, body: { ...reply, message: 'Changed reply' } })
 assert.deepEqual(await applicant.request(applicantFollowUp, { method: 'POST', body: reply }), acceptedReply)
 assert.equal((await applicant.request(forecastSubmissionPath)).requestsPending, false)
@@ -721,15 +735,39 @@ const followUps = await applicant.request(applicantFollowUp)
 assert.equal(followUps.revision, 2)
 assert.equal(followUps.entries.length, 7)
 
+const queue = await admin.request(agencyPath + '/other-forms')
+assert.equal(queue.submissions[0].answers, undefined, 'The receipt queue must not preload answers')
+assert.equal(queue.submissions[0].definition, undefined)
+assert.equal(queue.submissions[0].items, undefined)
+assert.equal(queue.submissions[0].organizationName, organization.name)
+assert.equal(queue.submissions[0].subject, 'forecast')
+assert.equal(queue.submissions[0].revision, 2)
+const forecastReview = reviewPath(corrected.submissionId, 2)
+await admin.request(reviewPath(corrected.submissionId, 1), { status: 404 })
+await admin.request(reviewPath(corrected.submissionId, 0), { status: 400 })
+await admin.request(forecastReview + '&revision=2', { status: 400 })
+await admin.request(forecastReview.replace('revision=2', 'revision=2.0'), { status: 400 })
+await admin.request(forecastReview.split('?')[0], { status: 400 })
+await admin.request(forecastReview.replace(agencyPath, '/v1/business/agencies/' + otherAgencyId), { status: 404 })
+const reviewedForecast = await admin.request(forecastReview)
+assert.deepEqual(reviewedForecast.items, corrected.items)
 const reviewStatus = { label: { en: 'Under review', fr: 'En cours d’examen' }, colour: 'blue', terminal: false }
-await admin.request(agencyPath + '/submissions/status', { method: 'POST', body: {
-  submissionId: financialReceipt.submissionId, revision: 2, status: reviewStatus,
+await admin.request(submissionStatusPath, { method: 'POST', body: {
+  submissionId: financialReceipt.submissionId, revision: 2, expectedSequence: reviewedForecast.sequence,
+  expectedStatus: null, status: reviewStatus,
 } })
 assert.deepEqual((await applicant.request(forecastSubmissionPath)).status, reviewStatus)
 await owner.request(forecastSubmissionPath + '/withdraw', { method: 'POST', body: { expectedRevision: 2 }, status: 403 })
 const withdrawnForecast = await applicant.request(forecastSubmissionPath + '/withdraw', { method: 'POST', body: { expectedRevision: 2 } })
 assert.equal(withdrawnForecast.submissionState, 'withdrawn')
 assert.deepEqual(withdrawnForecast.status, reviewStatus)
+
+assert.equal((await admin.request(forecastReview)).submissionState, 'withdrawn')
+await admin.request(submissionStatusPath, { method: 'POST', status: 409, body: {
+  submissionId: corrected.submissionId, revision: 2, expectedSequence: reviewedForecast.sequence,
+  expectedStatus: reviewStatus, status: { ...reviewStatus, terminal: true },
+} })
+assert.deepEqual((await applicant.request(forecastSubmissionPath + '?revision=1')).items, financialReceipt.items)
 
 const claimForm = 'agreement-claim'
 const claimPublicationId = publicationId + '-claim'
@@ -761,6 +799,62 @@ assert.equal(claimReceipt.subject, 'claim')
 assert.equal(claimReceipt.items[1].answers.update, 'Expenses supported three community workshops.')
 assert.deepEqual(claimReceipt.items[0].balanceContext.lines, budgetYear.lines)
 assert.deepEqual(JSON.parse(claimReceipt.items[0].answers.expenses).rows.map((row: { amount: string }) => row.amount), ['10.25', '2.05'])
+const claimReviewPath = reviewPath(claimReceipt.submissionId, 1)
+const claimDetail = await admin.request(claimReviewPath)
+assert.equal(claimDetail.subject, 'claim')
+assert.equal(claimDetail.organizationId, organization.id)
+assert.equal(claimDetail.submittedAt, claimReceipt.submittedAt)
+assert.deepEqual(claimDetail.items, claimReceipt.items)
+const reviewQueue = (await admin.request(agencyPath + '/other-forms')).submissions
+assert.deepEqual(reviewQueue.map((entry: { id: string }) => entry.id),
+  [claimReceipt.submissionId, corrected.submissionId, submitted.submissionId])
+assert.equal(reviewQueue[0].itemCount, 2)
+await setStaffRole('viewer')
+await staff.request(claimReviewPath, { status: 403 })
+await setStaffRole('editor')
+async function verifyReviewRevocation() {
+  const database = new Pool({ connectionString: adminFixtureDatabase })
+  const blocker = await database.connect()
+  try {
+    await blocker.query('BEGIN')
+    const { rows: [{ pid }] } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+    await blocker.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [JSON.stringify(['agency', agencyId])])
+    const reading = staff.request(claimReviewPath, { status: 403 }).then(() => null, (error: unknown) => error)
+    await waitForBlockedQuery(database, pid, 'advisory', 'Receipt detail must reacquire the agency grant before reading evidence')
+    await setStaffRole('viewer')
+    await blocker.query('COMMIT')
+    const error = await reading
+    if (error) throw error
+    await setStaffRole('editor')
+  } finally {
+    await blocker.query('ROLLBACK').finally(() => blocker.release())
+    await database.end()
+  }
+}
+await verifyReviewRevocation()
+const prior = await staff.request(claimReviewPath)
+const edit = {
+  submissionId: prior.id, revision: prior.revision, expectedSequence: prior.sequence,
+  expectedStatus: prior.status, status: reviewStatus,
+}
+assert.equal(prior.status, null)
+await admin.request(submissionStatusPath, { method: 'POST', body: { ...edit, expectedStatus: undefined }, status: 400 })
+await admin.request('/v1/business/agencies/' + otherAgencyId + '/submissions/status', { method: 'POST', body: edit, status: 409 })
+const competing = { ...reviewStatus, colour: 'amber' }
+const results = await Promise.all([admin, staff].map((writer, index) => writer.request(submissionStatusPath, {
+  method: 'POST', body: { ...edit, status: index ? competing : reviewStatus }, status: [200, 409],
+})))
+assert.equal(results.filter(result => result.submissionId === prior.id).length, 1)
+const winner = (await admin.request(claimReviewPath)).status
+assert.deepEqual(winner, results.find(result => result.submissionId === prior.id).status)
+await admin.request(submissionStatusPath, { method: 'POST', status: 409, body: {
+  ...edit, expectedStatus: { ...winner, terminal: true },
+} })
+await setStaffRole(null)
+await staff.request(submissionStatusPath, { method: 'POST', status: 403, body: { ...edit, expectedStatus: winner } })
+await admin.request(submissionStatusPath, { method: 'POST', body: { ...edit, expectedStatus: winner } })
+assert.deepEqual(await applicant.request(subjectPath.replace(/agreement$/, 'claim') + '/submissions/' + prior.id),
+  { ...claimReceipt, status: reviewStatus })
 const applicationPublicationId = publicationId + '-application'
 const supplementalForm = formId + '-supplemental'
 let supplementalDefinition = designerSurveySchema.parse(definition)
@@ -1088,6 +1182,10 @@ assert.deepEqual(applicationReceipt.items.map((item: { answers: { update: string
 assert.deepEqual(applicationReceipt.context.streams, selectedStreams)
 assert.deepEqual(applicationReceipt.items[1].definition, supplementalDefinition)
 assert.deepEqual(applicationReceipt.items[1].answers, supplementalAnswers)
+const applicationDetail = await admin.request(reviewPath(applicationReceipt.submissionId, 1))
+assert.deepEqual(applicationDetail.applicationChecks, checks)
+assert.deepEqual(applicationDetail.eligibility, information.eligibility)
+assert.deepEqual(applicationDetail.items, applicationReceipt.items)
 const submittedActivity = { ...emptyActivity, activations: 1, starts: 1, submitted: 1 }
 assert.deepEqual(await admin.request(reportsPath), submittedActivity)
 const reportRecord = reportList + '/' + applicationReceipt.submissionId
@@ -1513,11 +1611,10 @@ const secondRun = await applicant.request(submissionPath(openDraft.id, { subject
 assert.equal(secondRun.submissionState, 'submitted')
 assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, true)
 
-const submissionStatusPath = agencyPath + '/submissions/status'
 const businessStatus = { label: { en: 'Reviewed', fr: 'Examiné' }, colour: 'green', terminal: true }
-const statusBody = { submissionId: limited.receipt.submissionId, revision: limited.receipt.revision, status: businessStatus }
+const statusBody = { submissionId: limited.receipt.submissionId, revision: limited.receipt.revision, expectedSequence: 0, expectedStatus: null, status: businessStatus }
 await staff.request(submissionStatusPath, { method: 'POST', body: statusBody, status: 403 })
-await admin.request(submissionStatusPath, { method: 'POST', body: { ...statusBody, revision: 999 }, status: 404 })
+await admin.request(submissionStatusPath, { method: 'POST', body: { ...statusBody, revision: 999 }, status: 409 })
 await admin.request(submissionStatusPath, { method: 'POST', body: { ...statusBody, status: { ...businessStatus, colour: 'invalid' } }, status: 400 })
 await admin.request(submissionStatusPath, { method: 'POST', body: statusBody })
 const limitedReceiptPath = subjectPath + '/submissions/' + statusBody.submissionId
@@ -1681,7 +1778,7 @@ async function verifyAgreementBudgetConflict() {
   assert.deepEqual(retained.context.financial, [changed, nextYear])
   assert.deepEqual((await readContext()).context.financial, [changed, nextYear])
   assert.deepEqual(await applicant.request(forecastPath + '/publication'), publication)
-  assert.deepEqual(await applicant.request(claimPath), claimReceipt)
+  assert.deepEqual(await applicant.request(claimPath), { ...claimReceipt, status: reviewStatus })
 }
 await verifyAgreementBudgetConflict()
 process.stdout.write('Agreement budget conflict, locked retry, balance inputs and issued snapshots passed.\n')
@@ -1796,3 +1893,32 @@ try {
 process.stdout.write('Audit membership attribution, cross-database publication correlation, allowed fields and rollback passed.\n')
 
 process.stdout.write('Audit UUID schemas, cross-app attribution, access persistence, pagination and rollback passed.\n')
+
+const receiptFixtures = new Pool({ connectionString: portalFixtureDatabase })
+try {
+  const duplicate = (id: string, count: number) => receiptFixtures.query(`
+    WITH copies AS (
+      INSERT INTO business.submissions (agency_id, organization_id, context_id, subject, publication_id)
+      SELECT agency_id, organization_id, context_id, subject, publication_id
+      FROM business.submissions CROSS JOIN generate_series(1, $2::integer) WHERE id=$1 RETURNING id
+    )
+    INSERT INTO business.submission_evidence (submission_id, revision, payload)
+    SELECT id, 1, jsonb_set(payload, '{submissionId}', to_jsonb(id))
+    FROM copies CROSS JOIN business.submission_evidence WHERE submission_id=$1`, [id, count])
+  await duplicate(claimReceipt.submissionId, 2)
+  await duplicate(submitted.submissionId, 99)
+  const first = await admin.request(otherFormsPath)
+  const next = await admin.request(otherFormsPath + '?page=1')
+  assert.equal(first.hasMoreSubmissions, true)
+  assert.equal(first.submissions.length, 100)
+  assert.ok(first.submissions.slice(0, 99).every((entry: { itemCount: number }) => entry.itemCount === 1))
+  const boundary = first.submissions[99]
+  assert.equal(boundary.itemCount, 2)
+  assert.deepEqual((await admin.request(reviewPath(boundary.id, boundary.revision))).items, claimReceipt.items)
+  assert.equal(next.submissions[0].itemCount, 2)
+  const ids = [...first.submissions, ...next.submissions].map(item => item.id)
+  assert.equal(new Set(ids).size, ids.length)
+} finally {
+  await receiptFixtures.end()
+}
+process.stdout.write('Receipt paging, immutable bundles, writer scope, withdrawal and competing status edits passed.\n')

@@ -59,6 +59,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     })
     await audience.selectOption('agreements')
     await entries.fill('North, West')
+    await expect(publish).toBeEnabled()
     const lookup = page.waitForRequest(request => request.url().startsWith(otherForms + '/'))
     await publish.press('Enter')
     expect((await lookup).postDataJSON().audience.numbers).toEqual(['North, West'])
@@ -221,10 +222,31 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(portal.getByText('Ce formulaire a atteint sa limite de soumissions.')).toBeVisible()
     await expect(portal.getByRole('button', { name: 'Commencer un brouillon' })).toHaveCount(0)
 
+    const secondReference = new URL(secondReceipt).searchParams.get('submission')
+    if (!secondReference) throw new Error('Missing Other form receipt reference')
+    await page.reload()
+    const secondRow = page.getByRole('listitem').filter({ hasText: secondReference })
+    const reviewSecond = secondRow.getByRole('button', { name: /Review submission/ })
+    await reviewSecond.press('Enter')
+    await expect(review).toContainText('Le rapport suivant est prêt.')
+    await review.locator('#submission-status-en').fill('Pending')
+    await review.locator('#submission-status-fr').fill('En attente')
     await portal.goto(pageUrl(secondReceipt))
     portal.once('dialog', dialog => dialog.accept())
     await portal.getByRole('button', { name: 'Retirer la soumission' }).click()
     await expect(portal.getByText('Retiré', { exact: true })).toBeVisible()
+    await review.getByRole('button', { name: 'Save status' }).press('Enter')
+    await expect(review.getByRole('alert')).toBeFocused()
+    await review.getByRole('button', { name: 'Reload submissions' }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Submissions', exact: true })).toBeFocused()
+    await expect(secondRow).toContainText('Withdrawn')
+    await expect(reviewSecond).toBeEnabled()
+    await reviewSecond.press('Enter')
+    await expect(review).toContainText('Le rapport suivant est prêt.')
+    await expect(review).toContainText('Withdrawn')
+    await expect(review.getByRole('button', { name: 'Save status' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(reviewSecond).toBeFocused()
     await portal.goto(pageUrl(limitedPage))
     await portal.getByRole('button', { name: 'Commencer un brouillon' }).click()
     portal.once('dialog', dialog => dialog.dismiss())
@@ -261,5 +283,42 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     expect(errors).toEqual([])
   } finally {
     await portal.close()
+  }
+})
+
+test('a stalled receipt status save reads the submitted record before allowing a retry', async ({ page }) => {
+  await login(page, adminOrigin, 'demo-admin@example.test', password, 'en')
+  await page.goto(pageUrl(adminOrigin + '/forms?agency=' + routeRecordId('agency', '1301') + '&view=other'))
+  const reference = routeRecordId('submission', '1314')
+  const review = page.getByRole('button', { name: 'Review submission ' + reference, exact: true })
+  await review.press('Enter')
+  const dialog = page.getByRole('dialog')
+  const english = dialog.locator('#submission-status-en')
+  await english.fill('Reviewed')
+  await dialog.locator('#submission-status-fr').fill('Examiné')
+  const status = adminOrigin + '/v1/business/agencies/1301/submissions/status'
+  const held = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let attempts = 0
+  await page.route(status, async route => {
+    attempts++
+    held.resolve()
+    await release.promise
+    await route.fulfill({ status: 503, json: {} })
+  })
+  const read = page.waitForResponse('**/submissions/1314?revision=1', { timeout: 15000 })
+  try {
+    await dialog.getByRole('button', { name: 'Save status' }).press('Enter')
+    await held.promise
+    await english.focus()
+    await expect.soft(english).not.toBeFocused({ timeout: 1000 })
+    expect((await read).status()).toBe(200)
+    await expect(dialog.getByRole('alert')).toContainText('unchanged')
+    await expect(english).toHaveValue('Reviewed')
+    await page.keyboard.press('Escape')
+    await expect(review).toBeFocused()
+    expect(attempts).toBe(1)
+  } finally {
+    release.resolve()
   }
 })
