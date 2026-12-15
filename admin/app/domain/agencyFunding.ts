@@ -65,6 +65,10 @@ export type SaveFunding = Pick<FundingRecord, 'kind' | 'parentId'> & {
   fields: Pick<FundingRecord, 'title' | 'amountCents' | 'description' | 'outcomeId' | 'fiscalYear'>
 }
 
+export function isAgreementOutcome(agreement: Readonly<FundingRecord> | undefined, outcome: Readonly<FundingRecord> | undefined) {
+  return agreement?.kind === 'agreement' && outcome?.kind === 'outcome' && agreement.parentId === outcome.parentId
+}
+
 function validFundingTree(records: FundingRecord[]) {
   const byId = new Map(records.map(item => [item.id, item]))
   const budgetYears = new Set<string>()
@@ -89,7 +93,7 @@ function validFundingTree(records: FundingRecord[]) {
     if (item.kind === 'activity') {
       const agreement = byId.get(item.parentId ?? '')
       const outcome = byId.get(item.outcomeId ?? '')
-      if (agreement?.kind !== 'agreement' || outcome?.kind !== 'outcome' || agreement.parentId !== outcome.parentId) return false
+      if (!isAgreementOutcome(agreement, outcome)) return false
     } else if (item.outcomeId !== undefined) return false
     return item.parentId === null
       ? item.kind === 'program'

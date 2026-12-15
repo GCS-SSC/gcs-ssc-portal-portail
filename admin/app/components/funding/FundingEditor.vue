@@ -6,7 +6,7 @@ import AgreementBudget from './AgreementBudget.vue'
 import StreamCostCategories from './StreamCostCategories.vue'
 import FundingResults from './FundingResults.vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { catalogueKinds, hasFundingPage, parseFundingAmount } from '~/domain/agencyFunding'
+import { catalogueKinds, hasFundingPage, isAgreementOutcome, parseFundingAmount } from '~/domain/agencyFunding'
 import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import type { FundingKind, FundingRecord, SaveFunding } from '~/domain/agencyFunding'
 import { productionCopy } from '~/locales/production'
@@ -32,8 +32,7 @@ const recordId = computed(() => readRouteId('record', route.query.record))
 const byId = computed(() => new Map(props.records.map(item => [item.id, item])))
 const record = computed(() => typeof recordId.value === 'string' ? byId.value.get(recordId.value) : undefined)
 const parent = computed(() => record.value?.parentId ? byId.value.get(record.value.parentId) : undefined)
-const outcomes = computed(() => props.records.filter(item => item.kind === 'outcome'
-  && item.parentId === record.value?.parentId))
+const outcomes = computed(() => props.records.filter(item => isAgreementOutcome(record.value, item)))
 const childSearch = ref('')
 const appliedChildSearch = ref('')
 const streamPages = computed(() => [
@@ -57,7 +56,8 @@ function workspacePage(section: unknown) {
   return pages.find(item => item.section === section) ?? pages[0]
 }
 const selectedPage = computed(() => workspacePage(route.query.section))
-const streamRecordActions = computed(() => selectedPage.value.kind === 'agreement')
+const editableRows = computed(() => props.editable && (selectedPage.value.kind === 'outcome' || selectedPage.value.kind === 'activity'))
+const streamRecordActions = computed(() => selectedPage.value.kind === 'agreement' || editableRows.value)
 const workspaceNavigation = computed(() => workspacePages(record.value?.kind).map(item => ({
   label: item.label,
   current: item.section === selectedPage.value.section,
@@ -215,6 +215,8 @@ const invalidTitle = (language: 'en' | 'fr') => {
   const title = draft.value?.title[language].trim() ?? ''
   return checked.value && (title.length === 0 || title.length > 120)
 }
+const invalidOutcome = computed(() => checked.value && draft.value?.kind === 'activity'
+  && !outcomes.value.some(item => item.id === draft.value?.outcomeId))
 const invalidAmount = computed(() =>
   checked.value && draft.value?.kind === 'lineItem' && parseFundingAmount(draft.value.amount) === null
 )
@@ -328,6 +330,26 @@ async function removeRecord() {
   document.getElementById(target.kind === 'lineItem' ? 'agreement-budget-heading' : 'funding-streamCategory')?.focus()
 }
 
+async function cancelEditor() {
+  if (editableRows.value && draft.value?.id && !await confirmDiscard()) return
+  closeEditor()
+}
+
+async function restoreRowFocus(trigger: HTMLElement, kind: FundingKind, page: number) {
+  const rendered = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  await rendered()
+  const table = trigger.closest('gcds-table')
+  if (!table?.isConnected || draft.value) return
+  if (page > 1) {
+    table.paginationCurrentPage = page
+    if (!(await table.getVisibleRows()).length) table.paginationCurrentPage = page - 1
+    await rendered()
+  }
+  if (!trigger.isConnected || draft.value) return
+  if (trigger.getClientRects().length) trigger.shadowRoot?.querySelector('button')?.focus()
+  else document.getElementById('funding-' + kind)?.focus()
+}
+
 function closeEditor(restoreFocus = true) {
   if (pending.value) return
   editor.value?.close()
@@ -376,17 +398,18 @@ async function submit() {
   const firstInvalid = invalidParent ? 'budget-line-parent' : invalidTitle('en') ? 'funding-title-en'
     : invalidTitle('fr') ? 'funding-title-fr'
     : missingDescription ? 'funding-description-' + missingDescription
-    : draft.value.kind === 'activity' && !draft.value.outcomeId ? 'funding-outcome'
+    : invalidOutcome.value ? 'funding-outcome'
     : invalidYear ? 'funding-fiscal-year' : invalidAmount.value ? 'funding-amount' : null
   if (firstInvalid) {
     await nextTick()
     const field = document.getElementById(firstInvalid)
-    if (editingProfile.value || inlineBudget.value) field?.shadowRoot?.querySelector<HTMLElement>('input, select')?.focus()
-    else field?.focus()
+    const control = field?.shadowRoot?.querySelector<HTMLElement>('input, select') ?? field
+    control?.focus()
     return
   }
   const { agencyId, kind, id, parentId, title, amount, description, outcomeId, fiscalYear } = draft.value
   const editing = draft.value
+  const rowPage = opener?.closest('gcds-table')?.paginationCurrentPage
   const result = props.save({
     agencyId, kind, id, parentId,
     budgetCategory: choosingBudgetParent && budget.value && parentId ? { budgetId: budget.value.id, streamCategoryId: parentId } : undefined,
@@ -406,6 +429,10 @@ async function submit() {
     draft.value = recordDraft(agencyId, 'stream', record.value)
     checked.value = false
     setDirty(false)
+  } else if (id && editableRows.value && opener) {
+    const trigger = opener
+    closeEditor(false)
+    void restoreRowFocus(trigger, kind, rowPage ?? 1)
   } else closeEditor()
   deleted.value = undefined
   saved.value = true
@@ -441,7 +468,7 @@ watch(listKey, (selected, previous) => {
   deleted.value = undefined
 })
 const tableStates = new Map<string, WorkspaceTableState>()
-const tableState = computed(() => listKey.value ? tableStates.get(listKey.value) : undefined)
+const tableState = computed(() => !props.loading && listKey.value ? tableStates.get(listKey.value) : undefined)
 function rememberTable(state: WorkspaceTableState) {
   if (listKey.value) tableStates.set(listKey.value, state)
 }
@@ -461,7 +488,12 @@ watch(selectedPage, () => {
   if (recordWorkspace.value) streamSectionBody.value?.querySelector('h2')?.focus()
 }, { flush: 'post' })
 watch(() => props.loading, async loading => {
-  if (loading) return
+  if (loading) {
+    const state = listKey.value && tableStates.get(listKey.value)
+    const table = streamSectionBody.value?.querySelector('gcds-table')
+    if (state && table?.filter) rememberTable({ ...state, filterValue: table.filterValue ?? '' })
+    return
+  }
   await nextTick()
   if (!recordHeading.value && document.activeElement?.id === 'main-content') return
   const focusTarget = recordHeading.value ?? article.value?.querySelector<HTMLElement>('#funding-program')
@@ -580,7 +612,11 @@ watch(() => props.loading, async loading => {
                   <NuxtLink :to="recordPath(row.item.id)" :external="!hasFundingPage(row.item.kind)">{{ row.item.title[locale] }}</NuxtLink>
                 </template>
                 <template #actions="{ row }">
-                  <slot name="stream-record-actions" :record="row.item" />
+                  <gcds-button v-if="editableRows" type="button" size="small" button-role="secondary" :lang="locale"
+                    @gcdsClick="openEditor($event, row.item.kind, { item: row.item })">
+                    {{ copy.edit }}<gcds-sr-only tag="span"> · {{ row.item.title[locale] }}</gcds-sr-only>
+                  </gcds-button>
+                  <slot v-else name="stream-record-actions" :record="row.item" />
                 </template>
               </WorkspaceTable>
               <slot v-else-if="!record" name="programs" />
@@ -601,7 +637,7 @@ watch(() => props.loading, async loading => {
         </div>
       </template>
 
-      <dialog ref="editor" aria-labelledby="funding-editor-title" @cancel.prevent="closeEditor()">
+      <dialog ref="editor" aria-labelledby="funding-editor-title" @cancel.prevent="cancelEditor">
         <Teleport :to="budgetEditor ?? 'body'" :disabled="!inlineBudget">
           <form v-if="draft && !editingProfile" :class="{ 'budget-line-editor': inlineBudget }" novalidate :aria-busy="pending || undefined" @submit.prevent="submit">
             <component :is="inlineBudget ? 'h4' : 'h2'" id="funding-editor-title">{{ editorTitle }}</component>
@@ -632,15 +668,15 @@ watch(() => props.loading, async loading => {
             </gcds-select>
             <gcds-select v-if="draft.kind === 'activity'" id="funding-outcome" select-id="funding-outcome" name="funding-outcome"
               :label="copy.outcome" :lang="locale" :value="draft.outcomeId" :default-value="copy.chooseOutcome" required :disabled="pending" validate-on="other"
-              :error-message="checked && !draft.outcomeId ? copy.outcomeRequired : ''"
-              @gcdsChange="draft.outcomeId = $event.detail; setDirty(true)">
+              :error-message="invalidOutcome ? copy.outcomeRequired : ''"
+              @gcdsChange="draft.outcomeId = adminInput($event); setDirty(true)">
               <option v-for="outcome in outcomes" :key="outcome.id" :value="outcome.id">{{ outcome.title[locale] }}</option>
             </gcds-select>
             <gcds-input v-if="draft.kind === 'lineItem'" id="funding-amount" input-id="funding-amount" name="funding-amount" :label="copy.amount" :hint="copy.amountHint" :value="draft.amount" :lang="locale" :error-message="invalidAmount ? copy.invalidAmount : ''" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'amount')" />
             <slot v-if="failed" name="save-error"><p role="alert">{{ copy.failed }}</p></slot>
             <div class="dialog-actions">
               <gcds-button type="submit" :lang="locale" :disabled="pending">{{ copy.saveProduction }}</gcds-button>
-              <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="closeEditor()">{{ copy.cancel }}</gcds-button>
+              <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="cancelEditor">{{ copy.cancel }}</gcds-button>
             </div>
           </form>
         </Teleport>

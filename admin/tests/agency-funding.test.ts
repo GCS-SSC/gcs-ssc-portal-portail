@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { secondaryFundingRecords, manualFundingRecords } from './fixtures/agencyFunding'
-import { fundingCatalogue, fundingCatalogueView, fundingCatalogueWrite, opportunityOption, parseFundingAmount } from '../app/domain/agencyFunding'
+import { fundingCatalogue, fundingCatalogueView, fundingCatalogueWrite, isAgreementOutcome, opportunityOption, parseFundingAmount } from '../app/domain/agencyFunding'
 import { sharedOpportunityWrite } from '../app/domain/production'
 import { agencyFiscalYear, fiscalYearAssigned } from '../app/domain/agencyFiscalYears'
 import { fundingFolderFilters } from '../server/domain/funding-browse'
@@ -35,6 +35,17 @@ test('budget input preserves cents in English and French', () => {
   for (const invalid of ['', '-1', '1.001', '10000000', '1e2']) {
     expect(parseFundingAmount(invalid)).toBeNull()
   }
+})
+
+test('activity corrections offer only outcomes attached to the selected agreement’s stream', () => {
+  const agreement = manualFundingRecords.find(item => item.kind === 'agreement')!
+  const outcome = manualFundingRecords.find(item => item.kind === 'outcome')!
+  const alternate = { ...outcome, id: 'alternate' }
+  const candidates = [...manualFundingRecords, ...secondaryFundingRecords, alternate]
+  expect(candidates.filter(item => isAgreementOutcome(agreement, item))).toEqual([outcome, alternate])
+  expect(isAgreementOutcome(outcome, alternate)).toBe(false)
+  expect(isAgreementOutcome(undefined, outcome)).toBe(false)
+  expect(isAgreementOutcome(agreement, undefined)).toBe(false)
 })
 
 test('agreement activities require an outcome from the agreement stream', () => {
