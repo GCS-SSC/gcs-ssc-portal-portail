@@ -60,6 +60,7 @@ const failure = ref<ReturnType<typeof adminFailure>>()
 const loading = ref(false)
 const selected = shallowRef<Entry>()
 const filterDialog = useTemplateRef<HTMLDialogElement>('filterDialog')
+const filterSession = ref(0)
 const filterButton = useTemplateRef<HTMLElement>('filterButton')
 const filterCount = computed(() => Object.values(applied.value).filter((value, index) => value !== Object.values(defaults)[index]).length)
 const textFields = computed(() => [
@@ -90,10 +91,17 @@ const filterSummary = computed(() => {
 })
 
 function openFilters() {
+  filterSession.value++
   draft.value = { ...applied.value }
   invalidFilters.value = false
   filterDialog.value?.showModal()
 }
+
+function handleEnter(event: KeyboardEvent) {
+  if (event.isComposing) event.stopPropagation()
+  else event.preventDefault()
+}
+
 const detailDialog = useTemplateRef<HTMLDialogElement>('detailDialog')
 let trigger: HTMLElement | undefined
 let requestNumber = 0
@@ -199,7 +207,7 @@ onBeforeUnmount(() => { requestNumber += 1 })
   ]" />
   <form class="audit-toolbar" @submit.prevent="runSearch">
     <gcds-input input-id="audit-search" name="audit-search" :label="copy.search" :lang="locale"
-      :value="search" maxlength="120" validate-on="other" @gcdsInput="search = adminInput($event)" />
+      :value="search" maxlength="120" validate-on="other" @keydown.enter="handleEnter" @gcdsInput="search = adminInput($event)" />
     <div class="audit-toolbar-actions">
       <gcds-button :lang="locale" type="submit">{{ copy.submitSearch }}</gcds-button>
       <gcds-button ref="filterButton" :lang="locale" type="button" button-role="secondary" @gcdsClick="openFilters">
@@ -211,43 +219,45 @@ onBeforeUnmount(() => { requestNumber += 1 })
   <ul v-if="filterSummary.length" class="audit-filter-summary" :aria-label="copy.filters">
     <li v-for="[label, value] in filterSummary" :key="label">{{ label }} · {{ value }}</li>
   </ul>
-  <dialog ref="filterDialog" aria-labelledby="audit-filter-title" @close="filterButton?.focus()">
+  <dialog ref="filterDialog" aria-labelledby="audit-filter-title" @close="!filterDialog?.open && filterButton?.focus()">
     <h2 id="audit-filter-title">{{ copy.filters }}</h2>
-    <div class="audit-filters">
-      <gcds-select select-id="audit-source" name="audit-source" :label="copy.source" :lang="locale"
-        :value="draft.source" validate-on="other" @gcdsChange="draft.source = adminInput($event)">
-        <option value="admin">{{ copy.admin }}</option>
-        <option value="portal">{{ copy.portal }}</option>
-      </gcds-select>
-      <gcds-select select-id="audit-operation" name="audit-operation" :label="kind === 'change' ? copy.operation : copy.outcome" :lang="locale"
-        :value="draft.operation" validate-on="other" @gcdsChange="draft.operation = adminInput($event)">
-        <option value="">{{ copy.all }}</option>
-        <option v-for="kind in (kind === 'change' ? ['INSERT', 'UPDATE', 'DELETE'] as const : ['success', 'failed'] as const)" :key="kind" :value="kind">{{ copy[kind] }}</option>
-      </gcds-select>
-      <gcds-input v-for="field in textFields" :key="field.key"
-        :input-id="field.key === 'requestId' ? 'audit-request' : 'audit-' + field.key" :name="'audit-' + field.key"
-        :label="field.label" :lang="locale" :hint="field.hint" :maxlength="field.max"
-        :value="draft[field.key]" validate-on="other" @gcdsInput="draft[field.key] = adminInput($event)" />
-      <template v-if="kind === 'access'">
-        <gcds-select select-id="audit-target" name="audit-target" :label="copy.target" :lang="locale"
-          :value="draft.target" validate-on="other" @gcdsChange="draft.target = adminInput($event)">
-          <option value="">{{ copy.all }}</option>
+    <form novalidate @submit.prevent.stop="apply">
+      <div class="audit-filters">
+        <gcds-select select-id="audit-source" name="audit-source" :label="copy.source" :lang="locale"
+          :value="draft.source" validate-on="other" @gcdsChange="draft.source = adminInput($event)">
           <option value="admin">{{ copy.admin }}</option>
           <option value="portal">{{ copy.portal }}</option>
         </gcds-select>
-        <gcds-select select-id="audit-transaction" name="audit-transaction" :label="copy.transaction" :lang="locale"
-          :value="draft.transaction" validate-on="other" @gcdsChange="draft.transaction = adminInput($event)">
+        <gcds-select select-id="audit-operation" name="audit-operation" :label="kind === 'change' ? copy.operation : copy.outcome" :lang="locale"
+          :value="draft.operation" validate-on="other" @gcdsChange="draft.operation = adminInput($event)">
           <option value="">{{ copy.all }}</option>
-          <option v-for="outcome in auditTransactionOutcomes" :key="outcome" :value="outcome">{{ copy[outcome] }}</option>
+          <option v-for="kind in (kind === 'change' ? ['INSERT', 'UPDATE', 'DELETE'] as const : ['success', 'failed'] as const)" :key="kind" :value="kind">{{ copy[kind] }}</option>
         </gcds-select>
-      </template>
-    </div>
-    <gcds-error-message v-if="invalidFilters" message-id="audit-invalid-filters" role="alert">{{ copy.invalidFilters }}</gcds-error-message>
-    <div class="dialog-actions">
-      <gcds-button :lang="locale" @gcdsClick="apply">{{ copy.filter }}</gcds-button>
-      <gcds-button :lang="locale" button-role="secondary" @gcdsClick="clear">{{ copy.clear }}</gcds-button>
-      <gcds-button :lang="locale" button-role="secondary" @gcdsClick="filterDialog?.close()">{{ copy.cancel }}</gcds-button>
-    </div>
+        <gcds-input v-for="field in textFields" :key="filterSession + '-' + field.key"
+          :input-id="field.key === 'requestId' ? 'audit-request' : 'audit-' + field.key" :name="'audit-' + field.key"
+          :label="field.label" :lang="locale" :hint="field.hint" :maxlength="field.max"
+          :value="draft[field.key]" validate-on="other" @keydown.enter="handleEnter" @gcdsInput="draft[field.key] = adminInput($event)" />
+        <template v-if="kind === 'access'">
+          <gcds-select select-id="audit-target" name="audit-target" :label="copy.target" :lang="locale"
+            :value="draft.target" validate-on="other" @gcdsChange="draft.target = adminInput($event)">
+            <option value="">{{ copy.all }}</option>
+            <option value="admin">{{ copy.admin }}</option>
+            <option value="portal">{{ copy.portal }}</option>
+          </gcds-select>
+          <gcds-select select-id="audit-transaction" name="audit-transaction" :label="copy.transaction" :lang="locale"
+            :value="draft.transaction" validate-on="other" @gcdsChange="draft.transaction = adminInput($event)">
+            <option value="">{{ copy.all }}</option>
+            <option v-for="outcome in auditTransactionOutcomes" :key="outcome" :value="outcome">{{ copy[outcome] }}</option>
+          </gcds-select>
+        </template>
+      </div>
+      <gcds-error-message v-if="invalidFilters" message-id="audit-invalid-filters" role="alert">{{ copy.invalidFilters }}</gcds-error-message>
+      <div class="dialog-actions">
+        <gcds-button :lang="locale" type="submit">{{ copy.filter }}</gcds-button>
+        <gcds-button :lang="locale" type="button" button-role="secondary" @gcdsClick="clear">{{ copy.clear }}</gcds-button>
+        <gcds-button :lang="locale" type="button" button-role="secondary" @gcdsClick="filterDialog?.close()">{{ copy.cancel }}</gcds-button>
+      </div>
+    </form>
   </dialog>
   <p v-if="loading" role="status">{{ copy.loading }}</p>
   <template v-else-if="failure">

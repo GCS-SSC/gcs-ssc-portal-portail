@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { Pool } from 'pg'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { pageUrl } from './helpers/page-url'
@@ -184,3 +184,82 @@ test.describe('Opportunity summary stream search', () => {
     })
   }
 })
+
+for (const locale of locales) for (const log of ['audit', 'access-log']) {
+  test(log + ' applies filters once on Enter in ' + locale, async ({ page }) => {
+    const errors = await signIn(page, locale)
+    const french = locale === 'fr'
+    const url = pageUrl(origin + '/' + log, locale)
+    await page.goto(url)
+    const filters = page.getByRole('button', { name: french ? /^Filtres/ : /^Filters/ })
+    const dialog = page.getByRole('dialog')
+    const from = dialog.locator('input#audit-from')
+    const search = page.locator('input#audit-search')
+    await expect(page.getByRole('table')).toBeVisible()
+    const reads: URL[] = []
+    page.on('request', request => {
+      if (request.url().startsWith(origin + '/v1/audit')) reads.push(new URL(request.url()))
+    })
+    async function finishComposition(field: Locator) {
+      const result = await field.evaluate(input => {
+        let submissions = 0
+        const submitted = () => { submissions++ }
+        document.addEventListener('submit', submitted, true)
+        const accepted = input.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Enter', code: 'Enter', isComposing: true, bubbles: true, composed: true, cancelable: true,
+        }))
+        document.removeEventListener('submit', submitted, true)
+        return { accepted, submissions }
+      })
+      expect.soft(result).toEqual({ accepted: true, submissions: 0 })
+    }
+    await search.fill('no matching records')
+    await finishComposition(search)
+    await search.press('Enter')
+    await expect(page.getByRole('button', { name: french ? 'Effacer la recherche' : 'Clear search' })).toBeVisible()
+    await expect.poll(() => reads.length).toBe(1)
+    expect(reads[0]?.searchParams.get('q')).toBe('no matching records')
+    await filters.press('Enter')
+    await from.fill('2026-02-30')
+    await finishComposition(from)
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await from.press('Enter')
+    expect(errors).toEqual([])
+    await expect(dialog.getByText(french ? 'Vérifiez les dates' : 'Check dates')).toBeVisible()
+    await expect(from).toBeFocused()
+    expect(reads).toHaveLength(1)
+    await from.fill('2026-02-28')
+    await from.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(filters).toBeFocused()
+    await expect(filters).toHaveAccessibleName(french ? 'Filtres (1)' : 'Filters (1)')
+    await expect.poll(() => reads.length).toBe(2)
+    expect(reads[1]?.searchParams.get('from')).toBe('2026-02-28')
+    expect(reads[1]?.searchParams.get('q')).toBe('no matching records')
+    await filters.press('Enter')
+    await from.press('ControlOrMeta+a')
+    await from.pressSequentially('2026-03-01')
+    await expect(from).toHaveValue('2026-03-01')
+    await from.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(filters).toBeFocused()
+    await filters.press('Enter')
+    await expect(from).toHaveValue('2026-02-28')
+    await from.fill('2026-03-12')
+    await from.press('Escape')
+    await filters.press('Enter')
+    await expect(from).toHaveValue('2026-02-28')
+    await dialog.getByRole('button', { name: french ? 'Annuler' : 'Cancel' }).press('Enter')
+    await expect(filters).toBeFocused()
+    expect(reads).toHaveLength(2)
+    await filters.press('Enter')
+    await dialog.getByRole('button', { name: french ? 'Effacer les filtres' : 'Clear filters' }).press('Enter')
+    await expect(filters).toBeFocused()
+    await expect(filters).toHaveAccessibleName(french ? 'Filtres' : 'Filters')
+    await expect.poll(() => reads.length).toBe(3)
+    expect(reads[2]?.searchParams.has('from')).toBe(false)
+    expect(reads[2]?.searchParams.get('q')).toBe('no matching records')
+    await expect(page).toHaveURL(url)
+    expect(errors).toEqual([])
+  })
+}
