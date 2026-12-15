@@ -67,7 +67,7 @@ function facts(item: CatalogueEntry): [string, string][] {
   return metadata
 }
 const matches = computed(() => {
-  const match = keyword.value.trim().toLocaleLowerCase(locale.value)
+  const match = query.value.trim().toLocaleLowerCase(locale.value)
   return props.items.filter(item => {
     const context = item.context
     if (openOnly.value && !isOpportunityOpen(context, now.value)) return false

@@ -318,3 +318,29 @@ test('the agency reference stays on one line when the French type wraps', async 
   }, agency)
   expect(lines).toBe(1)
 })
+
+test('a newly visible opportunity result already links to the current search', async ({ page }) => {
+  await page.goto(origin + '/fr/appels-de-propositions?agency=' + agency + '&q=absent-phrase')
+  const search = page.locator('input#catalogue-search')
+  const result = page.getByRole('link', { name: 'Financement de projets communautaires', exact: true })
+  await expect(search).toHaveValue('absent-phrase')
+  await expect(result).toHaveCount(0)
+  const first = await page.evaluateHandle(() => {
+    const state = { href: '' }
+    const observer = new MutationObserver(() => {
+      const link = document.querySelector<HTMLAnchorElement>('[data-result] h3 a')
+      if (!link) return
+      state.href = link.href
+      observer.disconnect()
+    })
+    observer.observe(document.body, { subtree: true, childList: true })
+    return state
+  })
+  await search.fill('caa-1312')
+  await expect(result).toBeVisible()
+  expect(new URL((await first.jsonValue()).href).searchParams.get('q')).toBe('caa-1312')
+  await result.press('Enter')
+  await page.getByRole('link', { name: 'Retour aux appels de propositions' }).press('Enter')
+  await expect(result).toBeFocused()
+  await expect(search).toHaveValue('caa-1312')
+})
