@@ -25,7 +25,7 @@ Admin funding and Portal opportunities use the same shared catalogue grid, searc
 ### Budget URL acceptance
 
 - Under [ADR 0004](adr-0004-record-identifiers.md), a signed-in agency reader opens the localized funding page with agency and agreement record Sqids and `section=budget`. With no `budget` query parameter, show the earliest assigned year. A single canonical record Sqid selects the matching budget on that agreement. If unavailable there, keep the same default and empty states. Tab activation by keyboard, direct entry and reload preserve the selected year.
-- An empty, malformed, repeated, raw or wrong-prefix `budget` value returns HTTP 404 on direct entry and reload in either language. Show the localized not-found heading and catalogue exit without loading the agreement or offering budget actions. Browser Back restores the previous page. Verify both widths, language switching and unchanged records in the [budget reference tests](../tests/e2e/budget-references.spec.ts). API record IDs and permissions stay unchanged.
+- Back from an unsaved Add program dialog to a malformed budget URL must offer Cancel to keep editing or Discard to return to the unavailable page without saving. An empty, malformed, repeated, raw or wrong-prefix `budget` value returns HTTP 404 on direct entry and reload in either language. Show the localized not-found heading and catalogue exit without loading the agreement or offering budget actions. Browser Back restores the previous page. Verify both widths, language switching and unchanged records in the [budget reference tests](../tests/e2e/budget-references.spec.ts). API record IDs and permissions stay unchanged.
 
 ### Outcome and activity corrections
 

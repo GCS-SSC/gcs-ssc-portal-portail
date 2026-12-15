@@ -490,7 +490,8 @@ const unregister = router.beforeEach(async (to, from) => {
     if (pending.value) return false
     cancelDelete()
   }
-  if ((to.query.record === from.query.record && to.query.agency === from.query.agency
+  if ((fundingPage(to.query) === fundingPage(from.query)
+    && to.query.record === from.query.record && to.query.agency === from.query.agency
     && (!inlineBudget.value || to.query.budget === from.query.budget)
     && workspacePage(to.query.section).section === workspacePage(from.query.section).section) || !draft.value) return true
   if (!await confirmDiscard()) return false
