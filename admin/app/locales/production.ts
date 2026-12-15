@@ -189,6 +189,7 @@ export const productionCopy = {
     closesAt: 'Closing time (UTC)',
     dateHint: 'Use YYYY-MM-DDTHH:MM:SSZ.',
     contextSaved: 'Funding context saved.',
+    contextReloaded: 'Records reloaded. Review the funding context and save again.',
     unavailableRoute: 'This page is unavailable in production Administration.',
   },
   fr: {
@@ -379,6 +380,7 @@ export const productionCopy = {
     closesAt: 'Heure de fermeture (UTC)',
     dateHint: 'Utilisez AAAA-MM-JJTHH:MM:SSZ.',
     contextSaved: 'Contexte de financement enregistré.',
+    contextReloaded: 'Fiches rechargées. Vérifiez le contexte de financement et enregistrez-le de nouveau.',
     unavailableRoute: 'Cette page est indisponible dans l’administration de production.',
   },
 } satisfies Record<Locale, Record<string, string>>

@@ -4,6 +4,7 @@ import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { sql } from 'kysely'
+import { agreementBudgetYear, budgetInCents } from '../../app/domain/agreement-budget'
 import { questionnaireReady, questionnaireSuccessor } from '../../app/domain/applicationBuilder'
 import { getAuthDb } from '../auth/runtime'
 import { listingComplete } from '../../../shared/opportunitySetup'
@@ -116,13 +117,23 @@ export const saveContext = defineEventHandler(async event => {
     if ((current?.revision ?? 0) !== input.expectedRevision) fail(409, 'Context revision changed')
     if (current && current.context.kind !== input.context.kind) fail(409, 'Context kind cannot change')
     const prior = current?.context.kind === 'agreement' ? current.context.financial : []
-    const changed = input.context.financial.filter(entry => !prior.some(item => isDeepStrictEqual(item, entry)))
+    const { financial } = input.context
+    if (prior.some(item => !financial.some(entry => entry.fiscalYearId === item.fiscalYearId)))
+      fail(409, 'Existing agreement budgets must be retained')
+    const previousYears = new Map(prior.map(item => [item.fiscalYearId, budgetInCents(item)]))
+    const changed = financial.filter(entry => !isDeepStrictEqual(previousYears.get(entry.fiscalYearId), budgetInCents(entry)))
     if (changed.length) {
       const years = await readAgencyFiscalYears(admin, agencyId)
       for (const entry of changed) {
         const budget = records.find(item => item.kind === 'budget' && item.parentId === contextId && item.id === entry.fiscalYearId)
         const year = years.find(item => item.year === budget?.fiscalYear)
         if (!year || year.periodStart !== entry.balance.periodStart) fail(400, 'Financial periods must match the agreement budget’s agency fiscal year')
+        const expected = agreementBudgetYear({
+          records, budgetId: entry.fiscalYearId, periodStart: year.periodStart,
+          balances: entry.balance, asOf: entry.balance.asOf,
+        })
+        if (!expected.lines.length || !isDeepStrictEqual(budgetInCents(expected), budgetInCents(entry)))
+          fail(409, 'Financial terms must match the current agreement budget')
       }
     }
     const next = input.expectedRevision + 1

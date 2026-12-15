@@ -1,24 +1,46 @@
+import { centsText, moneyCents } from '@gcs-ssc-portal-portail/forms'
 import type { ContextRevision } from './production'
 import type { FundingRecord } from './agencyFunding'
 
 type FiscalYear = Extract<ContextRevision['context'], { kind: 'agreement' }>['financial'][number]
 
-const dollars = (cents: number) => (cents / 100).toFixed(2)
+const dollars = (cents: number) => centsText(BigInt(cents))
+
+export function budgetInCents(year: FiscalYear) {
+  const { balance } = year
+  return {
+    ...year,
+    balance: {
+      ...balance,
+      agreementValue: moneyCents(balance.agreementValue),
+      alreadyClaimed: moneyCents(balance.alreadyClaimed),
+      categories: balance.categories.map(category => ({
+        ...category,
+        subsections: category.subsections.map(item => ({
+          ...item, allocatedAmount: moneyCents(item.allocatedAmount), alreadyClaimed: moneyCents(item.alreadyClaimed),
+        })),
+      })),
+    },
+  }
+}
 
 export function agreementBudgetYear(input: {
-  records: FundingRecord[]
+  records: readonly FundingRecord[]
   budgetId: string
   periodStart: string
-  prior?: FiscalYear
+  balances?: FiscalYear['balance']
   asOf: string
 }): FiscalYear {
-  const { records, budgetId, periodStart, prior, asOf } = input
-  const children = (id: string) => records.filter(item => item.parentId === id)
+  const { records, budgetId, periodStart, balances, asOf } = input
+  const byParent = Map.groupBy(records, item => item.parentId)
+  const children = (id: string) => byParent.get(id) ?? []
+  const streamCategories = new Map(records.filter(item => item.kind === 'streamCategory').map(item => [item.id, item.title]))
   let totalCents = 0
   const lines: FiscalYear['lines'] = []
   const categories = children(budgetId).filter(item => item.kind === 'category').flatMap(category => {
+    const label = streamCategories.get(category.streamCategoryId ?? '') ?? category.title
     const categoryId = 'category-' + category.id
-    const priorCategory = prior?.balance.categories.find(item => item.id === categoryId)
+    const priorCategory = balances?.categories.find(item => item.id === categoryId)
     const subsections = children(category.id).flatMap(section => {
       const items = section.kind === 'lineItem' ? [section] : children(section.id).filter(item => item.kind === 'lineItem')
       if (!items.length) return []
@@ -37,14 +59,14 @@ export function agreementBudgetYear(input: {
         ...(items.length > 1 ? { lineItems: items.map(item => ({ id: 'item-' + item.id, label: item.title })) } : {}),
       }]
     })
-    return subsections.length ? [{ id: categoryId, label: category.title, subsections }] : []
+    return subsections.length ? [{ id: categoryId, label, subsections }] : []
   })
   return {
     fiscalYearId: budgetId, lines,
     balance: {
-      ...prior?.balance, currency: prior?.balance.currency ?? 'CAD', periodStart, asOf,
+      ...balances, currency: balances?.currency ?? 'CAD', periodStart, asOf,
       agreementValue: dollars(totalCents),
-      alreadyClaimed: prior?.balance.alreadyClaimed ?? '0.00', categories,
+      alreadyClaimed: balances?.alreadyClaimed ?? '0.00', categories,
     },
   }
 }

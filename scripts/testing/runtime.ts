@@ -146,12 +146,12 @@ const operations = ['connection:read']
 const budget = {
   currency: 'CAD', agreementValue: '1000.00', alreadyClaimed: '0.00', asOf: '2026-01-01T00:00:00Z',
   periodStart: '2026-04', cadence: 'quarterly', balanceEnforcement: 'advisory',
-  categories: [{ id: 'delivery', label: { en: 'Delivery', fr: 'Prestation' }, subsections: [{
-    id: 'staff', label: { en: 'Staff', fr: 'Personnel' }, allocatedAmount: '1000.00', alreadyClaimed: '0.00'
+  categories: [{ id: 'category-403', label: { en: 'Delivery', fr: 'Prestation' }, subsections: [{
+    id: 'section-501', label: { en: 'Staff', fr: 'Personnel' }, allocatedAmount: '1000.00', alreadyClaimed: '0.00'
   }] }]
 }
 const budgetYear = { fiscalYearId: '401', balance: budget, lines: [{
-  categoryId: 'delivery', subsectionId: 'staff', budgetLineItemId: '501'
+  categoryId: 'category-403', subsectionId: 'section-501', budgetLineItemId: '501'
 }] }
 
 const integrationPath = '/v1/integration'
@@ -219,7 +219,10 @@ const sharedRecords = [
   ...otherAgreements.map(item => record(item.id, 'agreement', item.context.streamId)),
 ]
 const budgetRecord = { ...record('401', 'budget', contextId), fiscalYear: 2026 }
-const records = [...sharedRecords, budgetRecord]
+const costCategory = { ...record('402', 'streamCategory', '201'), title: budget.categories[0]!.label }
+const allocation = { ...record('403', 'category', budgetRecord.id), streamCategoryId: costCategory.id, title: costCategory.title }
+const budgetLine = { ...record('501', 'lineItem', allocation.id), amountCents: 100000, title: budget.categories[0]!.subsections[0]!.label }
+const records = [...sharedRecords, budgetRecord, costCategory, allocation, budgetLine]
 const opportunityCollection = agencyPath + '/opportunities'
 function listingOption(en: string, fr: string) {
   const title = { en, fr }
@@ -297,6 +300,16 @@ assert.equal(streamMatches.contexts.length, 1)
 assert.equal(streamMatches.contexts[0].contextId, opportunityId)
 assert.deepEqual((await admin.request('/v1/business/agencies/' + otherAgencyId + streamSearch)).contexts, [])
 await admin.request(opportunityCollection, { method: 'PUT', status: 409, body: opportunityCommand(0, ['202']) })
+const contextPath = agencyPath + '/contexts/' + contextId
+await staff.request(contextPath, { method: 'PUT', status: 403, body: { expectedRevision: 0, context: agreement } })
+await staff.request('/v1/business/agencies/' + otherAgencyId + '/contexts/' + contextId, {
+  method: 'PUT', status: 403, body: { expectedRevision: 0, context: agreement },
+})
+for (const lines of [[], [{ ...budgetYear.lines[0], budgetLineItemId: '999' }]]) {
+  await admin.request(contextPath, { method: 'PUT', status: 409, body: {
+    expectedRevision: 0, context: { ...agreement, financial: [{ ...budgetYear, lines }] },
+  } })
+}
 for (const item of otherAgreements) {
   await admin.request(agencyPath + '/contexts/' + item.id, { method: 'PUT', body: { expectedRevision: 0, context: item.context } })
 }
@@ -535,7 +548,7 @@ const forecastDraftPath = forecastPath + '/drafts/' + draftId + '-forecast'
 const forecast = await applicant.request(forecastDraftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId: forecastPublicationId,
   forms: [{ formId: forecastForm, answers: { amounts: JSON.stringify({
-    version: 1, rows: [{ categoryId: 'delivery', subsectionId: 'staff', amounts: ['12.34', '0.00', '1.25', '4.56'] }]
+    version: 1, rows: [{ categoryId: 'category-403', subsectionId: 'section-501', amounts: ['12.34', '0.00', '1.25', '4.56'] }]
   }) } }]
 } })
 const initialFinancialReview = await applicant.request(forecastDraftPath + '/review', { method: 'POST', body: {
@@ -629,7 +642,7 @@ const forecastDrafts = forecastDraftPath.slice(0, forecastDraftPath.lastIndexOf(
 const correctionDraft = {
   expectedRevision: 0, publicationId: financialReceipt.publicationId,
   forms: [{ formId: forecastForm, answers: { amounts: JSON.stringify({
-    version: 1, rows: [{ categoryId: 'delivery', subsectionId: 'staff', amounts: ['13.34', '0', '1.25', '4.56'] }]
+    version: 1, rows: [{ categoryId: 'category-403', subsectionId: 'section-501', amounts: ['13.34', '0', '1.25', '4.56'] }]
   }) } }],
   correction: { submissionId: financialReceipt.submissionId, sequence: 6, publicationId: refreshedId, revision: 1 }
 }
@@ -681,8 +694,8 @@ const claim = await applicant.request(claimDraftPath, { method: 'PUT', body: {
   expectedRevision: 0, publicationId: claimPublicationId,
   forms: [{ formId: claimForm, answers: { expenses: JSON.stringify({
     version: 1, periodStart: 0, periodEnd: 2, isFinal: false, rows: [
-      { id: 'r_first', categoryId: 'delivery', subsectionId: 'staff', description: 'First expense', amount: '10.25' },
-      { id: 'r_second', categoryId: 'delivery', subsectionId: 'staff', description: 'Second expense', amount: '2.05' }
+      { id: 'r_first', categoryId: 'category-403', subsectionId: 'section-501', description: 'First expense', amount: '10.25' },
+      { id: 'r_second', categoryId: 'category-403', subsectionId: 'section-501', description: 'Second expense', amount: '2.05' }
     ]
   }) } },
     { formId, answers: { update: 'Expenses supported three community workshops.' } }]
@@ -1432,7 +1445,18 @@ assert.deepEqual(await applicant.request(newDraft + '/cancel' + limited.query, {
 assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, false)
 await submitOtherForm(unlimitedForm)
 const recipientAgreement = subjectPath.replace('/' + organization.id + '/', '/' + otherOrganization.id + '/')
-const termsForSecondRecipient = { ...otherAgreements[0]!.context, closesAt: '2098-01-01T00:00:00Z', financial: [] }
+const equivalentBudget = structuredClone(budgetYear)
+equivalentBudget.balance.agreementValue = '1000'
+equivalentBudget.balance.alreadyClaimed = '15.00'
+equivalentBudget.balance.categories[0]!.subsections[0]!.allocatedAmount = '1000.0'
+const termsForSecondRecipient = {
+  ...otherAgreements[0]!.context, closesAt: '2098-01-01T00:00:00Z', financial: [equivalentBudget],
+}
+await admin.request(contextPath, { method: 'PUT', status: 409, body: {
+  expectedRevision: 2, context: { ...termsForSecondRecipient, financial: [{
+    ...equivalentBudget, balance: { ...equivalentBudget.balance, agreementValue: '1000.01' },
+  }] },
+} })
 await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body: {
   expectedRevision: 2, context: termsForSecondRecipient,
 } })
@@ -1487,6 +1511,82 @@ assert.deepEqual(await reviewOther(namedSelection), changedTarget)
 process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await keyClient.request(integrationPath + '/connection', { status: 401 })
+
+async function verifyAgreementBudgetConflict() {
+  const readContext = async () => (await admin.request(agencyPath + '?context=' + contextId)).selectedContext
+  const current = await readContext()
+  const publication = await applicant.request(forecastPath + '/publication')
+  const claimPath = subjectPath.replace(/agreement$/, 'claim') + '/submissions/' + claimReceipt.submissionId
+  const catalogue = await admin.request(cataloguePath)
+  const edited = updatedRecords.map(item => item.id === budgetLine.id ? { ...item, amountCents: 100001 } : item)
+  const changed = structuredClone(budgetYear)
+  changed.balance.alreadyClaimed = '15.00'
+  changed.balance.categories[0]!.subsections[0]!.alreadyClaimed = '2.75'
+  const save = (status: number) => admin.request(contextPath, { method: 'PUT', status, body: {
+    expectedRevision: current.revision, context: { ...current.context, financial: [changed] },
+  } })
+  const database = new Pool({ connectionString: adminFixtureDatabase })
+  const blocker = await database.connect()
+  try {
+    await blocker.query('BEGIN')
+    const { rows: [{ pid }] } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+    await blocker.query('LOCK TABLE business.manual_funding IN SHARE MODE')
+    const edit = admin.request(cataloguePath, { method: 'PUT', body: { expectedRevision: catalogue.revision, records: edited } })
+    const editPid = await waitForBlockedQuery(database, pid, 'relation', 'The catalogue edit must hold the agency lock')
+    const staleSave = save(409)
+    await waitForBlockedQuery(database, editPid, 'advisory', 'The context save must wait for the catalogue edit')
+    await blocker.query('COMMIT')
+    await Promise.all([edit, staleSave])
+  } finally {
+    await blocker.query('ROLLBACK').finally(() => blocker.release())
+    await database.end()
+  }
+  assert.deepEqual(await readContext(), current)
+  changed.balance.agreementValue = '1000.01'
+  await save(409)
+  changed.balance.categories[0]!.subsections[0]!.allocatedAmount = '1000.01'
+  const renamed = { en: 'Local delivery', fr: 'Prestation locale' }
+  const renamedRecords = edited.map(item => item.id === costCategory.id ? { ...item, title: renamed } : item)
+  const rename = await admin.request(cataloguePath, { method: 'PUT', body: {
+    expectedRevision: catalogue.revision + 1, records: renamedRecords,
+  } })
+  await save(409)
+  changed.balance.categories[0]!.label = renamed
+  const saved = await save(200)
+  assert.equal(saved.revision, current.revision + 1)
+  assert.deepEqual((await readContext()).context.financial, [changed])
+  await admin.request(agencyPath + '/fiscal-years', { method: 'POST', body: {
+    year: 2027, label: '2027-28', periodStart: '2027-04',
+  } })
+  await admin.request(cataloguePath, { method: 'PUT', body: {
+    expectedRevision: rename.revision, records: [
+      ...renamedRecords.filter(item => item.id !== budgetLine.id),
+      { ...budgetRecord, id: '404', fiscalYear: 2027 },
+      { ...allocation, id: '405', parentId: '404', title: renamed },
+      { ...budgetLine, id: '502', parentId: '405', amountCents: 0 },
+    ],
+  } })
+  const nextYear = {
+    fiscalYearId: '404', lines: [{ categoryId: 'category-405', subsectionId: 'section-502', budgetLineItemId: '502' }],
+    balance: { ...budget, periodStart: '2027-04', agreementValue: '0.00', categories: [{
+      id: 'category-405', label: renamed, subsections: [
+        { id: 'section-502', label: budgetLine.title, allocatedAmount: '0.00', alreadyClaimed: '0.00' },
+      ],
+    }] },
+  }
+  const afterDelete = (financial: typeof budgetYear[], status: number) => admin.request(contextPath, {
+    method: 'PUT', status, body: { expectedRevision: saved.revision, context: { ...saved.context, financial } },
+  })
+  await afterDelete([{ ...changed, balance: { ...changed.balance, alreadyClaimed: '16.00' } }], 409)
+  await afterDelete([nextYear], 409)
+  const retained = await afterDelete([changed, nextYear], 200)
+  assert.deepEqual(retained.context.financial, [changed, nextYear])
+  assert.deepEqual((await readContext()).context.financial, [changed, nextYear])
+  assert.deepEqual(await applicant.request(forecastPath + '/publication'), publication)
+  assert.deepEqual(await applicant.request(claimPath), claimReceipt)
+}
+await verifyAgreementBudgetConflict()
+process.stdout.write('Agreement budget conflict, locked retry, balance inputs and issued snapshots passed.\n')
 
 const auditUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const auditAdmin = new Pool({ connectionString: process.env.ADMIN_MIGRATION_DATABASE_URL })

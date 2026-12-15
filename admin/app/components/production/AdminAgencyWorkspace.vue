@@ -39,7 +39,7 @@ watch(record, async () => {
 watch(selectedId, reload, { immediate: true })
 onBeforeUnmount(() => { requestNumber += 1 })
 
-async function reload() {
+async function loadRecords() {
   const request = ++requestNumber
   busy.value = true
   failure.value = undefined
@@ -47,11 +47,21 @@ async function reload() {
   if (typeof selectedId.value === 'string' && selectedId.value) query.set('context', selectedId.value)
   try {
     const data = await adminRequest(agencyBusinessPath(props.agency.id) + '?' + query, agencyRecords)
-    if (request === requestNumber) records.value = data
+    if (request !== requestNumber) return false
+    records.value = data
+    return true
   } catch (error) {
-    if (request === requestNumber) failure.value = adminFailure(error)
+    if (request !== requestNumber) return false
+    throw error
   } finally {
     if (request === requestNumber) busy.value = false
+  }
+}
+async function reload() {
+  try {
+    await loadRecords()
+  } catch (error) {
+    failure.value = adminFailure(error)
   }
 }
 async function createForm() {
@@ -114,5 +124,6 @@ function formSaved(saved: FormRevision) {
     </template>
   </template>
   <AdminManualFunding v-if="section === 'funding'" :agency="agency"
-    :writable="writable" :contexts="record ? [record] : records ? [] : undefined" :publication-state="records" @saved="reload" />
+    :writable="writable" :contexts="record ? [record] : records ? [] : undefined" :publication-state="records"
+    :reload-context="loadRecords" @saved="reload" />
 </template>

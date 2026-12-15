@@ -15,9 +15,10 @@ const props = defineProps<{
   agency: AgencyEntry
   writable: boolean
   contexts?: ContextRevision[]
+  reloadContext: () => Promise<boolean>
   publicationState?: Pick<AgencyRecords, 'publications'>
 }>()
-const emit = defineEmits<{ saved: [context: ContextRevision] }>()
+const emit = defineEmits<{ saved: [] }>()
 const route = useRoute()
 const { locale, localePath } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
@@ -36,18 +37,28 @@ const loadFailure = ref<ReturnType<typeof adminFailure>>()
 let loadNumber = 0
 const write = useAdminAction()
 
+async function readCatalogue(request: number) {
+  const query = new URLSearchParams({ view: 'browse' })
+  if (selectedRecord.value) query.set('record', selectedRecord.value)
+  const data = await adminRequest(path.value + '?' + query, fundingCatalogueBrowse)
+  if (request !== loadNumber) return false
+  catalogue.value = data
+  configuredContextIds.value = new Set(data.configuredContextIds)
+  if (write.failure.value === 'conflict') write.failure.value = undefined
+  return true
+}
+
+async function reloadAgreement() {
+  if (!await readCatalogue(++loadNumber)) return false
+  return props.reloadContext()
+}
+
 async function reload() {
   const request = ++loadNumber
   loading.value = true
   loadFailure.value = undefined
-  const query = new URLSearchParams({ view: 'browse' })
-  if (selectedRecord.value) query.set('record', selectedRecord.value)
   try {
-    const data = await adminRequest(path.value + '?' + query, fundingCatalogueBrowse)
-    if (request !== loadNumber) return
-    catalogue.value = data
-    configuredContextIds.value = new Set(data.configuredContextIds)
-    if (write.failure.value === 'conflict') write.failure.value = undefined
+    await readCatalogue(request)
   } catch (error) {
     if (request === loadNumber) loadFailure.value = adminFailure(error)
   } finally {
@@ -95,9 +106,6 @@ function deleteRecord(id: string) {
   return writeCatalogue(records => records.filter(item => item.id !== id))
 }
 
-async function loadFundingRecords() {
-  return (await adminRequest(path.value, fundingCatalogue)).records
-}
 function contextFor(id: string) {
   return props.contexts?.find(item => item.contextId === id)
 }
@@ -172,8 +180,7 @@ onBeforeUnmount(() => { loadNumber += 1 })
           :columns="profileColumns" :rows="agreementProfile(record, parent)" />
         <AdminManualContext v-if="writable && contexts" :key="record.id" :agency-id="agency.id"
           :record="record" :stream="parent" :current="contextFor(record.id)"
-          :budgets="catalogue.records.filter(item => item.kind === 'budget' && item.parentId === record.id)"
-          :load-funding-records="loadFundingRecords" :fiscal-years="fiscalYears ?? []" @saved="emit('saved', $event)" />
+          :records="catalogue.records" :fiscal-years="fiscalYears ?? []" :reload-agreement="reloadAgreement" @saved="emit('saved')" />
       </template>
     </template>
     <template #agreement-forms="{ record }">
