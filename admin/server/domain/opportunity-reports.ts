@@ -1,13 +1,13 @@
 import type { H3Event } from 'h3'
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { activity, reportDetail, reportEntry } from '../../app/domain/opportunityReports'
+import { activity, reportDetail, reportEntry, reportPageNumber } from '../../app/domain/opportunityReports'
 import { auditAdminAccess } from '../auth/accounts'
 import { agencyTransaction, portalPublicationReader } from '../database/portal'
 import { fail } from './http'
 import { reportCsv } from './report-csv'
 
-export const pageQuery = z.strictObject({ page: z.coerce.number().int().min(1).max(10000000).default(1) })
+export const pageQuery = z.strictObject({ page: reportPageNumber })
 export const exportRequest = z.strictObject({ kind: z.enum(['answers', 'checks']) })
 type Request = { kind: 'list'; page: number } | { kind: 'record'; submissionId: string } | z.infer<typeof exportRequest>
 

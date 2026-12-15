@@ -27,7 +27,8 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
   const applicant = await browser.newPage()
   try {
     const { overview, reports, review, id, endpoint } = await publishedOpportunity(page, applicant)
-    await page.goto(overview)
+    const stream = routeRecordId('agency', '1301') + '.' + routeRecordId('stream', '1307')
+    await page.goto(overview + '&page=3&q=Workshop&sort=name&stream=' + stream)
     await overviewTab(page, 'Application activity')
     const report = page.locator('section.report')
     const counts = report.locator('dd')
@@ -63,12 +64,30 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
     await expect(report.getByText(/All organizations and versions/)).toBeVisible()
     await button(report, 'Next page').press('Enter')
     const first = button(report, 'View application ' + references[0])
+    await expect(first).toBeVisible()
+    const list = page.url()
+    expect(new URL(list).searchParams.get('reportPage')).toBe('2')
+    await page.reload()
     await first.press('Enter')
     await expect(report.getByRole('heading', { name: 'Submitted application', exact: true })).toBeFocused()
     await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
     await expect(report.getByText('Workshop Society ' + id)).toBeVisible()
+    const detail = page.url()
+    expect(new URL(detail).searchParams.get('submission')).toBe(references[0])
+    await page.route(url => url.href === reports + '/submissions?page=2', route => route.fulfill({ status: 503 }), { times: 1 })
+    await page.goBack()
+    await expect(page).toHaveURL(list)
+    await button(report, 'Retry').press('Enter')
+    await expect(first).toBeFocused()
+    await page.goForward()
+    await expect(page).toHaveURL(detail)
+    await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
+    await page.route(reports + '/submissions/*', route => route.fulfill({ status: 503 }), { times: 1 })
+    await page.reload()
+    await button(report, 'Retry').press('Enter')
+    await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
     await button(report, 'Back to submitted applications').press('Enter')
-    await expect(first).toBeVisible()
+    await expect(first).toBeFocused()
     await expect(report.getByText('Page 2')).toBeVisible()
     const answersLabel = 'Download all answers (CSV)'
     await page.route(reports + '/export', route => route.fulfill({ status: 503 }), { times: 1 })
@@ -89,7 +108,21 @@ test('RP-1–2 • recover activity and export submitted evidence across pages',
     }
     await button(report, 'Back to overview').press('Enter')
     await expect(counts).toHaveText(['22', '1', '21', '95.5%', '23', '0', '0'])
+    const activity = new URL(page.url()).searchParams
+    expect(Object.fromEntries(activity)).toMatchObject({ tab: 'activity', page: '3', stream, q: 'Workshop', sort: 'name' })
+    expect(activity.has('reportPage') || activity.has('submission')).toBe(false)
     await page.setViewportSize(narrow)
+    await page.goto(detail)
+    await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
+    await page.locator('gcds-lang-toggle').getByRole('link').press('Enter')
+    await expect(page).toHaveURL(pageUrl(detail, 'fr'))
+    await page.reload()
+    await expect(report.getByText('Workshop proposal number 1', { exact: true })).toBeVisible()
+    await button(report, 'Retour aux demandes soumises').press('Enter')
+    await expect(button(report, 'Voir la demande ' + references[0])).toBeFocused()
+    await button(report, 'Page précédente').press('Enter')
+    await expect(report.getByRole('article')).toHaveCount(20)
+    await button(report, 'Retour à l’aperçu').press('Enter')
     await page.goto(pageUrl(overview, 'fr'))
     await overviewTab(page, 'Activité des demandes')
     await button(report, 'Voir les demandes soumises').press('Enter')
@@ -314,3 +347,92 @@ for (const language of ['en', 'fr'] as const) {
     }
   })
 }
+
+test('R2 • missing receipts, empty pages and expired sessions have distinct exits', async ({ page, browser }) => {
+  const applicant = await browser.newPage()
+  try {
+    const { overview, reports, review } = await publishedOpportunity(page, applicant)
+    const { submissionId } = receipt.parse(await (await review('Workshop session')).submit())
+    const list = overview + '&section=submissions'
+    const report = page.locator('section.report')
+    const requests: string[] = []
+    page.on('request', request => {
+      if (request.url().startsWith(reports + '/submissions')) requests.push(request.url())
+    })
+    for (const value of [submissionId, routeRecordId('form', submissionId)]) {
+      await page.goto(list + '&submission=' + value)
+      await expect(report.getByText('This record is no longer available.')).toBeVisible()
+      await expect(button(report, 'Retry')).toHaveCount(0)
+    }
+    expect(requests).toEqual([])
+    await page.goto(list + '&submission=' + routeRecordId('submission', '99999999'))
+    await expect(report.getByText('This record is no longer available.')).toBeVisible()
+    await button(report, 'Back to submitted applications').press('Enter')
+    await expect(report.getByRole('article')).toHaveCount(1)
+    await expect(report.getByRole('heading', { level: 2 })).toBeFocused()
+    await page.goto(list + '&reportPage=2')
+    await expect(button(report, 'Download all answers (CSV)')).toBeDisabled()
+    await expect(report.getByText('No applications on this page.')).toBeVisible()
+    await page.route(url => url.href === reports + '/submissions?page=1', route => route.fulfill({ status: 503 }), { times: 1 })
+    await button(report, 'Previous page').press('Enter')
+    await button(report, 'Retry').press('Enter')
+    const view = button(report, 'View application ' + routeRecordId('submission', submissionId))
+    await expect(view).toBeVisible()
+    await page.context().clearCookies()
+    await view.press('Enter')
+    await expect(report.getByText(/Your session has ended/)).toBeVisible()
+    await expect(button(report, 'Retry')).toHaveCount(0)
+    await report.getByRole('link', { name: 'Sign in' }).press('Enter')
+    await expect(page).toHaveURL(new URL('/en', list).href)
+  } finally {
+    await applicant.close()
+  }
+})
+
+test('R2 • readers and revoked writers leave reports without a retry or a file', async ({ page, browser }) => {
+  const applicant = await browser.newPage()
+  const staff = await browser.newPage({ viewport: narrow })
+  try {
+    const { overview, review, id } = await publishedOpportunity(page, applicant)
+    const { submissionId } = receipt.parse(await (await review('Private application')).submit())
+    const { origin } = new URL(overview)
+    const headers = { origin }
+    const credentials = { email: 'review-' + id + '@example.test', password: process.env.DEMO_PASSWORD }
+    const account = await page.request.post(origin + '/v1/access/accounts', {
+      headers, data: { ...credentials, name: 'Workshop reviewer' },
+    })
+    await expect(account).toBeOK()
+    const { id: userId } = z.object({ id: z.string() }).parse(await account.json())
+    async function role(value: 'viewer' | 'editor') {
+      await expect(await page.request.put(origin + '/v1/access/grants', {
+        headers, data: { userId, agencyId: '1301', role: value },
+      })).toBeOK()
+    }
+    await role('viewer')
+    await expect(await staff.request.post(origin + '/v1/auth/sign-in/email', { headers, data: credentials })).toBeOK()
+    const list = pageUrl(overview + '&section=submissions', 'fr')
+    const report = staff.locator('section.report')
+    const files: string[] = []
+    staff.on('download', file => files.push(file.suggestedFilename()))
+    for (const action of ['', 'Voir la demande ' + routeRecordId('submission', submissionId), 'Télécharger les vérifications (CSV)']) {
+      if (action) await role('editor')
+      await staff.goto(list)
+      if (action) {
+        await expect(button(report, action)).toBeEnabled()
+        await role('viewer')
+        await button(report, action).press('Enter')
+      }
+      await expect(report.getByText(/Vous n’avez pas l’autorisation/)).toBeVisible()
+      await expect(button(report, 'Réessayer')).toHaveCount(0)
+      await expect(report.getByRole('article')).toHaveCount(0)
+      await expect(report.getByText('Private application')).toHaveCount(0)
+      await button(report, 'Retour à l’aperçu').press('Enter')
+      await expect(report.getByText('Commencées', { exact: true })).toBeVisible()
+      await expect(button(report, 'Voir les demandes soumises')).toHaveCount(0)
+    }
+    expect(files).toEqual([])
+  } finally {
+    await applicant.close()
+    await staff.close()
+  }
+})

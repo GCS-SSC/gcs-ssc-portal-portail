@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { baseQuestionId } from '@gcs-ssc-portal-portail/forms'
-import { displayRecordId } from 'portal-portail-record-ids'
+import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
 import type { z } from 'zod'
 import { agencyBusinessPath } from '~/domain/production'
 import type { AgencyRecords, sharedOpportunity } from '~/domain/production'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
-import { activity, completion, reportDetail, reportPage } from '~/domain/opportunityReports'
+import { activity, completion, reportDetail, reportPage, reportSelection } from '~/domain/opportunityReports'
 import type { ExportKind, ReportDetail } from '~/domain/opportunityReports'
 import { reportCopy } from '~/locales/opportunityReports'
+import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{
   agencyId: string; opportunity: z.infer<typeof sharedOpportunity>; writable: boolean
@@ -15,15 +16,20 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ navigate: [section: 'overview' | 'submissions'] }>()
 const { locale } = useLocale()
+const { refreshProfile } = useAdminProduction()
 const copy = computed(() => reportCopy[locale.value])
 const endpoint = computed(() => agencyBusinessPath(props.agencyId) + '/opportunities/' + encodeURIComponent(props.opportunity.id) + '/reports')
 const totals = shallowRef<z.infer<typeof activity>>()
-const page = ref(1)
-const selected = ref('')
+const route = useRoute()
+const router = useRouter()
+const selection = computed(() => reportSelection(route.query))
+const page = computed(() => selection.value.page ?? 1)
+const selected = computed(() => selection.value.submissionId)
 const results = shallowRef<z.infer<typeof reportPage>>()
 const record = shallowRef<ReportDetail>()
 const busy = ref(true)
-const failed = ref(false)
+const failure = ref<ReturnType<typeof adminFailure>>()
+const returnToList = computed(() => selected.value !== undefined && failure.value !== 'forbidden' && failure.value !== 'expired')
 const downloading = ref(false)
 const downloadFailed = ref(false)
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
@@ -34,10 +40,24 @@ const downloads = ['answers', 'checks'] as const
 const rate = computed(() => totals.value && completion(totals.value))
 const entries = computed(() => record.value ? [record.value] : results.value?.entries ?? [])
 let generation = 0
+let returnRow: string | undefined
+
+async function showFailure(code: ReturnType<typeof adminFailure>, current: number) {
+  if (current !== generation) return
+  if (code === 'forbidden') {
+    try {
+      await refreshProfile()
+    } catch (error) {
+      if (adminFailure(error) === 'expired') code = 'expired'
+    }
+  }
+  if (current === generation) failure.value = code
+}
 
 async function load(focus = true) {
   const current = ++generation
-  failed.value = downloadFailed.value = downloading.value = false
+  failure.value = undefined
+  downloadFailed.value = downloading.value = false
   busy.value = true
   totals.value = results.value = record.value = undefined
   if (focus) heading.value?.focus()
@@ -45,7 +65,8 @@ async function load(focus = true) {
     if (!props.detail) {
       const data = await adminRequest(endpoint.value, activity)
       if (generation === current) totals.value = data
-    } else if (!props.writable) failed.value = true
+    } else if (!props.writable) failure.value = 'forbidden'
+    else if (selected.value === '' || !selection.value.page) failure.value = 'missing'
     else if (selected.value) {
       const data = await adminRequest(endpoint.value + '/submissions/' + encodeURIComponent(selected.value), reportDetail)
       if (generation === current) record.value = data
@@ -53,17 +74,28 @@ async function load(focus = true) {
       const data = await adminRequest(endpoint.value + '/submissions?page=' + page.value, reportPage)
       if (generation === current) results.value = data
     }
-  } catch {
-    if (generation === current) failed.value = true
+  } catch (error) {
+    await showFailure(adminFailure(error), current)
   } finally {
     if (generation === current) busy.value = false
   }
+  if (current === generation && returnRow && results.value) {
+    const opener = returnRow
+    returnRow = undefined
+    await nextTick()
+    requestAnimationFrame(() => {
+      if (current !== generation || document.activeElement !== heading.value) return
+      document.getElementById('view-' + displayRecordId('submission', opener))?.shadowRoot?.querySelector('button')?.focus()
+    })
+  }
 }
 
-function show(id: string, number = page.value) {
-  selected.value = id
-  page.value = number
-  return load()
+function showPage(nextPage: number) {
+  return router.push({ query: { ...route.query, reportPage: nextPage > 1 ? String(nextPage) : undefined, submission: undefined } })
+}
+
+function showReceipt(id: string) {
+  return router.push({ query: { ...route.query, submission: routeRecordId('submission', id) } })
 }
 
 async function download(kind: ExportKind) {
@@ -78,19 +110,28 @@ async function download(kind: ExportKind) {
     link.download = 'applications-' + kind + '.csv'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-  } catch {
-    if (generation === current) downloadFailed.value = true
+  } catch (error) {
+    if (generation !== current) return
+    const code = adminFailure(error)
+    if (code === 'unavailable') downloadFailed.value = true
+    else {
+      results.value = undefined
+      await showFailure(code, current)
+      if (generation !== current) return
+      heading.value?.focus()
+    }
   } finally {
     if (generation === current) downloading.value = false
   }
 }
 
 onMounted(() => {
-  watch([endpoint, () => props.detail, () => props.writable, () => props.setup.revision], () => {
-    selected.value = ''
-    page.value = 1
-    void load(false)
-  }, { immediate: true })
+  watch([endpoint, () => selection.value.page, selected, () => props.writable, () => props.setup.revision],
+    ([path, currentPage, receipt], [lastPath, lastPage, lastReceipt]) => {
+      const returning = receipt === undefined && path === lastPath && currentPage === lastPage
+      returnRow = returning ? lastReceipt : undefined
+      void load(Boolean(lastPath))
+    }, { immediate: true })
 })
 onBeforeUnmount(() => { generation++ })
 </script>
@@ -99,21 +140,22 @@ onBeforeUnmount(() => { generation++ })
   <section class="report">
     <div class="report-header">
       <div>
-        <h2 ref="heading" tabindex="-1">{{ !detail ? copy.title : selected ? copy.record : copy.list }}</h2>
+        <h2 ref="heading" tabindex="-1">{{ !detail ? copy.title : selected !== undefined ? copy.record : copy.list }}</h2>
         <p v-if="detail">{{ opportunity.context.title[locale] }} · {{ copy.scope }}</p>
         <p v-else>{{ copy.overviewScope }}</p>
       </div>
       <gcds-button v-if="totals && writable" :lang="locale" :disabled="!totals.submitted"
         @gcdsClick="emit('navigate', 'submissions')">{{ copy.open }}</gcds-button>
     </div>
-    <gcds-button v-if="detail" :lang="locale" button-role="secondary" @gcdsClick="selected ? show('') : emit('navigate', 'overview')">
-      {{ selected ? copy.back : copy.overview }}
+    <gcds-button v-if="detail" :lang="locale" button-role="secondary" @gcdsClick="returnToList ? showPage(page) : emit('navigate', 'overview')">
+      {{ returnToList ? copy.back : copy.overview }}
     </gcds-button>
     <p v-if="busy" role="status">{{ copy.loading }}</p>
-    <template v-else-if="failed">
+    <template v-else-if="failure === 'unavailable'">
       <p role="alert">{{ copy.unavailable }}</p>
       <gcds-button :lang="locale" @gcdsClick="load()">{{ copy.retry }}</gcds-button>
     </template>
+    <AdminRequestError v-else-if="failure" :code="failure" />
     <template v-else-if="totals">
       <dl class="metrics">
         <div v-for="key in metrics" :key="key">
@@ -143,7 +185,7 @@ onBeforeUnmount(() => { generation++ })
     </template>
     <template v-else>
       <template v-if="results">
-        <p v-if="!entries.length">{{ copy.empty }}</p>
+        <p v-if="!entries.length">{{ page > 1 ? copy.emptyPage : copy.empty }}</p>
         <gcds-button v-for="kind in downloads" :key="kind" :lang="locale" button-role="secondary"
           :disabled="downloading || !entries.length" @gcdsClick="download(kind)">{{ copy[kind] }}</gcds-button>
         <p v-if="downloadFailed" role="alert">{{ copy.downloadError }}</p>
@@ -155,7 +197,8 @@ onBeforeUnmount(() => { generation++ })
           <template v-if="entry.applicationRevision">{{ copy.applicationVersion }} {{ entry.applicationRevision }} · </template>
           {{ displayRecordId('publication', entry.publicationId) }} ·
           <time :datetime="entry.submittedAt">{{ new Date(entry.submittedAt).toLocaleString(locale + '-CA') }}</time></p>
-        <gcds-button v-if="!record" :lang="locale" @gcdsClick="show(entry.id)">{{ copy.view }} {{ displayRecordId('submission', entry.id) }}</gcds-button>
+        <gcds-button v-if="!record" :id="'view-' + displayRecordId('submission', entry.id)"
+          :lang="locale" @gcdsClick="showReceipt(entry.id)">{{ copy.view }} {{ displayRecordId('submission', entry.id) }}</gcds-button>
       </article>
       <template v-if="record">
         <dl v-if="record.applicationChecks">
@@ -175,8 +218,8 @@ onBeforeUnmount(() => { generation++ })
       </template>
       <template v-if="results && (page > 1 || results.more)">
         <p>{{ copy.page }} {{ page }}</p>
-        <gcds-button :lang="locale" :disabled="page === 1" @gcdsClick="show('', page - 1)">{{ copy.previous }}</gcds-button>
-        <gcds-button :lang="locale" :disabled="!results.more" @gcdsClick="show('', page + 1)">{{ copy.next }}</gcds-button>
+        <gcds-button :lang="locale" :disabled="page === 1" @gcdsClick="showPage(page - 1)">{{ copy.previous }}</gcds-button>
+        <gcds-button :lang="locale" :disabled="!results.more" @gcdsClick="showPage(page + 1)">{{ copy.next }}</gcds-button>
       </template>
     </template>
   </section>

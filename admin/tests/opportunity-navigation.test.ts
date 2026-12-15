@@ -65,3 +65,15 @@ test('only the schedule shortcut from Audience returns to that tab', () => {
   expect(opportunityPath({ ...edit, task: 'summary' }, '25')).not.toContain('tab=')
   expect(opportunityPath({ ...query, tab: 'listing' }, '25', 'listing', 'opensAt')).not.toContain('returnTo')
 })
+
+test('report paging and receipt identity are independent of catalogue filters and stripped on exit', () => {
+  const stream = agency + '.' + routeRecordId('stream', '18')
+  const query = { agency, opportunity, page: '3', q: 'meeting', stream, sort: 'name', section: 'submissions' }
+  const detail = { ...query, reportPage: '2', submission: routeRecordId('submission', '34') }
+  expect(opportunityPath(detail, '25')).toBe(opportunityPath(query, '25'))
+  expect(opportunityPath(detail)).toBe(opportunityPath(query))
+  expect(opportunityPath(detail, '29', 'submissions')).toBe(opportunityPath(query, '29', 'submissions'))
+  const french = browserPathFor('/en/opportunities?' + new URLSearchParams(detail), 'fr')
+  expect(new URLSearchParams(french.split('?')[1]).get('stream')).toBe(stream)
+  expect(browserPathFor('/en/opportunities?section=submissions&submission=34', 'fr')).toContain('submission=34')
+})

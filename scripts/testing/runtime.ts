@@ -941,7 +941,9 @@ function downloadReport(kind: 'answers' | 'checks'): Promise<string> {
 }
 assert.deepEqual(await admin.request(reportsPath), emptyActivity)
 assert.deepEqual(await admin.request(reportList), emptyPage)
-await admin.request(reportList + '?page=0', { status: 400 })
+for (const page of ['0', '1.5', '1e1', '2&page=2', '10000001']) {
+  await admin.request(reportList + '?page=' + page, { status: 400 })
+}
 await admin.request(exportPath, { method: 'POST', body: { kind: 'answers' }, status: 404 })
 await admin.request(exportPath, { method: 'POST', body: { kind: 'unknown' }, status: 400 })
 const applicationDrafts = opportunityPath + '/drafts'
@@ -1089,6 +1091,12 @@ assert.equal(reportDetail.applicationRevision, applicationReceipt.applicationRev
 assert.deepEqual(reportDetail.applicationChecks, checks)
 assert.deepEqual(reportDetail.items.map(({ formId, answers }: typeof applicationAnswers[number]) => ({ formId, answers })), applicationAnswers)
 await admin.request(otherOpportunities + '/' + opportunityId + '/reports/submissions/' + applicationReceipt.submissionId, { status: 404 })
+const signedOut = new RuntimeClient(adminOrigin)
+await signedOut.request(reportRecord, { status: 401 })
+await admin.request(reportList + '/missing', { status: 404 })
+await setStaffRole('editor')
+assert.equal((await staff.request(reportList)).entries[0].id, applicationReceipt.submissionId)
+assert.deepEqual(await staff.request(reportRecord), reportDetail)
 await setStaffRole('viewer')
 assert.deepEqual(await staff.request(reportsPath), submittedActivity)
 await staff.request(reportList, { status: 403 })
@@ -1328,6 +1336,7 @@ assert.equal(firstPage.entries[0].applicationRevision, revisedRelease.revision)
 const secondPage = await admin.request(reportList + '?page=2')
 assert.equal(secondPage.entries[0].applicationRevision, applicationReceipt.applicationRevision)
 assert.equal(secondPage.more, false)
+assert.deepEqual(await admin.request(reportList + '?page=3'), emptyPage)
 assert.deepEqual(secondPage.entries.map((entry: { id: string }) => entry.id), [applicationReceipt.submissionId])
 assert.deepEqual(await admin.request(reportRecord), reportDetail)
 const answersCsv = await downloadReport('answers')

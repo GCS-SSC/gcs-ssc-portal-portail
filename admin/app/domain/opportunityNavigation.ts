@@ -24,7 +24,7 @@ export function opportunitySelection(query: LocationQuery) {
 export function opportunityPath(query: LocationQuery, id?: string, section: OpportunitySection = 'overview', task?: string) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
-    if (['opportunity', 'tab', 'section', 'task', 'returnTo', 'listingTab'].includes(key)) continue
+    if (['opportunity', 'tab', 'section', 'task', 'returnTo', 'listingTab', 'reportPage', 'submission'].includes(key)) continue
     for (const item of Array.isArray(value) ? value : [value]) {
       params.append(key, item ?? '')
     }

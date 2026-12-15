@@ -1,6 +1,18 @@
+import { readRouteId } from 'portal-portail-record-ids'
+import type { LocationQuery } from 'vue-router'
 import { z } from 'zod'
 import { applicationChecksSchema } from '../../../shared/applicationChecks'
+import { productionId } from './production'
 import { submissionStatus } from './submission-status'
+
+export const reportPageNumber = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().max(10000000)).default(1)
+
+export function reportSelection(query: LocationQuery) {
+  const page = reportPageNumber.safeParse(query.reportPage).data
+  const submissionId = query.submission === undefined ? undefined
+    : productionId.safeParse(readRouteId('submission', query.submission)).data ?? ''
+  return { page, submissionId }
+}
 
 const count = z.number().int().nonnegative()
 export const activity = z.object({ activations: count, starts: count, inProgress: count, submitted: count, withdrawn: count, cancelled: count })

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { auditRecordReferences } from '../app/domain/audit-record-references'
-import { completion, reportDetail } from '../app/domain/opportunityReports'
+import { completion, reportDetail, reportSelection } from '../app/domain/opportunityReports'
 import { reportCsv } from '../server/domain/report-csv'
 
 const record = reportDetail.parse({
@@ -44,5 +44,17 @@ test('export audit targets use opportunity references', () => {
   for (const kind of ['checks', 'answers']) {
     expect(auditRecordReferences('public.admin_access_audit', { action: 'application.export.' + kind, target_id: '1261' }).target_id)
       .toBe(displayRecordId('opportunity', '1261'))
+  }
+})
+
+test('report URLs use one canonical page and one typed receipt reference', () => {
+  const submission = displayRecordId('submission', '1261')
+  expect(reportSelection({ page: '7' })).toEqual({ page: 1, submissionId: undefined })
+  expect(reportSelection({ reportPage: '10000000', submission })).toEqual({ page: 10000000, submissionId: '1261' })
+  for (const value of ['0', '1e1', '10000001', '', null, ['1', '2']]) {
+    expect(reportSelection({ reportPage: value }).page).toBeUndefined()
+  }
+  for (const value of ['1261', displayRecordId('form', '1261'), displayRecordId('submission', '..'), '', null, [submission, submission]]) {
+    expect(reportSelection({ submission: value }).submissionId).toBe('')
   }
 })
