@@ -1,26 +1,9 @@
 import { createError, defineEventHandler, getQuery, setHeader } from 'h3'
-import { Kysely, PostgresDialect, sql } from 'kysely'
-import { Pool } from 'pg'
+import { sql } from 'kysely'
 import { z } from 'zod'
 import { auditFilters, validAuditDates, auditCursor } from '../../../../shared/audit-filters'
 import { requireAdminAccess } from '../../../auth/access'
-import { getAuthDb } from '../../../auth/runtime'
-
-interface AuditDatabase {
-  'audit.change_event': {
-    id: string
-    occurred_at: Date
-    relation: string
-    operation: 'INSERT' | 'UPDATE' | 'DELETE'
-    database_actor: string
-    actor_id: string | null
-    request_id: string | null
-    before_key: Record<string, unknown> | null
-    after_key: Record<string, unknown> | null
-    before_values: Record<string, unknown> | null
-    after_values: Record<string, unknown> | null
-  }
-}
+import { changeHistory } from '../../../database/change-history'
 
 const filters = auditFilters.extend({
   operation: z.enum(['INSERT', 'UPDATE', 'DELETE']).optional(),
@@ -28,25 +11,13 @@ const filters = auditFilters.extend({
   before: auditCursor.optional(),
 })
 
-let adminReader: Kysely<AuditDatabase> | undefined
-let portalReader: Kysely<AuditDatabase> | undefined
-
-function reader(source: 'admin' | 'portal') {
-  if (source === 'admin') return adminReader ??= new Kysely({ dialect: new PostgresDialect({ pool: getAuthDb() }) })
-  const connectionString = process.env.ADMIN_PORTAL_AUDIT_DATABASE_URL
-  if (!connectionString) throw createError({ statusCode: 503, statusMessage: 'Portal audit unavailable' })
-  return portalReader ??= new Kysely({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 5000 }) }),
-  })
-}
-
 export default defineEventHandler(async event => {
   await requireAdminAccess(event, { action: 'read-audit' })
   setHeader(event, 'Cache-Control', 'no-store')
   const parsed = filters.safeParse(getQuery(event))
   if (!parsed.success || !validAuditDates(parsed.data)) throw createError({ statusCode: 400, statusMessage: 'Invalid audit filters' })
   const { source, operation, before, requestId, actor, from, to, q, relation } = parsed.data
-  let query = reader(source).selectFrom('audit.change_event').select([
+  let query = changeHistory(source).selectFrom('audit.change_event').select([
     'id', 'occurred_at', 'relation', 'operation', 'database_actor', 'actor_id', 'request_id',
     'before_key', 'after_key', 'before_values', 'after_values',
     sql<string>`to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as('cursor_time'),

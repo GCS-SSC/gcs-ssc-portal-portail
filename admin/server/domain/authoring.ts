@@ -24,6 +24,8 @@ import { fundingContextPage } from './funding-browse'
 import { distributionCommand } from '../../app/domain/otherFormDistribution'
 import { resolveDistribution } from './other-form-review'
 import { distributeQuestionnaire } from './other-form-distribution'
+import { hasPublicationAction, recoverPublicationAction } from './publication-audit'
+import type { PublishedRow } from './publication-audit'
 import { context, formPin, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
@@ -206,12 +208,13 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
   requireSameOrigin(event)
   const input = await body(event, distributionCommand)
   return agencyTransaction(event, agencyId, async (db, admin, actor) => {
-    const replay = (await db.query<{ request: unknown }>(
-      "SELECT request FROM business.publications WHERE agency_id=$1 AND request->>'commandId'=$2",
-      [agencyId, input.commandId],
-    )).rows
+    const staffAction = { agencyId, action: 'publication.distribute', targetId: input.commandId } as const
+    const query = sql`SELECT id, sequence, organization_id, request FROM business.publications
+      WHERE agency_id=${agencyId} AND request->>'commandId'=${input.commandId}`.compile(portalPublicationReader())
+    const replay = (await db.query<PublishedRow>(query.sql, [...query.parameters])).rows
     if (replay.length) {
-      exact(replay[0]?.request, input)
+      for (const row of replay) exact(row.request, input)
+      await recoverPublicationAction(admin, staffAction, replay)
       return { published: replay.length }
     }
     const { reviewToken, commandId, ...selection } = input
@@ -227,7 +230,7 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
       if (!record) fail(422, 'An agreement already uses this questionnaire as an ordinary form')
       await insertPublication(db, { record, request: input })
     }
-    await auditAdminAccess(admin, { actorId: actor.userId, action: 'publication.distribute', targetId: input.commandId, agencyId })
+    await auditAdminAccess(admin, { ...staffAction, actorId: actor.userId })
     return { published: targets.length }
   })
 }
@@ -237,11 +240,14 @@ export const createPublication = defineEventHandler(async event => {
   const agencyId = param(event, 'agencyId')
   const input = await body(event, publishRequest)
   return agencyTransaction(event, agencyId, async (db, admin, actor) => {
-    const prior = (await db.query<{ request: unknown; sequence: number }>(
-      'SELECT request, sequence FROM business.publications WHERE agency_id=$1 AND id=$2', [agencyId, input.publicationId],
-    )).rows[0]
+    const staffAction = { agencyId, action: 'publication.record', targetId: input.publicationId } as const
+    const query = portalPublicationReader().withTables<{ 'business.publications': PublishedRow & { agency_id: string } }>()
+      .selectFrom('business.publications').select(['id', 'sequence', 'organization_id', 'request'])
+      .where('agency_id', '=', agencyId).where('id', '=', input.publicationId).compile()
+    const prior = (await db.query<PublishedRow>(query.sql, [...query.parameters])).rows[0]
     if (prior) {
       exact(prior.request, input)
+      await recoverPublicationAction(admin, staffAction, [prior])
       return { publicationId: input.publicationId, sequence: prior.sequence, status: 'published' }
     }
     const { organizationId, contextId } = input
@@ -342,7 +348,7 @@ export const createPublication = defineEventHandler(async event => {
       organizationId, contextId, context: source.context, bundles,
     })
     const result = await insertPublication(db, { record, request: input })
-    await auditAdminAccess(admin, { actorId: actor.userId, action: 'publication.record', targetId: input.publicationId, agencyId })
+    await auditAdminAccess(admin, { ...staffAction, actorId: actor.userId })
     return result
   })
 })
@@ -350,10 +356,12 @@ export const createPublication = defineEventHandler(async event => {
 export const readPublication = defineEventHandler(async event => {
   const agencyId = param(event, 'agencyId')
   const publicationId = param(event, 'publicationId')
-  const row = (await portalPublisher().query<{ sequence: number }>(
-    'SELECT sequence FROM business.publications WHERE agency_id=$1 AND id=$2', [agencyId, publicationId],
-  )).rows[0]
+  const row = (await sql<{ sequence: number; direct: boolean }>`
+    SELECT sequence, request ? 'bundles' AS direct FROM business.publications
+    WHERE agency_id=${agencyId} AND id=${publicationId}`.execute(portalPublicationReader())).rows[0]
   if (!row) fail(404, 'Publication not found')
+  if (row.direct && !await hasPublicationAction(getAuthDb(), { agencyId, action: 'publication.record', targetId: publicationId }))
+    fail(503, 'Retry the original publication command')
   return { publicationId, sequence: row.sequence, status: 'published' }
 })
 

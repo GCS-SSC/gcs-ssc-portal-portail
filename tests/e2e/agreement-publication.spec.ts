@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 import { Pool } from 'pg'
 import { routeRecordId } from 'portal-portail-record-ids'
+import { withRejectedPublicationCommit } from '../../scripts/testing/publication-commit'
 import { pageUrl } from './helpers/page-url'
 
 const { TEST_ADMIN_ORIGIN: origin, PORTAL_MIGRATION_DATABASE_URL: databaseUrl, DEMO_PASSWORD: password } = process.env
@@ -64,6 +65,9 @@ for (const locale of ['en', 'fr'] as const) {
   test('Agreement recipient selection, review and cadence change in ' + locale, async ({ page }) => {
     if (!origin || !databaseUrl || !password || new URL(databaseUrl).pathname !== '/gcs_portal_demo')
       throw new Error('Requires the disposable PostgreSQL browser harness')
+    const adminUrl = process.env.ADMIN_MIGRATION_DATABASE_URL
+    if (!adminUrl || new URL(adminUrl).pathname !== '/gcs_admin_demo') throw new Error('Requires the disposable Admin database')
+    const admin = new Pool({ connectionString: adminUrl })
     const db = new Pool({ connectionString: databaseUrl })
     const history = async () => (await db.query<{ organization_id: string; request: object; payload: { publicationId: string } }>(
       `SELECT organization_id, request, payload FROM business.publications
@@ -71,12 +75,14 @@ for (const locale of ['en', 'fr'] as const) {
     const french = locale === 'fr'
     const endpoint = origin + '/v1/business/agencies/' + agencyId + '/publications'
     const errors: string[] = []
+    const expectedError = (url: string, status: string) => url === endpoint && /409|500/.test(status)
+      || url.startsWith(endpoint + '/') && status.includes('503')
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => {
-      if (message.type() === 'error' && !(message.location().url === endpoint && message.text().includes('409'))) errors.push(message.text())
+      if (message.type() === 'error' && !expectedError(message.location().url, message.text())) errors.push(message.text())
     })
     page.on('response', response => {
-      if (response.status() >= 400 && !(response.url() === endpoint && response.status() === 409)) errors.push(response.url())
+      if (response.status() >= 400 && !expectedError(response.url(), String(response.status()))) errors.push(response.url())
     })
     try {
       await seed(db)
@@ -164,10 +170,25 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(dialog).toContainText(french ? 'Mensuelle' : 'Monthly')
       await expect(dialog).not.toContainText(french ? 'Éléments retirés' : 'Removed selections')
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(french ? 375 : 1280)
-      await activate(dialog.getByRole('button', { name: publishName, exact: true }))
+      await withRejectedPublicationCommit(admin, async () => {
+        const failed = page.waitForResponse(response => response.url() === endpoint)
+        await activate(dialog.getByRole('button', { name: publishName, exact: true }))
+        expect((await failed).status()).toBe(500)
+      })
+      const interrupted = await history()
+      expect(interrupted).toHaveLength(3)
+      const publicationId = interrupted[2]!.payload.publicationId
+      const checked = page.waitForResponse(response => response.url() === endpoint + '/' + publicationId)
+      await activate(page.getByRole('button', { name: french ? 'Vérifier la publication' : 'Check publication' }))
+      expect((await checked).status()).toBe(503)
+      await activate(page.getByRole('button', { name: french ? 'Réessayer la publication' : 'Retry publication' }))
       await expect(page.getByText(french ? 'Publication effectuée dans le Portail.' : 'Published in Portal.', { exact: true })).toBeVisible()
       const saved = await history()
-      expect(saved).toHaveLength(3)
+      expect(saved).toEqual(interrupted)
+      expect((await admin.query(
+        "SELECT target_id FROM admin_access_audit WHERE agency_id=$1 AND action='publication.record' AND target_id=$2",
+        [agencyId, publicationId],
+      )).rows).toEqual([{ target_id: publicationId }])
       expect(saved.slice(0, 2)).toEqual(initial)
       expect(saved[2]).toMatchObject({
         organization_id: '977801',
@@ -185,7 +206,7 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(cadence).toHaveValue('monthly')
       await review()
       const competing = await page.request.post(endpoint, {
-        headers: { origin }, data: { ...saved[2]?.request, expectedHead: saved[2]?.payload.publicationId, publicationId: '977712', bundles: second },
+        headers: { origin }, data: { ...saved[2]?.request, expectedHead: saved[2]?.payload.publicationId, publicationId: french ? '977713' : '977712', bundles: second },
       })
       expect(competing.ok()).toBe(true)
       const changed = await history()
@@ -252,7 +273,7 @@ for (const locale of ['en', 'fr'] as const) {
       await db.query('DELETE FROM business.funding_records WHERE agency_id=$1 AND id=$2', [agencyId, contextId])
       await db.query('DELETE FROM business.forms WHERE agency_id=$1 AND form_id IN ($2,$3,$4)', [agencyId, ordinary.formId, other.formId, duplicate.formId])
       await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (977800+i)::text FROM generate_series(1,26) AS i)')
-      await db.end()
+      await Promise.all([db.end(), admin.end()])
     }
   })
 }

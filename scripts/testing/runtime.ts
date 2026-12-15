@@ -7,6 +7,7 @@ import { addFormField, designerSurveySchema, newActivityRow, newBudgetRow } from
 import { nanoid } from 'nanoid'
 import { Pool } from 'pg'
 import { withRejectedPauseCommit } from './pause-commit'
+import { withRejectedPublicationCommit } from './publication-commit'
 
 const adminOrigin = process.env.TEST_ADMIN_ORIGIN
 const portalOrigin = process.env.TEST_PORTAL_ORIGIN
@@ -597,7 +598,7 @@ await admin.request(agencyPath + '/publications', { method: 'POST', status: 422,
 await admin.request(agencyPath + '/publications', { method: 'POST', status: 400, body: {
   ...forecastPublication, expectedHead: undefined, bundles: [],
 } })
-const forecastPublished = await admin.request(agencyPath + '/publications', { method: 'POST', body: forecastPublication })
+const forecastPublished = await verifyPublicationRecovery(forecastPublication)
 assert.equal(forecastPublished.status, 'published')
 await admin.request(agencyPath + '/publications', { method: 'POST', status: 409, body: {
   ...forecastPublication, publicationId: forecastPublicationId + '-stale',
@@ -1022,7 +1023,7 @@ for (const changes of [
   await admin.request(publicationsPath, { method: 'POST', status: 409, body: { ...listingCommand, ...changes } })
 }
 await admin.request(publicationsPath, { method: 'POST', status: 400, body: { ...listingCommand, expectedHead: null } })
-const listing = await admin.request(publicationsPath, { method: 'POST', body: listingCommand })
+const listing = await verifyPublicationRecovery(listingCommand)
 assert.deepEqual(await admin.request(publicationsPath, { method: 'POST', body: listingCommand }), listing)
 await applicant.request(opportunityPath + '/publication', { status: 403 })
 const setApplicationRole = (role: 'viewer' | 'contributor' | 'manager') =>
@@ -1552,7 +1553,7 @@ for (const invalid of [0, -1, 1.5, 2147483648, '2']) {
 }
 await staff.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm, status: 403 })
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
-assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { published: 3 })
+assert.deepEqual(await verifyPublicationRecovery(publishOtherForm), { published: 3 })
 assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { published: 3 })
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, commandId: 'stale-heads' } })
@@ -1945,3 +1946,101 @@ try {
   await receiptFixtures.end()
 }
 process.stdout.write('Receipt paging, immutable bundles, writer scope, withdrawal and competing status edits passed.\n')
+
+async function verifyPublicationRecovery(input: {
+  publicationId: string; contextRevision: number
+} | {
+  commandId: string; maxRuns: number
+}) {
+  const direct = 'publicationId' in input
+  const targetId = direct ? input.publicationId : input.commandId
+  const action = direct ? 'publication.record' : 'publication.distribute'
+  const endpoint = agencyPath + (direct ? '/publications' : '/other-forms/publish')
+  const adminDb = new Pool({ connectionString: adminFixtureDatabase })
+  const portalDb = new Pool({ connectionString: portalFixtureDatabase })
+  const actions = async () => (await adminDb.query(
+    `SELECT actor_id, recovered_from_request, occurred_at::text AS occurred_at FROM admin_access_audit
+     WHERE agency_id=$1 AND action=$2 AND target_id=$3`,
+    [agencyId, action, targetId],
+  )).rows
+  const events = async () => (await adminDb.query(
+    `SELECT actor_id, request_id, after_values->>'actor_id' AS publisher FROM audit.change_event
+     WHERE relation='public.admin_access_audit' AND operation='INSERT' AND after_scope=$1
+       AND after_values->>'action'=$2 AND after_values->>'target_id'=$3`,
+    [agencyId, action, targetId],
+  )).rows
+  const publications = async () => (await portalDb.query(
+    `SELECT p.id, p.sequence, e.actor_id, e.request_id, e.occurred_at::text AS occurred_at
+     FROM business.publications p
+     LEFT JOIN audit.change_event e ON e.relation='business.publications' AND e.operation='INSERT'
+       AND e.after_key->>'agency_id'=p.agency_id AND e.after_key->>'id'=p.id
+     WHERE p.agency_id=$1 AND p.request=$2::jsonb ORDER BY p.sequence`, [agencyId, input],
+  )).rows
+  const publish = { method: 'POST', body: input }
+  try {
+    await withRejectedPublicationCommit(adminDb, async () => {
+      await admin.request(endpoint, { ...publish, status: 500 })
+    })
+    const requestId = admin.requestId
+    assert.ok(requestId)
+    const committed = await publications()
+    assert.equal(committed.length, direct ? 1 : 3)
+    for (const row of committed) {
+      assert.equal(row.request_id, requestId)
+      assert.equal(row.actor_id, provisionedRoot.user.id)
+    }
+    assert.deepEqual(await actions(), [])
+    assert.deepEqual(await events(), [])
+    await setStaffRole('viewer')
+    await staff.request(endpoint, { ...publish, status: 403 })
+    if (direct) {
+      for (const client of [admin, staff]) await client.request(endpoint + '/' + targetId, { status: 503 })
+    }
+    await setStaffRole('editor')
+    await staff.request(endpoint.replace(agencyPath, '/v1/business/agencies/' + otherAgencyId), { ...publish, status: 403 })
+    const changed = direct ? { ...input, contextRevision: 2 } : { ...input, maxRuns: null }
+    await staff.request(endpoint, { method: 'POST', body: changed, status: 409 })
+    assert.deepEqual(await actions(), [])
+    if (!direct) {
+      await portalDb.query('REVOKE SELECT ON audit.change_event FROM admin_portal_audit_reader')
+      try {
+        await staff.request(endpoint, { ...publish, status: 503 })
+        assert.deepEqual(await actions(), [])
+        assert.deepEqual(await admin.request(agencyPath + '/publications', { method: 'POST', body: publicationCommand }), published)
+      } finally {
+        await portalDb.query('GRANT SELECT ON audit.change_event TO admin_portal_audit_reader')
+      }
+    }
+    await withRejectedPublicationCommit(adminDb, async () => {
+      await staff.request(endpoint, { ...publish, status: 500 })
+    })
+    assert.deepEqual(await actions(), [])
+    assert.deepEqual(await events(), [])
+    assert.deepEqual(await publications(), committed)
+    const repairers = direct ? [staff] : [staff, admin]
+    const [result, concurrent] = await Promise.all(repairers.map(writer => writer.request(endpoint, publish)))
+    const repairersByRequest = new Map(repairers.map(writer => [writer.requestId, writer === staff ? staffSession.user.id : provisionedRoot.user.id]))
+    if (!direct) assert.deepEqual(concurrent, result)
+    assert.deepEqual(result, direct
+      ? { publicationId: targetId, sequence: committed[0].sequence, status: 'published' }
+      : { published: committed.length })
+    assert.deepEqual(await Promise.all([admin.request(endpoint, publish), staff.request(endpoint, publish)]), [result, result])
+    if (direct) {
+      for (const client of [admin, staff]) assert.deepEqual(await client.request(endpoint + '/' + targetId), result)
+    }
+    assert.deepEqual(await publications(), committed)
+    assert.deepEqual(await actions(), [{
+      actor_id: provisionedRoot.user.id, recovered_from_request: requestId, occurred_at: committed[0].occurred_at,
+    }], 'Restore exactly one ' + action + ' action for ' + targetId)
+    const restored = await events()
+    assert.equal(restored.length, 1)
+    const repairRequestId = restored[0].request_id
+    assert.ok(repairRequestId && repairersByRequest.has(repairRequestId))
+    assert.deepEqual(restored, [{ actor_id: repairersByRequest.get(repairRequestId), request_id: repairRequestId, publisher: provisionedRoot.user.id }])
+    process.stdout.write('Recovered one ' + action + ' action after failed Admin commits for ' + committed.length + ' Portal publication(s).\n')
+    return result
+  } finally {
+    await setStaffRole(null)
+    await Promise.all([adminDb.end(), portalDb.end()])
+  }
+}

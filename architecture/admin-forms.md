@@ -131,7 +131,7 @@ Create and save a bilingual questionnaire without Claim or Forecast fields. On t
 
 ## Publication and recovery
 
-An authorized agency writer chooses a configured record, a Portal organization and the form revisions, then opens the confirmation dialog. Cancel or Escape returns to the selections. Confirming publishes their references in the shared Portal database in one transaction. The history shows the publication time and the pinned revisions. An unconfirmed response offers Check publication by reference, Retry publication with the original command and ID, or Prepare another publication. A repeated command returns the existing publication. A rejected command keeps the previous publication in force.
+An authorized agency writer chooses a configured record, a Portal organization and the form revisions, then opens the confirmation dialog. Cancel or Escape returns to the selections. Confirming publishes their references in the shared Portal database in one transaction. The history shows the publication time and the pinned revisions. An unconfirmed response offers Check publication by reference, Retry publication with the original command and ID, or Prepare another publication. If Portal committed and Admin failed, the read-only check leaves Retry available. The same command [recovers the staff action](audit.md#recover-a-publication-after-an-admin-commit-failure) before confirming the existing publication. A rejected command keeps the previous publication in force.
 
 ### Agreement recipient acceptance
 

@@ -52,7 +52,7 @@ The managed development launcher loads fictional records into migrated loopback 
 
 ## Publication recovery
 
-Admin commits the publication directly in Portal with references to immutable revisions. A failed transaction leaves the prior publication readable. Retry the same command after recovery. A successful retry of a committed command returns its original result. Admin’s separate action log and Portal’s row history share request attribution. Portal row history commits with the shared record.
+Admin commits the publication and its row history in Portal before committing the staff action in Admin. A failed Portal transaction leaves the prior publication readable. If only Admin fails, retry the same command to [restore the missing staff action](audit.md#publication-evidence-and-limits) and return the original result. Apply [Admin migration 011](../admin/server/database/migrations/011_publication_audit.sql) and configure `ADMIN_PORTAL_AUDIT_DATABASE_URL` for recovery. Keep the audit reader separate from the publisher.
 
 Apply [direct publication](../portal/server/database/migrations/014_direct_publication.sql) before starting either app. Admin reads the ID and name columns of Portal’s organization table through `business.publication_organizations`. The migration drops separate organization mappings, preserves retired publication states and pins submissions to their original publication under a composite foreign key. It leaves submitted evidence unchanged.
 

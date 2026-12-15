@@ -17,6 +17,27 @@ BEGIN;
 SET LOCAL ROLE admin_runtime;
 INSERT INTO public.admin_agency (id, name_en, name_fr, acronym)
 VALUES ('ownership-check', 'Example', 'Exemple', 'EX');
+INSERT INTO public.admin_access_audit (agency_id, action, target_id, actor_id) VALUES
+  ('ownership-check', 'publication.record', 'test', 'first'),
+  ('another-agency', 'publication.record', 'test', 'second'),
+  ('ownership-check', 'publication.distribute', 'test', 'first'),
+  ('ownership-check', 'opportunity.save', 'test', 'first'),
+  ('ownership-check', 'opportunity.save', 'test', 'first');
+DO $$
+DECLARE
+  publication_action text;
+BEGIN
+  FOREACH publication_action IN ARRAY ARRAY['publication.record', 'publication.distribute'] LOOP
+    BEGIN
+      INSERT INTO public.admin_access_audit (agency_id, action, target_id, actor_id)
+      VALUES ('ownership-check', publication_action, 'test', 'second');
+      RAISE EXCEPTION 'Duplicate staff action accepted for %', publication_action;
+    EXCEPTION WHEN unique_violation THEN
+      NULL;
+    END;
+  END LOOP;
+END;
+$$;
 INSERT INTO business.agency_fiscal_years (agency_id, year, label, starts_on)
 VALUES ('ownership-check', 2026, 'Private label', '2026-04-01');
 UPDATE business.agency_fiscal_years SET year = year WHERE agency_id = 'ownership-check';

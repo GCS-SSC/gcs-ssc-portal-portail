@@ -36,11 +36,6 @@ export async function seedPublication(db: SeedDatabase, { agencyId, publicationI
     ...(context.kind === 'opportunity' && { applicationRevision: 1, intakePaused: false }),
     bundles: pins,
   }
-  const request = {
-    ...(context.kind === 'opportunity' ? { applicationRevision: 1 } : { expectedHead: null }),
-    publicationId, organizationId, contextId, contextRevision: 1,
-    bundles: bundles.map(({ subject, forms }) => ({ subject, forms: forms.map(({ formId, revision }) => ({ formId, revision })) })),
-  }
-  await sql`INSERT INTO business.publications (agency_id, id, organization_id, context_id, payload, request)
-    VALUES (${agencyId}, ${publicationId}, ${organizationId}, ${contextId}, ${JSON.stringify(payload)}, ${JSON.stringify(request)})`.execute(db)
+  await sql`INSERT INTO business.publications (agency_id, id, organization_id, context_id, payload)
+    VALUES (${agencyId}, ${publicationId}, ${organizationId}, ${contextId}, ${JSON.stringify(payload)})`.execute(db)
 }
