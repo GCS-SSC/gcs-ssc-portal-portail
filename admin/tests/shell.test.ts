@@ -26,6 +26,16 @@ describe('Administration shell boundaries', () => {
     expect(fundingPage({ record: 'reference' })).toBe('detail')
     expect(fundingPage({ record: 'reference', view: 'catalogue' })).toBe('detail')
   })
+  test('budget links distinguish an omitted or unavailable reference from a malformed selection', () => {
+    const record = routeRecordId('record', '1304')
+    const reference = routeRecordId('record', '1400')
+    const route = { record, section: 'budget' }
+    expect(fundingPage(route)).toBe('detail')
+    expect(fundingPage({ ...route, budget: reference })).toBe('detail')
+    for (const budget of [null, '', '1400', 'R-!', routeRecordId('fiscalYear', '1400'), [reference, reference], [reference, '']]) {
+      expect(fundingPage({ ...route, budget })).toBe('invalid')
+    }
+  })
   test('agency configuration retains the selected agency across languages', () => {
     const agency = routeRecordId('agency', '1301')
     const french = localePathFor('/configuration/agency?agency=1301', 'fr')

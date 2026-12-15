@@ -2,19 +2,21 @@ import { readApiError } from 'gcs-common-api-errors'
 import { defineEventHandler, getQuery, getRequestURL, setResponseHeader, setResponseStatus } from 'h3'
 import { readRouteId } from 'portal-portail-record-ids'
 import { hasFundingPage } from '../../app/domain/agencyFunding'
+import { isInvalidBudgetReference } from '../../app/domain/budgetSetup'
 import { requireAdminAccess } from '../auth/access'
 import { portalPublisher } from '../database/portal'
 
 export default defineEventHandler(async event => {
   if (event.method !== 'GET' && event.method !== 'HEAD') return
   const { pathname } = getRequestURL(event)
-  if (pathname !== '/en/funding' && pathname !== '/fr/financement') return
+  if (!/^\/(en\/funding|fr\/financement)\/?$/.test(pathname)) return
   const query = getQuery(event)
-  if (query.record === undefined) return
+  const invalidBudget = isInvalidBudgetReference(query.budget)
+  if (query.record === undefined && !invalidBudget) return
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const agencyId = readRouteId('agency', query.agency)
   const recordId = readRouteId('record', query.record)
-  if (typeof agencyId !== 'string' || !agencyId || typeof recordId !== 'string' || !recordId) {
+  if (invalidBudget || typeof agencyId !== 'string' || !agencyId || typeof recordId !== 'string' || !recordId) {
     setResponseStatus(event, 404)
     return
   }

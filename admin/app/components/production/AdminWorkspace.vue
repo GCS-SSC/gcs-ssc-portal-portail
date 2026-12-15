@@ -105,6 +105,11 @@ const fundingView = computed(() => props.section === 'funding' ? fundingPage(rou
       <NuxtLink :to="localePath('/home')">{{ copy.chooseAgencyOnHome }}</NuxtLink>
     </template>
   </template>
+  <template v-else-if="fundingView === 'invalid'">
+    <DemoPageHeading :title="fundingCopy[locale].notFound" />
+    <NuxtLink v-if="agency" :to="agencyDestination('/funding')">{{ fundingCopy[locale].catalogue }}</NuxtLink>
+    <NuxtLink v-else :to="localePath('/home')">{{ t('home') }}</NuxtLink>
+  </template>
   <template v-else-if="fundingView === 'workspace' && agency">
     <DemoPageHeading :title="agency.name[locale]" />
     <div class="funding-tasks">

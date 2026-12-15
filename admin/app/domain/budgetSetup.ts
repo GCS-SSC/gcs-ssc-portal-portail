@@ -4,6 +4,10 @@ import type { LocationQuery } from 'vue-router'
 import type { AgencyFiscalYear } from './agencyFiscalYears'
 import type { FundingRecord } from './agencyFunding'
 
+export function isInvalidBudgetReference(value: unknown) {
+  return value !== undefined && (typeof value !== 'string' || !readRouteId('record', value))
+}
+
 export function budgetYearOptions(years: readonly AgencyFiscalYear[] | undefined, budgets: readonly Pick<FundingRecord, 'fiscalYear'>[]) {
   if (!years) return
   const used = new Set(budgets.map(item => item.fiscalYear))
@@ -38,7 +42,7 @@ export function budgetReturnQuery(state: unknown, scope: SetupScope) {
   const source = setupHistory.safeParse(state).data?.budgetOrigin
   if (!source || readRouteId('agency', source.agency) !== scope.agencyId
     || readRouteId('stream', source.stream) !== scope.streamId || !readRouteId('record', source.record)
-    || (source.budget !== undefined && !readRouteId('record', source.budget))) return
+    || isInvalidBudgetReference(source.budget)) return
   return { agency: source.agency, record: source.record, section: 'budget',
     ...(source.budget && { budget: source.budget }), ...catalogueFilters.parse(source) }
 }
