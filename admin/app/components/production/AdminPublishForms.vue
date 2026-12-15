@@ -189,72 +189,74 @@ watch(() => props.publications, () => {
   </gcds-details>
   <h2>{{ fiscalYears.length ? copy.publishAgreement : copy.publish }}</h2>
   <p v-if="!organizations.length">{{ copy.noOrganizations }}</p>
-  <form v-else class="production-form" novalidate :aria-busy="busy" :inert="locked" @submit.prevent.stop="recipient && canReview && !locked && publishDialog?.showModal()">
-    <AdminPublicationRecipient :organizations="organizations" :model-value="organizationId" :disabled="locked" :inert="locked"
+  <div v-else class="production-form" :aria-busy="busy" :inert="locked">
+    <AdminPublicationRecipient :organizations="organizations" :model-value="organizationId" :disabled="locked"
       @update:model-value="selectRecipient" />
-    <fieldset v-if="fiscalYears.length || unresolved.length" :key="organizationId">
-      <legend>{{ copy.financialWorkflows }}</legend>
-      <gcds-select v-for="item in financialSubjects" :key="item" :select-id="'publication-year-' + item"
-        :name="'publication-year-' + item" :label="copy[item]" validate-on="other" :lang="locale"
-        :default-value="unavailableYear(item)"
-        :value="selectedYears[item] === '' ? 'disabled' : selectedYears[item] ?? ''"
-        :disabled="!recipient || locked" @gcdsChange="selectYear(item, $event)">
-        <option value="disabled">{{ copy.disabledWorkflow }}</option>
-        <option v-for="year in fiscalYears" :key="year.fiscalYearId" :value="year.fiscalYearId">
-          {{ year.balance.periodStart }} · {{ year.balance.currency }}
+    <form novalidate @submit.prevent.stop="recipient && canReview && !locked && publishDialog?.showModal()">
+      <fieldset v-if="fiscalYears.length || unresolved.length" :key="organizationId">
+        <legend>{{ copy.financialWorkflows }}</legend>
+        <gcds-select v-for="item in financialSubjects" :key="item" :select-id="'publication-year-' + item"
+          :name="'publication-year-' + item" :label="copy[item]" validate-on="other" :lang="locale"
+          :default-value="unavailableYear(item)"
+          :value="selectedYears[item] === '' ? 'disabled' : selectedYears[item] ?? ''"
+          :disabled="!recipient || locked" @gcdsChange="selectYear(item, $event)">
+          <option value="disabled">{{ copy.disabledWorkflow }}</option>
+          <option v-for="year in fiscalYears" :key="year.fiscalYearId" :value="year.fiscalYearId">
+            {{ year.balance.periodStart }} · {{ year.balance.currency }}
+          </option>
+        </gcds-select>
+        <gcds-select v-if="selectedYears.forecast" select-id="publication-forecast-cadence" name="publication-forecast-cadence"
+          :label="copy.forecastCadence" :lang="locale" :value="forecastCadence"
+          :disabled="locked" validate-on="other" @gcdsChange="setForecastCadence">
+          <option value="monthly">{{ copy.monthlyCadence }}</option>
+          <option value="quarterly">{{ copy.quarterlyCadence }}</option>
+        </gcds-select>
+        <p v-for="item in unresolved" :key="item" role="alert">{{ copy[item] }} · {{ copy.resolveYear }}</p>
+      </fieldset>
+      <gcds-select v-if="subjects.length > 1" select-id="publication-subject" name="publication-subject" :label="copy.kind"
+        validate-on="other" :lang="locale" :value="subject" :disabled="locked" @gcdsChange="chooseSubject">
+        <option v-for="item in subjects" :key="item" :value="item">{{ copy[item] }}</option>
+      </gcds-select>
+      <gcds-select select-id="publication-form" name="publication-form" :label="financialSubject ? copy.optionalQuestionnaire : copy.selectForm"
+        validate-on="other" :lang="locale" :value="formId" :disabled="locked" @gcdsChange="formId = adminInput($event)">
+        <option value="">{{ copy.choose }}</option>
+        <option v-for="form in compatibleForms" :key="form.formId" :value="form.formId">
+          {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
         </option>
       </gcds-select>
-      <gcds-select v-if="selectedYears.forecast" select-id="publication-forecast-cadence" name="publication-forecast-cadence"
-        :label="copy.forecastCadence" :lang="locale" :value="forecastCadence"
-        :disabled="locked" validate-on="other" @gcdsChange="setForecastCadence">
-        <option value="monthly">{{ copy.monthlyCadence }}</option>
-        <option value="quarterly">{{ copy.quarterlyCadence }}</option>
-      </gcds-select>
-      <p v-for="item in unresolved" :key="item" role="alert">{{ copy[item] }} · {{ copy.resolveYear }}</p>
-    </fieldset>
-    <gcds-select v-if="subjects.length > 1" select-id="publication-subject" name="publication-subject" :label="copy.kind"
-      validate-on="other" :lang="locale" :value="subject" :disabled="locked" @gcdsChange="chooseSubject">
-      <option v-for="item in subjects" :key="item" :value="item">{{ copy[item] }}</option>
-    </gcds-select>
-    <gcds-select select-id="publication-form" name="publication-form" :label="financialSubject ? copy.optionalQuestionnaire : copy.selectForm"
-      validate-on="other" :lang="locale" :value="formId" :disabled="locked" @gcdsChange="formId = adminInput($event)">
-      <option value="">{{ copy.choose }}</option>
-      <option v-for="form in compatibleForms" :key="form.formId" :value="form.formId">
-        {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
-      </option>
-    </gcds-select>
-    <NuxtLink v-if="formId && !attempt" :to="editorPath(formId)">{{ copy.editSelectedForm }}</NuxtLink>
-    <div><gcds-button type="button" button-role="secondary" :lang="locale" :disabled="!recipient || !formId || pins[subject].length >= pinLimit || locked"
-      @gcdsClick="add">{{ financialSubject ? copy.addQuestionnaire : copy.pinForm }}</gcds-button></div>
-    <div v-for="item in subjects" :key="item">
-      <template v-if="pins[item].length">
-        <h3>{{ subjects.length > 1 ? copy[item] : copy.pinnedForms }}</h3>
-        <ol class="production-records">
-          <li v-for="(form, index) in pins[item]" :key="form.formId">
-            {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
-            <gcds-select v-if="item === 'claim' || item === 'forecast'" :select-id="'placement-' + item + '-' + form.formId"
-              :name="'placement-' + item + '-' + form.formId" :label="copy.questionnairePlacement.replace('{title}', form.definition.title[locale])"
-              validate-on="other" :lang="locale" :value="form.beforeAmounts ? 'before' : 'after'" :disabled="locked"
-              @gcdsChange="setPlacement(item, form.formId, $event)">
-              <option value="before">{{ copy.beforeAmounts }}</option>
-              <option value="after">{{ copy.afterAmounts }}</option>
-            </gcds-select>
-            <div class="production-actions">
-              <gcds-button v-if="canMove(item, index, -1)" size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
-                @gcdsClick="updatePin(item, index, -1)">{{ copy.up }} · {{ form.definition.title[locale] }}</gcds-button>
-              <gcds-button v-if="canMove(item, index, 1)" size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
-                @gcdsClick="updatePin(item, index, 1)">{{ copy.down }} · {{ form.definition.title[locale] }}</gcds-button>
-              <gcds-button size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
-                @gcdsClick="updatePin(item, index)">{{ copy.remove }} · {{ form.definition.title[locale] }}</gcds-button>
-            </div>
-          </li>
-        </ol>
-      </template>
-    </div>
-    <p v-if="pins[subject].length >= pinLimit">{{ copy.countLimit }}</p>
-    <p v-if="!canReview">{{ copy.emptyPins }}</p>
-    <div v-if="!attempt"><gcds-button type="submit" :lang="locale" :disabled="!recipient || !canReview || busy">{{ publishLabel }}</gcds-button></div>
-  </form>
+      <NuxtLink v-if="formId && !attempt" :to="editorPath(formId)">{{ copy.editSelectedForm }}</NuxtLink>
+      <div><gcds-button type="button" button-role="secondary" :lang="locale" :disabled="!recipient || !formId || pins[subject].length >= pinLimit || locked"
+        @gcdsClick="add">{{ financialSubject ? copy.addQuestionnaire : copy.pinForm }}</gcds-button></div>
+      <div v-for="item in subjects" :key="item">
+        <template v-if="pins[item].length">
+          <h3>{{ subjects.length > 1 ? copy[item] : copy.pinnedForms }}</h3>
+          <ol class="production-records">
+            <li v-for="(form, index) in pins[item]" :key="form.formId">
+              {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
+              <gcds-select v-if="item === 'claim' || item === 'forecast'" :select-id="'placement-' + item + '-' + form.formId"
+                :name="'placement-' + item + '-' + form.formId" :label="copy.questionnairePlacement.replace('{title}', form.definition.title[locale])"
+                validate-on="other" :lang="locale" :value="form.beforeAmounts ? 'before' : 'after'" :disabled="locked"
+                @gcdsChange="setPlacement(item, form.formId, $event)">
+                <option value="before">{{ copy.beforeAmounts }}</option>
+                <option value="after">{{ copy.afterAmounts }}</option>
+              </gcds-select>
+              <div class="production-actions">
+                <gcds-button v-if="canMove(item, index, -1)" size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
+                  @gcdsClick="updatePin(item, index, -1)">{{ copy.up }} · {{ form.definition.title[locale] }}</gcds-button>
+                <gcds-button v-if="canMove(item, index, 1)" size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
+                  @gcdsClick="updatePin(item, index, 1)">{{ copy.down }} · {{ form.definition.title[locale] }}</gcds-button>
+                <gcds-button size="small" type="button" button-role="secondary" :lang="locale" :disabled="locked"
+                  @gcdsClick="updatePin(item, index)">{{ copy.remove }} · {{ form.definition.title[locale] }}</gcds-button>
+              </div>
+            </li>
+          </ol>
+        </template>
+      </div>
+      <p v-if="pins[subject].length >= pinLimit">{{ copy.countLimit }}</p>
+      <p v-if="!canReview">{{ copy.emptyPins }}</p>
+      <div v-if="!attempt"><gcds-button type="submit" :lang="locale" :disabled="!recipient || !canReview || busy">{{ publishLabel }}</gcds-button></div>
+    </form>
+  </div>
   <AdminRequestError :code="failure" />
   <gcds-button v-if="failure === 'conflict' && ready" button-role="secondary" :lang="locale" @gcdsClick="emit('refresh')">{{ copy.reload }}</gcds-button>
   <div v-else-if="attempt" :aria-busy="busy">
@@ -317,5 +319,6 @@ watch(() => props.publications, () => {
 </template>
 
 <style scoped>
+form { display: grid; grid-template-columns: inherit; gap: inherit; }
 gcds-details { display: block; margin-block-start: var(--gcds-spacing-200); }
 </style>

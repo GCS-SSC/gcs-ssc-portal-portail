@@ -48,7 +48,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await expect(page).toHaveURL(url => ['agency', 'context'].every(key =>
     /^[GX]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get(key) ?? '')))
   await page.locator('gcds-select #publication-organization').selectOption('1305')
-  await expect(page.locator('form.production-form ol')).toContainText('Project progress report · Revision 1')
+  await expect(page.locator('.production-form ol')).toContainText('Project progress report · Revision 1')
   const publish = page.getByRole('button', { name: 'Publish bundle', exact: true })
   await publish.click()
   const dialog = page.getByRole('dialog', { name: 'Publish these form revisions?' })
@@ -67,6 +67,8 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await dialog.getByRole('button', { name: 'Publish bundle', exact: true }).click()
   const retry = page.getByRole('button', { name: 'Retry publication', exact: true })
   await expect(retry).toBeVisible()
+  await expect(page.locator('select#publication-organization')).toBeDisabled()
+  await expect(page.locator('select#publication-organization')).toHaveValue('1305')
   const lostResponse = page.waitForResponse(response => response.url() === endpoint && response.status() === 503)
   await retry.press('Enter')
   await lostResponse
@@ -98,7 +100,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await next.press('Enter')
   expect(attempts).toHaveLength(2)
   await expect(page.locator('gcds-select #publication-organization')).toHaveValue('')
-  await expect(page.locator('form.production-form ol')).toHaveCount(0)
+  await expect(page.locator('.production-form ol')).toHaveCount(0)
   await expect(publish).toBeDisabled()
 
   const portal = await browser.newPage()

@@ -20,10 +20,12 @@ function filter(event: Event) {
 </script>
 
 <template>
-  <div class="recipient">
-    <gcds-input v-if="organizations.length > 25" input-id="publication-search" name="publication-search"
-      :label="copy.searchOrganizations" :lang="locale" :value="search" :disabled="disabled" @gcdsInput="filter" />
-    <gcds-select :key="search" select-id="publication-organization" name="publication-organization" required
+  <div class="recipient" :inert="disabled">
+    <form v-if="organizations.length > 25" role="search" :aria-label="copy.searchOrganizations" novalidate @submit.prevent.stop>
+      <gcds-input input-id="publication-search" name="publication-search" validate-on="other"
+        :label="copy.searchOrganizations" :lang="locale" :value="search" :disabled="disabled" @gcdsInput="filter" />
+    </form>
+    <gcds-select :key="search" select-id="publication-organization" name="publication-organization" :required="!disabled && options.length > 0"
       :label="copy.selectOrganization" :lang="locale" :value="selected" :disabled="disabled || !options.length"
       validate-on="other" @gcdsChange="selected = adminInput($event)">
       <option value="">{{ copy.choose }}</option>

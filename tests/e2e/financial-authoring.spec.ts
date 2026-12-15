@@ -173,7 +173,7 @@ for (const locale of ['en', 'fr'] as const) {
       const addForm = button(page, french ? 'Ajouter une version de formulaire' : 'Add form revision')
       await expect(addForm).toBeEnabled()
       await addForm.press('Enter')
-      const pins = page.locator('form.production-form ol li')
+      const pins = page.locator('.production-form ol li')
       await expect(pins).toHaveCount(1)
       const year = page.locator('select#publication-year-' + subject)
       await year.press('End')

@@ -91,7 +91,7 @@ for (const locale of ['en', 'fr'] as const) {
       }), locale))
       const recipient = page.locator('select#publication-organization')
       const search = page.locator('input#publication-search')
-      const form = page.locator('form.production-form').filter({ has: recipient })
+      const form = page.locator('.production-form').filter({ has: recipient })
       const chooser = page.locator('select#publication-form')
       const subject = page.locator('select#publication-subject')
       const year = page.locator('select#publication-year-forecast')

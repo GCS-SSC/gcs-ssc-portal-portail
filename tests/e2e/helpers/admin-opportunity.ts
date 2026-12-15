@@ -210,6 +210,8 @@ export async function publishListing(page: Page, context: string) {
   await action(page, 'Confirm and publish').click()
   const command = (await first).postDataJSON()
   await expect(action(page, 'Check publication')).toBeVisible()
+  await expect(recipient).toBeDisabled()
+  await expect(recipient).toHaveValue('1305')
   const retry = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === endpoint)
   await action(page, 'Retry publication').click()
   const response = await retry
