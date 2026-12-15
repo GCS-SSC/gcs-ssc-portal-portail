@@ -77,3 +77,17 @@ test('failed preparation can be retried and editing a saved record retains its I
   expect(changed.body).toEqual({ expectedRevision: 1, records: [{ ...body.records[0], title: edit.fields.title }] })
   expect(await options.allocateId()).toBe('2002')
 })
+
+for (const kind of ['lineItem', 'streamCategory', 'streamLineItem'] as const) {
+  test('editing a deleted ' + kind + ' conflicts without preparing an unchanged catalogue', async () => {
+    const target = manualFundingRecords.find(item => item.kind === kind)!
+    const options = source(manualFundingRecords.filter(item => item.id !== target.id && item.parentId !== target.id))
+    const edit = fundingSave({
+      agencyId: '1200', kind, id: target.id, parentId: target.parentId,
+      fields: { title: { en: 'New name', fr: 'Nouveau nom' }, amountCents: target.amountCents },
+    })
+    await expect(edit.prepare(options)).rejects.toMatchObject({ status: 409 })
+    expect(edit.recordId).toBeUndefined()
+    expect(await options.allocateId()).toBe('2001')
+  })
+}

@@ -356,3 +356,94 @@ for (const exit of ['save', 'cancel']) {
     checkErrors()
   })
 }
+
+async function agreementCatalogue(page: Page) {
+  const workspace = await agency(page)
+  const { allocate, catalogue, api, headers, funding } = workspace
+  const program = await allocate()
+  const stream = await allocate()
+  const agreement = await allocate()
+  const title = { en: 'Home repairs', fr: 'Réparations' }
+  const records = [
+    { id: program, kind: 'program', parentId: null, title, description: title, amountCents: null },
+    { id: stream, kind: 'stream', parentId: program, title, amountCents: null },
+    { id: agreement, kind: 'agreement', parentId: stream, title, amountCents: null },
+  ]
+  await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 0, records } })).toBeOK()
+  const year = { year: 2028, label: '2028–29', periodStart: '2028-04' }
+  await expect(await page.request.post(api + '/fiscal-years', { headers, data: year })).toBeOK()
+  const budgetUrl = funding + '&record=' + routeRecordId('record', agreement) + '&section=budget'
+  const costsUrl = funding + '&record=' + routeRecordId('record', stream) + '&section=cost-categories'
+  return { ...workspace, stream, agreement, records, budgetUrl, costsUrl, year }
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test('concurrent deletion conflicts with edits to budget lines and stream costs in ' + locale, async ({ page }) => {
+    const fr = locale === 'fr'
+    await page.setViewportSize({ width: fr ? 375 : 1280, height: 900 })
+    const { allocate, catalogue, headers, read, records, stream, agreement, budgetUrl, costsUrl } = await agreementCatalogue(page)
+    const budget = await allocate()
+    const category = await allocate()
+    const group = await allocate()
+    const title = { en: 'Equipment', fr: 'Équipement' }
+    const line = { id: await allocate(), kind: 'lineItem', parentId: group, title: { en: 'Saw', fr: 'Scie' }, amountCents: 1250 }
+    const cost = { id: await allocate(), kind: 'streamCategory', parentId: stream, title: { en: 'Labour', fr: 'Travail' }, amountCents: null }
+    const item = { id: await allocate(), kind: 'streamLineItem', parentId: cost.id, title: { en: 'Setup', fr: 'Montage' }, amountCents: null }
+    const initial = [
+      ...records, { id: budget, kind: 'budget', parentId: agreement, title, amountCents: null, fiscalYear: 2028 },
+      { id: category, kind: 'streamCategory', parentId: stream, title, amountCents: null },
+      { id: group, kind: 'category', parentId: budget, title, amountCents: null, streamCategoryId: category },
+      line, cost, item,
+    ]
+    await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 1, records: initial } })).toBeOK()
+    const errors = monitor(page)
+    const mutations: string[] = []
+    page.on('request', request => {
+      if (request.method() !== 'GET' && /\/(catalogue|record-ids)$/.test(request.url())) mutations.push(request.url())
+    })
+    for (const target of [line, item, cost]) {
+      const inline = target === line
+      await page.goto(pageUrl(inline ? budgetUrl : costsUrl, locale))
+      const action = inline ? fr ? 'Modifier le dossier' : 'Edit record' : fr ? 'Modifier' : 'Edit'
+      const opener = button(page, action + ' · ' + target.title[locale])
+      await opener.press('Enter')
+      await titles(page, 'Revised', 'Révisé')
+      const before = await read()
+      const remaining = before.records.filter(record => record.id !== target.id)
+      await expect(await page.request.put(catalogue, {
+        headers, data: { expectedRevision: before.revision, records: remaining },
+      })).toBeOK()
+      const save = button(page, fr ? 'Enregistrer le dossier' : 'Save record')
+      const reload = button(page, fr ? 'Recharger le catalogue' : 'Reload catalogue')
+      const cancel = button(page, fr ? 'Annuler' : 'Cancel')
+      await save.press('Enter')
+      await expect(page.getByRole('alert')).toContainText(fr ? /rechargez le catalogue/i : /reload the catalogue/i)
+      await expect(page.locator('gcds-input input#funding-title-fr')).toHaveValue('Révisé')
+      await expect(cancel).toBeEnabled()
+      if (inline && fr) {
+        await reload.press('Enter')
+        await expect(opener).toHaveCount(0)
+        await expect(page.getByRole('alert')).toHaveCount(0)
+        await expect(page.locator('gcds-input input#funding-title-en')).toHaveValue('Revised')
+        await save.press('Enter')
+        await expect(page.getByRole('alert')).toContainText('Rechargez le catalogue')
+        await expect(cancel).toBeEnabled()
+        await cancel.press('Enter')
+        await expect(page.locator('#agreement-budget-heading')).toBeFocused()
+      } else {
+        if (inline || fr) await cancel.press('Enter')
+        else await page.keyboard.press('Escape')
+        await expect(opener).toBeFocused()
+        await reload.press('Enter')
+        await expect(reload).toHaveCount(0)
+        await expect(opener).toHaveCount(0)
+      }
+      await page.reload()
+      await expect(page.getByRole('heading', { level: 1, name: fr ? 'Réparations' : 'Home repairs' })).toBeVisible()
+      await expect(opener).toHaveCount(0)
+      expect(await read()).toEqual({ revision: before.revision + 1, records: remaining })
+      expect(mutations).toEqual([])
+    }
+    expect(errors).toEqual([])
+  })
+}

@@ -6,8 +6,15 @@ type CatalogueSource = {
   allocateId: () => Promise<string>
 }
 
+class FundingEditConflict extends Error {
+  readonly status = 409
+}
+
 async function prepareRecord(input: SaveFunding, { expectedRevision, loadRecords, allocateId }: CatalogueSource) {
   const records = await loadRecords()
+  if (input.id !== null && !records.some(item => item.id === input.id && item.kind === input.kind && item.parentId === input.parentId)) {
+    throw new FundingEditConflict('Catalogue edit target changed')
+  }
   let parentId = input.parentId
   const additions: FundingRecord[] = []
   if (input.budgetCategory) {

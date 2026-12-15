@@ -384,10 +384,11 @@ async function restoreRowFocus(trigger: HTMLElement, kind: FundingKind, page: nu
 function closeEditor(restoreFocus = true) {
   if (pending.value) return
   editor.value?.close()
+  const fallback = inlineBudget.value ? budgetHeading.value : null
   draft.value = null
   inlineBudget.value = false
   setDirty(false)
-  if (restoreFocus && opener?.isConnected) (opener.shadowRoot?.querySelector('button') ?? opener).focus()
+  if (restoreFocus) (opener?.isConnected ? opener.shadowRoot?.querySelector('button') ?? opener : fallback)?.focus()
   opener = null
 }
 
