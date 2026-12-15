@@ -5,7 +5,8 @@ import AdminFundingFolders from './AdminFundingFolders.vue'
 import AdminManualContext from './AdminManualContext.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { fundingCatalogue, fundingCatalogueBrowse, fundingCatalogueView } from '~/domain/agencyFunding'
-import type { FundingCatalogueView, FundingRecord, SaveFunding } from '~/domain/agencyFunding'
+import type { FundingCatalogueView, FundingRecord } from '~/domain/agencyFunding'
+import type { FundingSaveAttempt } from '~/domain/fundingSave'
 import { agencyBusinessPath, currentPublications } from '~/domain/production'
 import type { AgencyEntry, AgencyRecords, ContextRevision } from '~/domain/production'
 import { fundingCopy } from '~/locales/funding'
@@ -66,44 +67,35 @@ async function reload() {
   }
 }
 
-async function writeCatalogue(update: (records: FundingRecord[]) => Promise<FundingRecord[]> | FundingRecord[]) {
-  if (!catalogue.value || loading.value || !props.writable) return false
+async function writeCatalogue(prepare: FundingSaveAttempt['prepare']) {
+  if (!catalogue.value || loading.value || !props.writable) return null
   const expectedRevision = catalogue.value.revision
-  const snapshot = await write.run(async () => {
-    const { records } = await adminRequest(path.value, fundingCatalogue)
-    return adminRequest(path.value, fundingCatalogue, {
-      method: 'PUT', body: { expectedRevision, records: await update(records) },
+  const request = loadNumber
+  const result = await write.run(async () => {
+    const { id, body } = await prepare({
+      expectedRevision,
+      loadRecords: async () => (await adminRequest(path.value, fundingCatalogue)).records,
+      allocateId: () => allocateAdminRecordId(props.agency.id),
     })
+    const snapshot = await adminRequest(path.value, fundingCatalogue, { method: 'PUT', body })
+    return { id, snapshot }
   })
-  if (!snapshot) return false
-  catalogue.value = fundingCatalogueView(snapshot, selectedRecord.value)
-  return true
+  if (!result || request !== loadNumber) return null
+  catalogue.value = fundingCatalogueView(result.snapshot, selectedRecord.value)
+  return result.id
 }
 
-async function save(input: SaveFunding) {
-  if (input.agencyId !== props.agency.id) return null
-  let id = input.id
-  const saved = await writeCatalogue(async records => {
-    let parentId = input.parentId
-    const addedCategories: FundingRecord[] = []
-    if (input.budgetCategory) {
-      const { budgetId, streamCategoryId } = input.budgetCategory
-      const source = records.find(item => item.id === streamCategoryId && item.kind === 'streamCategory')
-      if (source) {
-        const existing = records.find(item => item.kind === 'category' && item.parentId === budgetId && item.streamCategoryId === source.id)
-        parentId = existing?.id ?? await allocateAdminRecordId(props.agency.id)
-        if (!existing) addedCategories.push({ id: parentId, kind: 'category', parentId: budgetId, streamCategoryId, title: source.title, amountCents: null })
-      }
-    }
-    const record = { ...input.fields, id: id ?? await allocateAdminRecordId(props.agency.id), kind: input.kind, parentId }
-    id = record.id
-    return input.id === null ? [...records, ...addedCategories, record] : records.map(item => item.id === record.id ? record : item)
-  })
-  return saved ? id : null
+async function save(attempt: FundingSaveAttempt) {
+  if (attempt.agencyId !== props.agency.id) return null
+  return writeCatalogue(attempt.prepare)
 }
 
-function deleteRecord(id: string) {
-  return writeCatalogue(records => records.filter(item => item.id !== id))
+async function deleteRecord(id: string) {
+  const removed = await writeCatalogue(async ({ expectedRevision, loadRecords }) => {
+    const records = (await loadRecords()).filter(item => item.id !== id)
+    return { id, body: { expectedRevision, records } }
+  })
+  return removed !== null
 }
 
 function contextFor(id: string) {
@@ -189,8 +181,8 @@ onBeforeUnmount(() => { loadNumber += 1 })
       <p v-if="writable"><NuxtLink :to="localePath('/forms?agency=' + agency.id + '&view=other')">{{ copy.otherFormsWork }}</NuxtLink></p>
       <WorkspaceTable :locale="locale" :caption="copy.agreementPublishedForms" :columns="formColumns" :rows="publishedForms" />
     </template>
-    <template #save-error>
-      <p v-if="write.failure.value === 'conflict'" role="alert">{{ funding.reloadConflict }}</p>
+    <template #save-error="{ inline }">
+      <p v-if="write.failure.value === 'conflict'" role="alert">{{ inline ? funding.reloadInlineConflict : funding.reloadConflict }}</p>
       <AdminRequestError v-else :code="write.failure.value ?? 'unavailable'" />
     </template>
   </FundingEditor>

@@ -8,7 +8,9 @@ import FundingResults from './FundingResults.vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { catalogueKinds, hasFundingPage, isAgreementOutcome, parseFundingAmount } from '~/domain/agencyFunding'
 import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
-import type { FundingKind, FundingRecord, SaveFunding } from '~/domain/agencyFunding'
+import type { FundingKind, FundingRecord } from '~/domain/agencyFunding'
+import { fundingSave } from '~/domain/fundingSave'
+import type { FundingSaveAttempt } from '~/domain/fundingSave'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
 
@@ -20,7 +22,7 @@ const props = defineProps<{
   loading: boolean
   budgetedCategoryIds: readonly string[]
   deleteRecord: (id: string) => Promise<boolean>
-  save: (input: SaveFunding) => string | null | Promise<string | null>
+  save: (attempt: FundingSaveAttempt) => Promise<string | null>
 }>()
 const route = useRoute()
 const { locale, localePath, t } = useLocale()
@@ -208,6 +210,7 @@ const titleInput = useTemplateRef<HTMLElement>('titleInput')
 const discard = useTemplateRef<HTMLDialogElement>('discard')
 const article = useTemplateRef<HTMLElement>('article')
 const dirty = ref(false)
+let pendingCreate: FundingSaveAttempt | undefined
 let decideDiscard: ((accepted: boolean) => void) | undefined
 const recordHeading = useTemplateRef<HTMLElement>('recordHeading')
 let opener: HTMLElement | null = null
@@ -258,6 +261,11 @@ async function openEditor(event: Event, kind: FundingKind, options: {
   if (!agency || !props.editable || pending.value) return
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   if (inlineBudget.value && !await confirmDiscard()) return
+  if (inline && budget.value && budgetId.value !== budget.value.id) {
+    const selected = budget.value.id
+    await navigateTo({ query: { ...route.query, budget: routeRecordId('record', selected) } }, { replace: true })
+    if (!trigger?.isConnected || budgetId.value !== selected || !props.editable) return
+  }
   opener = trigger
   inlineBudget.value = inline
   setDirty(false)
@@ -361,6 +369,7 @@ function closeEditor(restoreFocus = true) {
 }
 
 function setDirty(value: boolean) {
+  pendingCreate = undefined
   dirty.value = value
 }
 
@@ -410,17 +419,16 @@ async function submit() {
   const { agencyId, kind, id, parentId, title, amount, description, outcomeId, fiscalYear } = draft.value
   const editing = draft.value
   const rowPage = opener?.closest('gcds-table')?.paginationCurrentPage
-  const result = props.save({
+  const attempt = pendingCreate ?? fundingSave({
     agencyId, kind, id, parentId,
     budgetCategory: choosingBudgetParent && budget.value && parentId ? { budgetId: budget.value.id, streamCategoryId: parentId } : undefined,
     fields: { title, fiscalYear, description: kind === 'program' ? description : undefined, outcomeId: kind === 'activity' ? outcomeId : undefined, amountCents: kind === 'lineItem' ? parseFundingAmount(amount) : null },
   })
+  if (id === null) pendingCreate = attempt
+  pending.value = true
   let savedId: string | null
-  if (typeof result === 'object' && result !== null) {
-    pending.value = true
-    try { savedId = await result } finally { pending.value = false }
-    if (draft.value !== editing) return
-  } else savedId = result
+  try { savedId = await props.save(attempt) } finally { pending.value = false }
+  if (draft.value !== editing) return
   if (!savedId) {
     failed.value = true
     return
@@ -487,6 +495,12 @@ const streamSectionBody = useTemplateRef<HTMLElement>('streamSectionBody')
 watch(selectedPage, () => {
   if (recordWorkspace.value) streamSectionBody.value?.querySelector('h2')?.focus()
 }, { flush: 'post' })
+watch(() => props.records, () => {
+  if (pending.value) return
+  failed.value = false
+  if (pendingCreate?.recordId && byId.value.has(pendingCreate.recordId)) closeEditor(false)
+  pendingCreate = undefined
+})
 watch(() => props.loading, async loading => {
   if (loading) {
     const state = listKey.value && tableStates.get(listKey.value)
@@ -505,14 +519,14 @@ watch(() => props.loading, async loading => {
   <article ref="article" class="funding" tabindex="-1">
     <p v-if="!activeAgency">{{ copy.root }}</p>
     <p v-else-if="loading" role="status">{{ production.loading }}</p>
-    <template v-else>
+    <template v-if="activeAgency && (!loading || inlineBudget)">
       <p v-if="saved && selectedPage.kind !== 'streamCategory'" role="status">{{ copy.savedProduction }}</p>
       <template v-if="recordId !== undefined && !record">
         <DemoPageHeading :title="copy.notFound" />
         <NuxtLink :to="recordPath()">{{ copy.catalogue }}</NuxtLink>
       </template>
       <template v-else>
-        <div :class="{ 'stream-workspace': recordWorkspace }">
+        <div v-show="!loading" :class="{ 'stream-workspace': recordWorkspace }">
           <section v-if="record" class="record-heading" aria-labelledby="funding-record-title">
             <div id="funding-record-title" ref="recordHeading" tabindex="-1"><DemoPageHeading :title="record.title[locale]" /></div>
             <template v-if="record.kind === 'program'">
@@ -544,13 +558,13 @@ watch(() => props.loading, async loading => {
                 <div><dt>{{ copy.source }}</dt><dd>{{ source }}</dd></div>
               </dl>
               <p v-if="record.description">{{ record.description[locale] }}</p>
-              <form v-if="editable && draft" class="stream-profile-form" novalidate :aria-busy="pending || undefined" @submit.prevent="submit">
+              <form v-if="editable && draft" class="stream-profile-form" novalidate :inert="pending" :aria-busy="pending || undefined" @submit.prevent="submit">
                 <gcds-input v-for="language in (['en', 'fr'] as const)" :id="'funding-title-' + language" :key="language"
                   :input-id="'funding-title-' + language" :name="'funding-title-' + language"
                   :label="language === 'en' ? copy.english : copy.french" :value="draft.title[language]" :lang="locale"
                   :error-message="invalidTitle(language) ? copy.required : ''" maxlength="120" required :disabled="pending"
                   validate-on="other" @gcdsInput="update($event, language)" />
-                <slot v-if="failed" name="save-error"><p role="alert">{{ copy.failed }}</p></slot>
+                <slot v-if="failed" name="save-error" :inline="inlineBudget"><p role="alert">{{ copy.failed }}</p></slot>
                 <gcds-button type="submit" :lang="locale" :disabled="pending || !dirty">{{ copy.saveProduction }}</gcds-button>
               </form>
             </section>
@@ -639,7 +653,7 @@ watch(() => props.loading, async loading => {
 
       <dialog ref="editor" aria-labelledby="funding-editor-title" @cancel.prevent="cancelEditor">
         <Teleport :to="budgetEditor ?? 'body'" :disabled="!inlineBudget">
-          <form v-if="draft && !editingProfile" :class="{ 'budget-line-editor': inlineBudget }" novalidate :aria-busy="pending || undefined" @submit.prevent="submit">
+          <form v-if="draft && !editingProfile" :class="{ 'budget-line-editor': inlineBudget }" novalidate :inert="pending" :aria-busy="pending || undefined" @submit.prevent="submit">
             <component :is="inlineBudget ? 'h4' : 'h2'" id="funding-editor-title">{{ editorTitle }}</component>
             <gcds-select v-if="inlineBudget && draft.id === null" id="budget-line-parent" select-id="budget-line-parent" name="parentId"
               :label="copy.kinds.category" :value="draft.parentId ?? ''" :lang="locale"
@@ -673,7 +687,7 @@ watch(() => props.loading, async loading => {
               <option v-for="outcome in outcomes" :key="outcome.id" :value="outcome.id">{{ outcome.title[locale] }}</option>
             </gcds-select>
             <gcds-input v-if="draft.kind === 'lineItem'" id="funding-amount" input-id="funding-amount" name="funding-amount" :label="copy.amount" :hint="copy.amountHint" :value="draft.amount" :lang="locale" :error-message="invalidAmount ? copy.invalidAmount : ''" required :disabled="pending" validate-on="other" @gcdsInput="update($event, 'amount')" />
-            <slot v-if="failed" name="save-error"><p role="alert">{{ copy.failed }}</p></slot>
+            <slot v-if="failed" name="save-error" :inline="inlineBudget"><p role="alert">{{ copy.failed }}</p></slot>
             <div class="dialog-actions">
               <gcds-button type="submit" :lang="locale" :disabled="pending">{{ copy.saveProduction }}</gcds-button>
               <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="cancelEditor">{{ copy.cancel }}</gcds-button>
@@ -684,7 +698,7 @@ watch(() => props.loading, async loading => {
       <dialog ref="deleteDialog" aria-labelledby="funding-delete-title" @cancel.prevent="cancelDelete">
         <h2 id="funding-delete-title">{{ deleteTitle }}</h2>
         <p>{{ deleteTarget?.title }}</p>
-        <slot v-if="deleteFailed" name="save-error"><p role="alert">{{ copy.failed }}</p></slot>
+        <slot v-if="deleteFailed" name="save-error" :inline="inlineBudget"><p role="alert">{{ copy.failed }}</p></slot>
         <div class="dialog-actions">
           <gcds-button autofocus type="button" button-role="secondary" :lang="locale" :disabled="pending" @gcdsClick="cancelDelete">{{ copy.cancel }}</gcds-button>
           <gcds-button type="button" button-role="danger" :lang="locale" :disabled="pending" @gcdsClick="removeRecord">{{ copy.deleteLineItem }}</gcds-button>
