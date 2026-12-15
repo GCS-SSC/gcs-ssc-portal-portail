@@ -110,3 +110,15 @@ test('a budget assignment pins the reviewed fiscal definition through preparatio
     expect(fundingCatalogueWrite.safeParse({ ...command, expectedFiscalYears: invalid }).success).toBe(false)
   }
 })
+
+test('a budget cannot take a year already assigned on the same agreement', async () => {
+  const budget = manualFundingRecords.find(item => item.kind === 'budget')!
+  const year = { year: 2028, label: '2028–29', periodStart: '2028-04' }
+  const draft: SaveFunding = {
+    agencyId: '1200', id: null, kind: 'budget', parentId: budget.parentId,
+    fiscalYear: year, fields: { title: budget.title, amountCents: null },
+  }
+  await expect(fundingSave(draft).prepare(source([{ ...budget, fiscalYear: year.year }]))).rejects.toMatchObject({ status: 409 })
+  const other = { ...budget, parentId: '1342', fiscalYear: year.year }
+  expect((await fundingSave(draft).prepare(source([other]))).body.records).toHaveLength(2)
+})

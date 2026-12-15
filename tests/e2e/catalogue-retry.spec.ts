@@ -496,3 +496,31 @@ for (const locale of ['en', 'fr'] as const) {
     expect(errors.filter(error => error !== '409 ' + catalogue && error !== '503 ' + years && !/status of (409|503)/.test(error))).toEqual([])
   })
 }
+
+test('a concurrent budget occupies the selected year before preparation', async ({ page }) => {
+  const { api, catalogue, read, allocate, headers, budgetUrl, agreement, records, year } = await agreementCatalogue(page)
+  await page.goto(pageUrl(budgetUrl))
+  const add = button(page, 'Add budget')
+  await add.press('Enter')
+  await titles(page, 'Pending year', 'Année en attente')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox').selectOption('2028')
+  const savedBudget = { id: await allocate(), kind: 'budget', parentId: agreement, amountCents: null, fiscalYear: 2028,
+    title: { en: 'Assigned budget', fr: 'Budget attribué' } }
+  await expect(await page.request.put(catalogue, {
+    headers, data: { expectedRevision: 1, records: [...records, savedBudget], expectedFiscalYears: [year] },
+  })).toBeOK()
+  const writes: string[] = []
+  page.on('request', request => {
+    if (request.url().startsWith(api) && request.method() !== 'GET') writes.push(request.url())
+  })
+  await button(dialog, 'Save record').press('Enter')
+  await expect(dialog.getByRole('alert')).toContainText('reload the catalogue')
+  await expect(dialog.locator('input#funding-title-en')).toHaveValue('Pending year')
+  await page.keyboard.press('Escape')
+  await button(page, 'Reload catalogue').press('Enter')
+  await expect(page.getByRole('heading', { name: 'Assigned budget' })).toBeVisible()
+  await expect(add).toBeDisabled()
+  expect(writes).toEqual([])
+  expect((await read()).revision).toBe(2)
+})

@@ -15,6 +15,11 @@ async function prepareRecord(input: SaveFunding, { expectedRevision, loadRecords
   if (input.id !== null && !records.some(item => item.id === input.id && item.kind === input.kind && item.parentId === input.parentId)) {
     throw new FundingEditConflict('Catalogue edit target changed')
   }
+  const year = input.fiscalYear?.year
+  if (year !== undefined && records.some(item => item.kind === 'budget' && item.parentId === input.parentId
+    && item.id !== input.id && item.fiscalYear === year)) {
+    throw new FundingEditConflict('The selected fiscal year is now assigned')
+  }
   let parentId = input.parentId
   const additions: FundingRecord[] = []
   if (input.budgetCategory) {
@@ -27,7 +32,7 @@ async function prepareRecord(input: SaveFunding, { expectedRevision, loadRecords
     }
   }
   const id = input.id ?? await allocateId()
-  const record = { ...input.fields, id, kind: input.kind, parentId, fiscalYear: input.fiscalYear?.year }
+  const record = { ...input.fields, id, kind: input.kind, parentId, fiscalYear: year }
   const updated = input.id === null ? [...records, ...additions, record] : records.map(item => item.id === id ? record : item)
   return { id, body: { expectedRevision, records: updated, ...(input.fiscalYear && { expectedFiscalYears: [input.fiscalYear] }) } }
 }
