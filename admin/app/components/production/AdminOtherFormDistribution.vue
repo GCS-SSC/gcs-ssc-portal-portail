@@ -222,15 +222,14 @@ async function confirm() {
           <dd>{{ pending.title[locale] }} · <span class="reference">{{ displayRecordId('form', pending.command.form.formId) }}</span> · <span class="reference">{{ common.revision }} {{ pending.command.form.revision }}</span></dd>
           <dt>{{ copy.category }}</dt><dd>{{ pending.category?.[locale] ?? copy.noCategory }}</dd>
           <dt>{{ copy.limit }}</dt><dd>{{ pending.command.maxRuns ?? copy.unlimited }}</dd>
-          <dt>{{ copy.publications }}</dt><dd>{{ pending.recipients.length }}</dd>
         </dl>
-        <h3>{{ copy.recipients }}</h3>
+        <h3>{{ copy.recipients }} ({{ pending.recipients.length }})</h3>
         <ul class="production-records">
           <li v-for="item in pending.recipients" :key="item.recordId + '/' + item.organizationId">
+            {{ item.organizationName }} · <span class="reference">{{ displayRecordId('organization', item.organizationId) }}</span><br>
             <strong>{{ item.title[locale] }}</strong><br>
-            {{ copy.id }} · <span class="reference">{{ displayRecordId('record', item.recordId) }}</span><br>
-            <template v-if="item.number">{{ common.agreementNumber }} · {{ item.number }}<br></template>
-            {{ item.organizationName }} · <span class="reference">{{ displayRecordId('organization', item.organizationId) }}</span>
+            {{ copy.id }} · <span class="reference">{{ displayRecordId('record', item.recordId) }}</span>
+            <template v-if="item.number"><br>{{ common.agreementNumber }} · {{ item.number }}</template>
           </li>
         </ul>
       </div>
@@ -249,6 +248,15 @@ async function confirm() {
 
 <style scoped>
 .reference { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
+@media (width < 36rem) {
+  .production-meta { display: block; margin-block: var(--gcds-spacing-100); }
+  .production-meta dt, .production-meta dd { display: inline; }
+  .production-meta dt::after { content: ' · '; }
+  .production-meta dd::after { content: ''; display: block; margin-block-end: var(--gcds-spacing-100); }
+  .review-content h3, .production-records { margin-block: var(--gcds-spacing-100); }
+  .production-records li:first-child { margin-block-start: 0; }
+  .dialog-actions { margin-block-start: var(--gcds-spacing-200); }
+}
 @media (min-height: 30rem) {
   dialog[open] { display: flex; flex-direction: column; }
   .review-content { overflow-y: auto; min-block-size: 0; }
