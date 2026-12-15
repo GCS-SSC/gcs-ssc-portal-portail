@@ -176,6 +176,8 @@ type Draft = {
 }
 const draft = ref<Draft | null>(null)
 const inlineBudget = ref(false)
+const preserveDuringReload = computed(() => inlineBudget.value
+  || (record.value?.kind === 'agreement' && selectedPage.value.kind === 'profile'))
 const editorTitle = computed(() => {
   const item = draft.value
   if (!item) return ''
@@ -519,7 +521,7 @@ watch(() => props.loading, async loading => {
   <article ref="article" class="funding" tabindex="-1">
     <p v-if="!activeAgency">{{ copy.root }}</p>
     <p v-else-if="loading" role="status">{{ production.loading }}</p>
-    <template v-if="activeAgency && (!loading || inlineBudget)">
+    <template v-if="activeAgency && (!loading || preserveDuringReload)">
       <p v-if="saved && selectedPage.kind !== 'streamCategory'" role="status">{{ copy.savedProduction }}</p>
       <template v-if="recordId !== undefined && !record">
         <DemoPageHeading :title="copy.notFound" />

@@ -73,6 +73,11 @@ async function createForm() {
   if (props.formView === 'other') query.set('view', 'other')
   await router.push(localePath('/forms/' + id + '?' + query))
 }
+async function contextSaved(saved: ContextRevision) {
+  if (!records.value || saved.contextId !== selectedId.value) return
+  records.value = { ...records.value, selectedContext: saved }
+  await reload()
+}
 function formSaved(saved: FormRevision) {
   if (!records.value) return
   records.value = { ...records.value, forms: [...records.value.forms.filter(item => item.formId !== saved.formId), saved] }
@@ -125,5 +130,5 @@ function formSaved(saved: FormRevision) {
   </template>
   <AdminManualFunding v-if="section === 'funding'" :agency="agency"
     :writable="writable" :contexts="record ? [record] : records ? [] : undefined" :publication-state="records"
-    :reload-context="loadRecords" @saved="reload" />
+    :reload-context="loadRecords" @saved="contextSaved" />
 </template>

@@ -19,7 +19,7 @@ const props = defineProps<{
   reloadContext: () => Promise<boolean>
   publicationState?: Pick<AgencyRecords, 'publications'>
 }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [revision: ContextRevision] }>()
 const route = useRoute()
 const { locale, localePath } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
@@ -172,7 +172,7 @@ onBeforeUnmount(() => { loadNumber += 1 })
           :columns="profileColumns" :rows="agreementProfile(record, parent)" />
         <AdminManualContext v-if="writable && contexts" :key="record.id" :agency-id="agency.id"
           :record="record" :stream="parent" :current="contextFor(record.id)"
-          :records="catalogue.records" :fiscal-years="fiscalYears ?? []" :reload-agreement="reloadAgreement" @saved="emit('saved')" />
+          :records="catalogue.records" :fiscal-years="fiscalYears ?? []" :reload-agreement="reloadAgreement" @saved="emit('saved', $event)" />
       </template>
     </template>
     <template #agreement-forms="{ record }">

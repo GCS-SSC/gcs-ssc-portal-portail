@@ -59,6 +59,15 @@ for (const locale of ['en', 'fr'] as const) {
     const select = page.locator('gcds-select #context-budget')
     const save = button(page, french ? 'Enregistrer le contexte de financement' : 'Save funding context')
     const contextUrl = path + '/contexts/' + agreement
+    const budgetLink = page.getByRole('link', { name: 'Budget', exact: true })
+    const stay = button(page.getByRole('dialog'), french ? 'Rester' : 'Stay')
+    const number = page.locator('gcds-input #agreement-number')
+    async function stayOnProfile() {
+      await budgetLink.press('Enter')
+      await expect(stay).toBeFocused()
+      await stay.press('Enter')
+      await expect(budgetLink).toBeFocused()
+    }
     await page.goto(profile)
     await open.press('Enter')
     await opens.fill('2026-01-01T00:00:00Z')
@@ -83,21 +92,93 @@ for (const locale of ['en', 'fr'] as const) {
     await reload.press('Enter')
     await expect(error).toContainText(french ? 'Impossible de terminer la demande' : 'The request could not be completed')
     await expect(save).toBeDisabled()
-    await reload.press('Enter')
+    await stayOnProfile()
+    async function verifyPending(action: typeof save, url: string) {
+      const waiting = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      await page.route(url, async route => {
+        waiting.resolve()
+        await release.promise
+        await route.continue()
+      }, { times: 1 })
+      await action.press('Enter')
+      await waiting.promise
+      try {
+        await opens.focus()
+        await expect.soft(opens).not.toBeFocused()
+      } finally {
+        release.resolve()
+      }
+    }
+    await verifyPending(reload, path + '/catalogue?view=*')
     await expect(page.getByText(french ? /Fiches rechargées/ : /Records reloaded/)).toBeVisible()
     await expect(page.getByText(french ? 'Budget total · 45,17 CAD' : 'Total budget · CAD 45.17')).toBeVisible()
     await expect(opens).toHaveValue('2026-01-01T00:00:00Z')
     await expect(select).toHaveValue(budget)
     expect(await read()).toBeNull()
+    await stayOnProfile()
+    await opens.fill('')
     await save.press('Enter')
-    await expect(page.getByText(french ? 'Contexte de financement enregistré.' : 'Funding context saved.')).toBeVisible()
+    await expect(opens).toBeFocused()
+    await opens.fill('2026-01-01T00:00:00Z')
+    await number.fill('  VISITS-26  ')
+    const failedSave = Promise.withResolvers<void>()
+    await page.route(contextUrl, async route => {
+      await failedSave.promise
+      await route.fulfill({ status: 503 })
+    }, { times: 1 })
+    await save.press('Enter')
+    await expect(save).toBeDisabled()
+    await budgetLink.press('Enter')
+    await expect(page).toHaveURL(profile)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    failedSave.resolve()
+    await expect(error).toContainText(french ? 'Impossible de terminer la demande' : 'The request could not be completed')
+    await stayOnProfile()
+    const toggle = page.locator('gcds-lang-toggle a')
+    await toggle.press('Enter')
+    await expect(page).toHaveURL(pageUrl(profile, french ? 'en' : 'fr'))
+    await expect(select).toHaveValue(budget)
+    await expect(opens).toHaveValue('2026-01-01T00:00:00Z')
+    await expect(number).toHaveValue('  VISITS-26  ')
+    await toggle.press('Enter')
+    await expect(page).toHaveURL(profile)
+    expect(await read()).toBeNull()
+    const refresh = Promise.withResolvers<void>()
+    await page.route(path + '?browse=*', async route => {
+      await refresh.promise
+      if (french) await route.fulfill({ status: 503 })
+      else await route.continue()
+    }, { times: 1 })
+    const summary = page.waitForResponse(path + '?browse=*')
+    await verifyPending(save, contextUrl)
+    const savedMessage = page.getByText(french ? 'Contexte de financement enregistré.' : 'Funding context saved.')
+    await expect(savedMessage).toBeVisible()
+    await expect(number).toHaveValue('VISITS-26')
+    await number.fill('NEXT')
+    await expect(savedMessage).toBeHidden()
+    refresh.resolve()
+    expect((await summary).status()).toBe(french ? 503 : 200)
+    if (french) await expect(error).toContainText('Impossible de terminer la demande')
+    await expect(page.getByRole('table').getByText('2026-01-01T00:00:00Z')).toBeVisible()
+    await expect(number).toHaveValue('NEXT')
+    await number.fill('VISITS-26')
+    await budgetLink.press('Enter')
+    await expect(page.getByRole('heading', { name: 'Budget', exact: true })).toBeFocused()
+    await page.goBack()
+    await open.press('Enter')
+    await expect(opens).toHaveValue('2026-01-01T00:00:00Z')
+    if (french) {
+      await reload.press('Enter')
+      await expect(error).toHaveCount(0)
+    }
     await page.reload()
     await open.press('Enter')
     await expect(opens).toHaveValue('2026-01-01T00:00:00Z')
     const categoryId = 'category-' + group
     const subsectionId = 'section-' + line
     const saved = await read()
-    expect(saved).toMatchObject({ revision: 1, context: { financial: [{
+    expect(saved).toMatchObject({ revision: 1, context: { agreementNumber: 'VISITS-26', financial: [{
       fiscalYearId: budget, lines: [{ categoryId, subsectionId, budgetLineItemId: line }],
       balance: { agreementValue: '45.17', categories: [{ id: categoryId, label: revised,
         subsections: [{ id: subsectionId, allocatedAmount: '45.17' }] }] },
@@ -105,11 +186,14 @@ for (const locale of ['en', 'fr'] as const) {
     const revisedDate = '2026-02-01T00:00:00Z'
     await write('PUT', contextUrl, { expectedRevision: 1, context: { ...saved.context, opensAt: revisedDate } })
     await select.selectOption(budget)
+    await stayOnProfile()
+    await expect(select).toHaveValue(budget)
     await save.press('Enter')
     await expect(reload).toBeVisible()
     await reload.press('Enter')
     await expect(opens).toHaveValue(revisedDate)
-    await page.getByRole('link', { name: 'Budget', exact: true }).press('Enter')
+    await expect(select).toHaveValue('')
+    await budgetLink.press('Enter')
     await expect(page.getByText(revised[locale], { exact: true })).toBeVisible()
     await expect(page.locator('.budget-total dd')).toContainText(french ? '45,17' : '45.17')
     expect(await read()).toMatchObject({ revision: 2, context: { opensAt: revisedDate, financial: saved.context.financial } })

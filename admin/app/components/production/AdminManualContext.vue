@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import AdminRequestError from './AdminRequestError.vue'
 import { formatMoney } from '@gcs-ssc-portal-portail/forms/money'
-import { agencyBusinessPath, businessContext, contextRevision } from '~/domain/production'
+import { agencyBusinessPath, businessContext, contextRevision, invalidContextTime } from '~/domain/production'
 import { agreementBudgetYear } from '~/domain/agreement-budget'
 import type { ContextRevision } from '~/domain/production'
 import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import type { FundingRecord } from '~/domain/agencyFunding'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
+import { listingCopy } from '~/locales/opportunityListing'
 
 const props = defineProps<{
   agencyId: string
@@ -18,19 +19,40 @@ const props = defineProps<{
   fiscalYears: readonly AgencyFiscalYear[]
   reloadAgreement: () => Promise<boolean>
 }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [revision: ContextRevision] }>()
 const { locale } = useLocale()
 const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
 const feedback = useTemplateRef<HTMLElement>('feedback')
 const status = ref<'conflict' | 'contextReloaded' | 'contextSaved'>()
-const draft = reactive({ opensAt: '', closesAt: '', agreementNumber: '' })
-const budgetId = ref('')
+const discardCopy = computed(() => listingCopy[locale.value])
+const committed = shallowRef(props.current)
+
+function contextDraft(current?: ContextRevision, budgetId = '') {
+  const context = current?.context
+  return {
+    agreementNumber: context?.kind === 'agreement' ? context.agreementNumber ?? '' : '',
+    opensAt: context?.opensAt ?? '', closesAt: context?.closesAt ?? '', budgetId,
+  }
+}
+
+const baseline = shallowRef(contextDraft(props.current))
+const draft = reactive({ ...baseline.value })
+const budgetId = toRef(draft, 'budgetId')
+const dirty = computed(() => draft.agreementNumber !== baseline.value.agreementNumber
+  || draft.opensAt !== baseline.value.opensAt || draft.closesAt !== baseline.value.closesAt
+  || draft.budgetId !== baseline.value.budgetId)
+const { resolveDiscard } = useApplicationDiscard(dirty, busy, {
+  sameDraft: (to, from) => to.agency === from.agency && to.record === from.record
+    && (to.section ?? 'profile') === (from.section ?? 'profile'),
+})
+const attempted = ref(false)
+const invalidTime = computed(() => attempted.value ? invalidContextTime(draft) : undefined)
 const configuredBudgets = computed(() => props.records.filter(budget =>
   budget.kind === 'budget' && budget.parentId === props.record.id && props.fiscalYears.some(year => year.year === budget.fiscalYear)))
 const selectedFiscalYear = computed(() => props.fiscalYears.find(year => year.year === configuredBudgets.value.find(item => item.id === budgetId.value)?.fiscalYear))
-const existingYears = computed(() => props.current?.context.kind === 'agreement' ? props.current.context.financial : [])
+const existingYears = computed(() => committed.value?.context.kind === 'agreement' ? committed.value.context.financial : [])
 const selectedYear = computed(() => {
   if (!selectedFiscalYear.value) return
   return agreementBudgetYear({
@@ -39,14 +61,26 @@ const selectedYear = computed(() => {
   })
 })
 const fields = ['opensAt', 'closesAt'] as const
-watch(() => props.current?.revision, () => {
-  draft.agreementNumber = props.current?.context.kind === 'agreement' ? props.current.context.agreementNumber ?? '' : ''
-  draft.opensAt = props.current?.context.opensAt ?? ''
-  draft.closesAt = props.current?.context.closesAt ?? ''
-}, { immediate: true })
+
+function restore(current?: ContextRevision, selection = '') {
+  committed.value = current
+  baseline.value = contextDraft(current, selection)
+  Object.assign(draft, baseline.value)
+  attempted.value = false
+}
+
+watch(dirty, changed => {
+  if (changed && status.value === 'contextSaved') status.value = undefined
+})
+watch(() => props.current?.revision, revision => {
+  if (!dirty.value && !busy.value && revision !== committed.value?.revision) restore(props.current)
+})
 
 async function reload() {
-  if (await run(props.reloadAgreement)) status.value = 'contextReloaded'
+  if (await run(props.reloadAgreement)) {
+    if (props.current?.revision !== committed.value?.revision) restore(props.current)
+    status.value = 'contextReloaded'
+  }
   await nextTick()
   feedback.value?.focus()
 }
@@ -54,7 +88,14 @@ async function reload() {
 async function submit() {
   if (busy.value || status.value === 'conflict') return
   status.value = undefined
-  const expectedRevision = props.current?.revision ?? 0
+  failure.value = undefined
+  attempted.value = true
+  if (invalidTime.value) {
+    await nextTick()
+    document.getElementById('context-input-' + invalidTime.value)?.focus()
+    return
+  }
+  const expectedRevision = committed.value?.revision ?? 0
   const result = await run(async () => {
     const financial = selectedYear.value ? [
       ...existingYears.value.filter(year => year.fiscalYearId !== budgetId.value), selectedYear.value,
@@ -76,7 +117,8 @@ async function submit() {
     )
   })
   if (result) {
-    emit('saved')
+    restore(result, budgetId.value)
+    emit('saved', result)
     status.value = 'contextSaved'
   } else if (failure.value === 'conflict') status.value = 'conflict'
   await nextTick()
@@ -97,9 +139,9 @@ async function submit() {
       <gcds-input input-id="agreement-number" name="agreement-number"
         :label="locale === 'fr' ? 'Numéro d’entente' : 'Agreement number'" :value="draft.agreementNumber"
         :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft.agreementNumber = adminInput($event)" />
-      <gcds-input v-for="field in fields" :key="field" :input-id="`context-${field}`" :name="field"
-        :label="copy[field]" required
-        :hint="copy.dateHint"
+      <gcds-input v-for="field in fields" :key="field" :id="`context-input-${field}`" :input-id="`context-${field}`" :name="field"
+        :label="copy[field]" :inert="busy" required
+        :hint="copy.dateHint" :error-message="invalidTime === field ? copy.invalidWindow : ''"
         :value="draft[field]" :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft[field] = adminInput($event)" />
       <gcds-select v-if="configuredBudgets.length" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
         :value="budgetId" :lang="locale" validate-on="other" :disabled="busy" @gcdsChange="budgetId = adminInput($event)">
@@ -114,4 +156,11 @@ async function submit() {
       <div><gcds-button type="submit" :lang="locale" :disabled="busy || status === 'conflict'">{{ copy.saveContext }}</gcds-button></div>
     </form>
   </gcds-details>
+  <dialog ref="discardDialog" aria-labelledby="context-discard-title" @cancel.prevent="resolveDiscard(false)">
+    <h2 id="context-discard-title">{{ discardCopy.warning }}</h2>
+    <div class="dialog-actions">
+      <gcds-button :lang="locale" button-role="secondary" @gcdsClick="resolveDiscard(false)">{{ discardCopy.stay }}</gcds-button>
+      <gcds-button :lang="locale" button-role="danger" @gcdsClick="resolveDiscard(true)">{{ discardCopy.discard }}</gcds-button>
+    </div>
+  </dialog>
 </template>

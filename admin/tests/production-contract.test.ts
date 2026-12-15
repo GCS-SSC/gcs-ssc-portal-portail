@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agencyBusinessPath, businessContext, issuedKey, productionRevision, sharedOpportunities, sharedOpportunity, sharedOpportunityWrite } from '../app/domain/production'
+import { agencyBusinessPath, businessContext, invalidContextTime, issuedKey, productionRevision, sharedOpportunities, sharedOpportunity, sharedOpportunityWrite } from '../app/domain/production'
 
 test('requires an agreement stream and valid dates without a separate recipient mapping', () => {
   const base = {
@@ -55,4 +55,15 @@ test('opportunity writes require distinct streams and support scheduling a previ
     { window: { opensAt: window.opensAt } }, { window: { ...window, closesAt: window.opensAt } },
     { window: { opensAt: window.closesAt, closesAt: window.opensAt } },
   ]) expect(sharedOpportunityWrite.safeParse({ ...create, ...invalid }).success).toBe(false)
+})
+
+test('agreement feedback identifies the first invalid UTC time using the context schedule rules', () => {
+  const opensAt = '2026-01-01T00:00:00Z'
+  const closesAt = '2026-01-02T00:00:00Z'
+  expect(invalidContextTime({ opensAt: '', closesAt: '' })).toBe('opensAt')
+  expect(invalidContextTime({ opensAt: '2026-02-30T00:00:00Z', closesAt })).toBe('opensAt')
+  expect(invalidContextTime({ opensAt, closesAt: '2026-01-02T12:00:00' })).toBe('closesAt')
+  expect(invalidContextTime({ opensAt, closesAt: opensAt })).toBe('closesAt')
+  expect(invalidContextTime({ opensAt: closesAt, closesAt: opensAt })).toBe('closesAt')
+  expect(invalidContextTime({ opensAt: ' ' + opensAt, closesAt: closesAt + ' ' })).toBeUndefined()
 })

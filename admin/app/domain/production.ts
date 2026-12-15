@@ -16,6 +16,20 @@ const contextFields = {
   program: z.object({ id: productionId, title: bilingualName }).optional(),
   streamTitle: bilingualName.optional(),
 }
+
+type ContextTimes = { opensAt: string; closesAt: string }
+
+function contextTimesOrdered(times: ContextTimes) {
+  return Date.parse(times.opensAt) < Date.parse(times.closesAt)
+}
+
+export function invalidContextTime(times: ContextTimes) {
+  const opensAt = times.opensAt.trim()
+  const closesAt = times.closesAt.trim()
+  if (!contextFields.opensAt.safeParse(opensAt).success) return 'opensAt'
+  if (!contextFields.closesAt.safeParse(closesAt).success || !contextTimesOrdered({ opensAt, closesAt })) return 'closesAt'
+}
+
 const opportunityOption = z.object({ id: productionId, title: bilingualName })
 const opportunityContext = z.object({
   ...opportunityIdentity, kind: z.literal('opportunity'), title: bilingualName, opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
@@ -45,7 +59,7 @@ export const financialYear = z.object({
 export const businessContext = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: agreementNumber.optional(), financial: z.array(financialYear).default([]) }),
   opportunityContext,
-]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt))
+]).refine(contextTimesOrdered)
 
 export const formRevision = z.object({ formId: productionId, revision: productionRevision, definition: designerSurveySchema })
 export const contextRevision = z.object({
