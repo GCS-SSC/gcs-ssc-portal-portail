@@ -3,21 +3,23 @@ import type { WorkspaceTableState } from '../../../../shared/workspaceTable'
 import { canonicalPagePath } from '../../../../shared/page-locales'
 import { readRouteId, displayRecordId, routeRecordId } from 'portal-portail-record-ids'
 import AgreementBudget from './AgreementBudget.vue'
+import BudgetYearStatus from './BudgetYearStatus.vue'
 import StreamCostCategories from './StreamCostCategories.vue'
 import FundingResults from './FundingResults.vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { catalogueKinds, hasFundingPage, isAgreementOutcome, parseFundingAmount } from '~/domain/agencyFunding'
-import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import type { FundingKind, FundingRecord } from '~/domain/agencyFunding'
 import { fundingSave } from '~/domain/fundingSave'
 import type { FundingSaveAttempt } from '~/domain/fundingSave'
+import { budgetReturnQuery, budgetSetupState, budgetYearOptions } from '~/domain/budgetSetup'
+import type { FiscalYearSource } from '~/composables/useAgencyFiscalYears'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
 
 const props = defineProps<{
   activeAgency?: { id: string; name: string }
   records: readonly Readonly<FundingRecord>[]
-  fiscalYears?: AgencyFiscalYear[]
+  yearSource: FiscalYearSource
   editable: boolean
   loading: boolean
   budgetedCategoryIds: readonly string[]
@@ -25,6 +27,7 @@ const props = defineProps<{
   save: (attempt: FundingSaveAttempt) => Promise<string | null>
 }>()
 const route = useRoute()
+const router = useRouter()
 const { locale, localePath, t } = useLocale()
 const copy = computed(() => fundingCopy[locale.value])
 const production = computed(() => productionCopy[locale.value])
@@ -105,11 +108,30 @@ const budgetTabs = computed(() => fiscalBudgets.value.map(({ item, year }) => ({
   label: `${year}–${year + 1}`,
   to: { query: { ...route.query, budget: routeRecordId('record', item.id) } },
 })))
-const availableFiscalYears = computed(() => {
-  const used = new Set(budgets.value.map(item => item.fiscalYear))
-  return props.fiscalYears?.filter(year => !used.has(year.year)) ?? []
-})
+const yearOptions = computed(() => budgetYearOptions(props.yearSource.years, budgets.value))
+const availableFiscalYears = computed(() => yearOptions.value?.available ?? [])
 const budget = computed(() => (fiscalBudgets.value.find(({ item }) => item.id === budgetId.value) ?? fiscalBudgets.value[0])?.item)
+const budgetHeading = useTemplateRef<HTMLElement>('budgetHeading')
+async function retryYears() {
+  await props.yearSource.load()
+  await nextTick()
+  budgetHeading.value?.focus()
+}
+function setupDestination(agencyId: string, agreementId: string, stream?: Readonly<FundingRecord>) {
+  const agency = routeRecordId('agency', agencyId)
+  return {
+    path: stream ? route.path : localePath('/configuration/agency'),
+    query: stream ? { agency, record: routeRecordId('record', stream.id), section: 'cost-categories' } : { agency },
+    state: budgetSetupState({ agencyId, agreementId, budgetId: budget.value?.id, streamId: stream?.id }, route.query),
+  }
+}
+const budgetReturn = computed(() => {
+  if (!props.activeAgency || record.value?.kind !== 'stream' || selectedPage.value.kind !== 'streamCategory') return
+  const query = budgetReturnQuery(router.options.history.state, { agencyId: props.activeAgency.id, streamId: record.value.id })
+  if (!query) return
+  const agreement = byId.value.get(readRouteId('record', query.record))
+  if (agreement?.kind === 'agreement' && agreement.parentId === record.value.id) return { query }
+})
 const budgetLineParents = computed(() => props.records
   .filter(item => item.kind === 'streamCategory' && item.parentId === record.value?.parentId)
   .map(item => ({ id: item.id, label: item.title[locale.value] })))
@@ -503,6 +525,7 @@ watch(() => props.records, () => {
   if (pendingCreate?.recordId && byId.value.has(pendingCreate.recordId)) closeEditor(false)
   pendingCreate = undefined
 })
+onMounted(() => budgetHeading.value?.focus())
 watch(() => props.loading, async loading => {
   if (loading) {
     const state = listKey.value && tableStates.get(listKey.value)
@@ -512,7 +535,7 @@ watch(() => props.loading, async loading => {
   }
   await nextTick()
   if (!recordHeading.value && document.activeElement?.id === 'main-content') return
-  const focusTarget = recordHeading.value ?? article.value?.querySelector<HTMLElement>('#funding-program')
+  const focusTarget = budgetHeading.value ?? recordHeading.value ?? article.value?.querySelector<HTMLElement>('#funding-program')
   focusTarget?.focus()
 })
 </script>
@@ -580,15 +603,23 @@ watch(() => props.loading, async loading => {
             </section>
             <section v-if="record?.kind === 'agreement' && selectedPage.kind === 'budget'" aria-labelledby="agreement-budget-heading">
               <div class="section-heading">
-                <h2 id="agreement-budget-heading" tabindex="-1">{{ selectedPage.label }}</h2>
+                <h2 id="agreement-budget-heading" ref="budgetHeading" tabindex="-1">{{ selectedPage.label }}</h2>
                 <gcds-button v-if="editable" type="button" size="small" button-role="secondary" :lang="locale" :disabled="!availableFiscalYears.length"
                   @gcdsClick="openEditor($event, 'budget')">{{ copy.addBudget }}</gcds-button>
               </div>
+              <BudgetYearStatus v-if="!yearOptions" :failure="yearSource.failure" @retry="retryYears" />
+              <p v-else-if="editable && yearOptions.guidance">
+                {{ copy[yearOptions.guidance] }}
+                <NuxtLink :to="setupDestination(activeAgency.id, record.id)">{{ copy.setupAgencyYears }}</NuxtLink>
+              </p>
               <p v-if="deleted" role="status">{{ copy.deletedLineItem }}</p>
               <FundingTabs v-if="budget" :label="copy.fiscalYears" :items="budgetTabs" :current="budget.id">
                 <AgreementBudget :title="budget.title[locale]" :lines="budgetLines" :locale="locale"
                   :editable="editable || inlineBudget" :pending="pending" :actions-label="production.streamRecordActions"
                   :can-add-line="budgetLineParents.length > 0" :editing="inlineBudget" @remove="confirmDeleteLine" @edit="editBudgetLine" @add="openEditor($event, 'lineItem', { inline: true })">
+                  <template v-if="parent?.kind === 'stream'" #category-setup>
+                    <NuxtLink :to="setupDestination(activeAgency.id, record.id, parent)">{{ copy.manageStreamCategories }}</NuxtLink>
+                  </template>
                   <div ref="budgetEditor" />
                 </AgreementBudget>
               </FundingTabs>
@@ -648,6 +679,7 @@ watch(() => props.loading, async loading => {
                   </FundingResults>
                 </CatalogueBrowse>
               </template>
+              <p v-if="editable && budgetReturn"><NuxtLink :to="budgetReturn">{{ copy.backToBudget }}</NuxtLink></p>
             </section>
           </div>
         </div>

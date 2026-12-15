@@ -4,6 +4,7 @@ import { displayRecordId } from 'portal-portail-record-ids'
 import FundingResults from '~/components/funding/FundingResults.vue'
 import { agencyBusinessPath, bilingualName } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
+import { fundingCopy } from '~/locales/funding'
 import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{ agencyId: string; revision?: number }>()
@@ -96,7 +97,8 @@ onBeforeUnmount(() => { requestNumber += 1; clearTimeout(searchTimer) })
       </template>
       <FundingResults v-else-if="result" :items="result.items"
         :item-key="item => item.id" :page="page"
-        :more="result.hasMore" :label="copy.fundingPages" :empty="copy.noFundingMatches" @page="turn($event, applied, true)">
+        :more="result.hasMore" :label="copy.fundingPages"
+        :empty="applied || page > 1 ? copy.noFundingMatches : fundingCopy[locale].empty" @page="turn($event, applied, true)">
         <template #default="{ item }">
           <CatalogueResult :to="address(item)" :facts="[['ID', displayRecordId('record', item.id)]]" :title="item.title[locale]">
             <template #fact-rows>

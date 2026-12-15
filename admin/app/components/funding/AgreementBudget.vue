@@ -44,7 +44,8 @@ const total = computed(() => money.value.format(props.lines.reduce((cents, line)
           :aria-label="`${copy.deleteLineItem} · ${line.line}`" @gcdsClick="emit('remove', $event, line.id)">{{ copy.deleteLineItem }}</gcds-button>
       </template>
     </WorkspaceTable>
-    <p v-else>{{ copy.noBudgetLines }}</p>
+    <p v-else-if="!editable || canAddLine">{{ copy.noBudgetLines }}</p>
+    <p v-if="editable && !canAddLine">{{ copy.needsStreamCategory }} <slot name="category-setup" /></p>
     <div v-if="editable" class="budget-line-actions">
       <gcds-button type="button" button-role="secondary" size="small" :lang="locale" :disabled="pending || !canAddLine"
         @gcdsClick="emit('add', $event)">{{ copy.addLineItem }}</gcds-button>

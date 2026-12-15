@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import AdminRequestError from './AdminRequestError.vue'
+import BudgetYearStatus from '../funding/BudgetYearStatus.vue'
 import { formatMoney } from '@gcs-ssc-portal-portail/forms/money'
+import { routeRecordId } from 'portal-portail-record-ids'
 import { agencyBusinessPath, businessContext, contextRevision, invalidContextTime } from '~/domain/production'
 import { agreementBudgetYear } from '~/domain/agreement-budget'
 import type { ContextRevision } from '~/domain/production'
-import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
+import type { FiscalYearSource } from '~/composables/useAgencyFiscalYears'
 import type { FundingRecord } from '~/domain/agencyFunding'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
@@ -16,8 +18,8 @@ const props = defineProps<{
   stream: Readonly<FundingRecord>
   current?: ContextRevision
   records: readonly FundingRecord[]
-  fiscalYears: readonly AgencyFiscalYear[]
   reloadAgreement: () => Promise<boolean>
+  yearSource: FiscalYearSource
 }>()
 const emit = defineEmits<{ saved: [revision: ContextRevision] }>()
 const { locale } = useLocale()
@@ -50,8 +52,8 @@ const { resolveDiscard } = useApplicationDiscard(dirty, busy, {
 const attempted = ref(false)
 const invalidTime = computed(() => attempted.value ? invalidContextTime(draft) : undefined)
 const configuredBudgets = computed(() => props.records.filter(budget =>
-  budget.kind === 'budget' && budget.parentId === props.record.id && props.fiscalYears.some(year => year.year === budget.fiscalYear)))
-const selectedFiscalYear = computed(() => props.fiscalYears.find(year => year.year === configuredBudgets.value.find(item => item.id === budgetId.value)?.fiscalYear))
+  budget.kind === 'budget' && budget.parentId === props.record.id && props.yearSource.years?.some(year => year.year === budget.fiscalYear)))
+const selectedFiscalYear = computed(() => props.yearSource.years?.find(year => year.year === configuredBudgets.value.find(item => item.id === budgetId.value)?.fiscalYear))
 const existingYears = computed(() => committed.value?.context.kind === 'agreement' ? committed.value.context.financial : [])
 const selectedYear = computed(() => {
   if (!selectedFiscalYear.value) return
@@ -60,6 +62,18 @@ const selectedYear = computed(() => {
     balances: existingYears.value.find(year => year.fiscalYearId === budgetId.value)?.balance, asOf: new Date().toISOString(),
   })
 })
+const route = useRoute()
+const emptyBudget = computed(() => selectedYear.value?.lines.length === 0)
+const retriedYears = ref(false)
+const budgetSetup = useTemplateRef<HTMLElement>('budgetSetup')
+
+async function retryYears() {
+  retriedYears.value = true
+  await props.yearSource.load()
+  await nextTick()
+  budgetSetup.value?.focus()
+}
+
 const fields = ['opensAt', 'closesAt'] as const
 
 function restore(current?: ContextRevision, selection = '') {
@@ -86,7 +100,7 @@ async function reload() {
 }
 
 async function submit() {
-  if (busy.value || status.value === 'conflict') return
+  if (busy.value || status.value === 'conflict' || emptyBudget.value) return
   status.value = undefined
   failure.value = undefined
   attempted.value = true
@@ -143,17 +157,30 @@ async function submit() {
         :label="copy[field]" :inert="busy" required
         :hint="copy.dateHint" :error-message="invalidTime === field ? copy.invalidWindow : ''"
         :value="draft[field]" :lang="locale" validate-on="other" :disabled="busy" @gcdsInput="draft[field] = adminInput($event)" />
-      <gcds-select v-if="configuredBudgets.length" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
+      <template v-if="!yearSource.years">
+        <BudgetYearStatus :failure="yearSource.failure" @retry="retryYears" />
+        <p v-if="yearSource.failure === 'unavailable'">{{ funding.contextDatesOnly }}</p>
+      </template>
+      <gcds-select v-else-if="configuredBudgets.length" :autofocus="retriedYears" select-id="context-budget" name="context-budget" :label="copy.fiscalBudget"
         :value="budgetId" :lang="locale" validate-on="other" :disabled="busy" @gcdsChange="budgetId = adminInput($event)">
         <option value="">{{ copy.keepFiscalBudgets }}</option>
         <option v-for="budget in configuredBudgets" :key="budget.id" :value="budget.id">{{ budget.title[locale] }}</option>
       </gcds-select>
+      <p v-else ref="budgetSetup" tabindex="-1">
+        {{ funding.contextBudgetSetup }}
+        <NuxtLink :to="{ query: { ...route.query, section: 'budget' } }">{{ funding.openBudget }}</NuxtLink>
+      </p>
       <p v-if="selectedFiscalYear">{{ funding.fiscalYear }} · {{ selectedFiscalYear.label }}</p>
       <template v-if="selectedYear">
         <p v-if="selectedYear.lines.length">{{ funding.budgetTotal }} · {{ formatMoney(selectedYear.balance.agreementValue, locale, selectedYear.balance.currency) }}</p>
-        <p v-else>{{ funding.noBudgetLines }}</p>
+        <p v-else>
+          {{ funding.noBudgetLines }}
+          <NuxtLink :to="{ query: { ...route.query, section: 'budget', budget: routeRecordId('record', budgetId) } }">
+            {{ funding.openBudget }}
+          </NuxtLink>
+        </p>
       </template>
-      <div><gcds-button type="submit" :lang="locale" :disabled="busy || status === 'conflict'">{{ copy.saveContext }}</gcds-button></div>
+      <div><gcds-button type="submit" :lang="locale" :disabled="busy || status === 'conflict' || emptyBudget">{{ copy.saveContext }}</gcds-button></div>
     </form>
   </gcds-details>
   <dialog ref="discardDialog" aria-labelledby="context-discard-title" @cancel.prevent="resolveDiscard(false)">

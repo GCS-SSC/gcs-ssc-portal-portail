@@ -26,7 +26,7 @@ const copy = computed(() => productionCopy[locale.value])
 const funding = computed(() => fundingCopy[locale.value])
 const path = computed(() => `${agencyBusinessPath(props.agency.id)}/catalogue`)
 const agency = computed(() => ({ id: props.agency.id, name: props.agency.name[locale.value] }))
-const { years: fiscalYears } = useAgencyFiscalYears(props.agency.id)
+const fiscalYears = reactive(useAgencyFiscalYears(props.agency.id))
 const catalogue = shallowRef<FundingCatalogueView>()
 const configuredContextIds = shallowRef(new Set<string>())
 const selectedRecord = computed(() => {
@@ -157,7 +157,7 @@ onBeforeUnmount(() => { loadNumber += 1 })
 
 <template>
   <FundingEditor v-if="catalogue" v-show="!loadFailure" :active-agency="agency" :records="catalogue.records" :editable="writable && !loading" :loading="loading"
-    :save="save" :delete-record="deleteRecord" :budgeted-category-ids="catalogue.budgetedCategoryIds" :fiscal-years="fiscalYears">
+    :save="save" :delete-record="deleteRecord" :budgeted-category-ids="catalogue.budgetedCategoryIds" :year-source="fiscalYears">
     <template #programs>
       <AdminFundingFolders :agency-id="agency.id" :revision="catalogue.revision" />
     </template>
@@ -172,7 +172,7 @@ onBeforeUnmount(() => { loadNumber += 1 })
           :columns="profileColumns" :rows="agreementProfile(record, parent)" />
         <AdminManualContext v-if="writable && contexts" :key="record.id" :agency-id="agency.id"
           :record="record" :stream="parent" :current="contextFor(record.id)"
-          :records="catalogue.records" :fiscal-years="fiscalYears ?? []" :reload-agreement="reloadAgreement" @saved="emit('saved', $event)" />
+          :records="catalogue.records" :year-source="fiscalYears" :reload-agreement="reloadAgreement" @saved="emit('saved', $event)" />
       </template>
     </template>
     <template #agreement-forms="{ record }">

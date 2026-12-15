@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { agencyFiscalYear, agencyFiscalYears } from '~/domain/agencyFiscalYears'
+import { budgetReturnQuery } from '~/domain/budgetSetup'
 import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import { productionCopy } from '~/locales/production'
 import { fundingCopy } from '~/locales/funding'
@@ -7,7 +8,12 @@ import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{ agencyId: string; fundingLink: string; writable: boolean }>()
 const { path, years, failure: loadFailure, load } = useAgencyFiscalYears(props.agencyId)
-const { locale } = useLocale()
+const { locale, localePath } = useLocale()
+const router = useRouter()
+const budgetReturn = computed(() => {
+  const query = budgetReturnQuery(router.options.history.state, { agencyId: props.agencyId })
+  if (props.writable && query) return { path: localePath('/funding'), query }
+})
 const copy = computed(() => fundingCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
 const label = ref('')
@@ -82,6 +88,7 @@ async function save() {
       </template>
     </WorkspaceTable>
   </template>
+  <p v-if="budgetReturn"><NuxtLink :to="budgetReturn">{{ copy.backToBudget }}</NuxtLink></p>
   <p><NuxtLink :to="fundingLink">{{ copy.backFromFiscalYears }}</NuxtLink></p>
   <dialog v-if="writable" ref="dialog" aria-labelledby="fiscal-year-title" @cancel="busy && $event.preventDefault()">
     <h2 id="fiscal-year-title">{{ selected ? copy.removeFiscalYear : copy.addFiscalYear }}</h2>
