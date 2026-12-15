@@ -118,7 +118,7 @@ async function closePreview() {
   </KeepAlive>
   <template v-if="!preview && writable">
     <AdminFormBuilder :agency-id="agencyId" ref="editor" :definition="definition" writable :guard="guardDiscard" :inert="busy"
-      :library="{ agreement: context?.context.kind === 'agreement', issues, financial, financialReference: context?.contextId }"
+      :library="{ agreement: context?.context.kind === 'agreement', issues, financial }"
       @update="definition = $event; saved = false; issues = []" @save="save" @preview="openPreview">
       <template #funding>
         <gcds-select v-if="years.length > 1" select-id="authoring-fiscal-year" name="fiscal-year" :label="copy.fiscalYear"

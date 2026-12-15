@@ -12,7 +12,6 @@ const props = defineProps<{
   definition: SurveyDefinition
   issues?: DefinitionIssue[]
   financial?: FinancialConfig
-  financialReference?: string
   target: string
   specialized?: boolean
   doneLabel: string
@@ -96,10 +95,10 @@ function sourceLabel(id: string) {
   return props.definition.questions.find(question => question.id === sourceId)?.label[locale.value] ?? ''
 }
 const financialSource = computed(() => {
-  if (props.configureBudget && props.financial) return { ...props.financial, reference: props.financialReference ?? props.financial.periodStart }
+  if (props.configureBudget && props.financial) return props.financial
   const question = selectedQuestion.value
   return question?.type === 'claim' || question?.type === 'forecast'
-    ? { ...question.config, reference: props.financialReference ?? question.config.periodStart } : undefined
+    ? question.config : undefined
 })
 function sourceAmount(amount: string) {
   if (!props.configureBudget) return formatMoney(amount, locale.value, financialSource.value?.currency)
@@ -331,7 +330,7 @@ defineExpose({ focusErrors })
           </section>
           <DesignerQuestionRules :definition="definition" :question-id="selectedQuestion.id" :locale="locale" @update:definition="emit('update:definition', $event)" />
           <section v-if="financialSource && (selectedQuestion.type === 'claim' || selectedQuestion.type === 'forecast')" class="subsection">
-            <h4>{{ copy.finance }}</h4><p>{{ copy.sourceContext }}: <strong>{{ financialSource.reference }}</strong></p>
+            <h4>{{ copy.finance }}</h4><p>{{ copy.sourcePeriod }} · <strong>{{ financialSource.periodStart }}</strong></p>
             <dl><dt>{{ copy.currency }}</dt><dd>{{ financialSource.currency }}</dd><dt>{{ copy.agreementValue }}</dt><dd>{{ sourceAmount(financialSource.agreementValue) }}</dd><dt>{{ copy.alreadyClaimed }}</dt><dd>{{ sourceAmount(financialSource.alreadyClaimed) }}</dd><dt>{{ copy.sourceSnapshot }}</dt><dd>{{ sourceDate }}</dd></dl>
             <gcds-select v-if="configureBudget" select-id="forms-budget-scope" name="forms-budget-scope" :label="copy.budgetScope" :value="budgetScope" validate-on="other" :lang="locale" @gcdsChange="scopeChanged"><option value="staff">{{ copy.staff }}</option><option value="supplies">{{ copy.supplies }}</option><option value="all">{{ copy.allBudgets }}</option></gcds-select>
             <gcds-select select-id="forms-balance" name="forms-balance" :label="copy.balance" :value="selectedQuestion.config.balanceEnforcement ?? 'mandatory'" validate-on="other" :lang="locale" @gcdsChange="balanceChanged"><option value="mandatory">{{ copy.mandatoryBalance }}</option><option value="advisory">{{ copy.advisoryBalance }}</option></gcds-select>

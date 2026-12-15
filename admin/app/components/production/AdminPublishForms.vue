@@ -2,7 +2,7 @@
 import { displayRecordId } from 'portal-portail-record-ids'
 import AdminPublicationRecipient from './AdminPublicationRecipient.vue'
 import AdminRequestError from './AdminRequestError.vue'
-import { agreementDraft, financialSubjects, removedSelections } from '~/domain/agreementPublication'
+import { agreementDraft, agreementLibrary, financialSubjects, removedSelections } from '~/domain/agreementPublication'
 import type { AgreementSubject, FinancialSubject } from '~/domain/agreementPublication'
 import { agencyBusinessPath, publicationStatus, publicationSubject } from '~/domain/production'
 import type { ContextRevision, FormRevision, PortalOrganization, AgreementPublicationCommand, PublicationEntry, PublicationStatus } from '~/domain/production'
@@ -59,9 +59,12 @@ const canPublish = computed(() => canReview.value && !unresolved.value.length &&
 const publishLabel = computed(() => financialWorkflows.value.length ? copy.value.publishFinancial : copy.value.publish)
 const confirmationTitle = computed(() => financialWorkflows.value.length ? copy.value.confirmFinancial : copy.value.confirmPublish)
 const pinLimit = computed(() => financialSubject.value ? 11 : 12)
-const compatibleForms = computed(() => props.forms.filter(form => !pins.value[subject.value].some(pin => pin.formId === form.formId)
-  && (subject.value !== 'agreement' || !reviewed.value.distributed.some(pin => pin.formId === form.formId))
-  && form.definition.questions.every(question => question.type !== 'claim' && question.type !== 'forecast')))
+const library = computed(() => agreementLibrary(props.forms))
+const compatibleForms = computed(() => library.value.questionnaires.filter(form => !pins.value[subject.value].some(pin => pin.formId === form.formId)
+  && (subject.value !== 'agreement' || !reviewed.value.distributed.some(pin => pin.formId === form.formId))))
+function editorPath(id: string) {
+  return localePath('/forms/' + id + '?agency=' + props.agencyId + '&context=' + props.record.contextId)
+}
 function selectRecipient(id: string) {
   failure.value = undefined
   organizationId.value = id
@@ -174,6 +177,16 @@ watch(() => props.publications, () => {
 </script>
 
 <template>
+  <gcds-details v-if="library.editOnly.length && !attempt" :details-title="copy.editFinancialForms" :lang="locale" :inert="locked">
+    <p>{{ copy.financialFormsHint }}</p>
+    <ul class="production-records">
+      <li v-for="form in library.editOnly" :key="form.formId">
+        <NuxtLink :to="editorPath(form.formId)">
+          {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
+        </NuxtLink>
+      </li>
+    </ul>
+  </gcds-details>
   <h2>{{ fiscalYears.length ? copy.publishAgreement : copy.publish }}</h2>
   <p v-if="!organizations.length">{{ copy.noOrganizations }}</p>
   <form v-else class="production-form" novalidate :aria-busy="busy" :inert="locked" @submit.prevent.stop="recipient && canReview && !locked && publishDialog?.showModal()">
@@ -210,7 +223,7 @@ watch(() => props.publications, () => {
         {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }} · {{ displayRecordId('form', form.formId) }}
       </option>
     </gcds-select>
-    <NuxtLink v-if="formId && !attempt" :to="localePath('/forms/' + formId + '?agency=' + agencyId + '&context=' + record.contextId)">{{ copy.editSelectedForm }}</NuxtLink>
+    <NuxtLink v-if="formId && !attempt" :to="editorPath(formId)">{{ copy.editSelectedForm }}</NuxtLink>
     <div><gcds-button type="button" button-role="secondary" :lang="locale" :disabled="!recipient || !formId || pins[subject].length >= pinLimit || locked"
       @gcdsClick="add">{{ financialSubject ? copy.addQuestionnaire : copy.pinForm }}</gcds-button></div>
     <div v-for="item in subjects" :key="item">
@@ -302,3 +315,7 @@ watch(() => props.publications, () => {
     </div>
   </dialog>
 </template>
+
+<style scoped>
+gcds-details { display: block; margin-block-start: var(--gcds-spacing-200); }
+</style>

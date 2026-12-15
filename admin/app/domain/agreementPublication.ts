@@ -7,6 +7,16 @@ export type AgreementSubject = 'agreement' | FinancialSubject
 type Pins = Record<AgreementSubject, (FormRevision & { beforeAmounts?: boolean })[]>
 type Years = Record<FinancialSubject, string | null>
 
+export function agreementLibrary(forms: FormRevision[]) {
+  const questionnaires: FormRevision[] = []
+  const editOnly: FormRevision[] = []
+  for (const form of forms) {
+    if (form.definition.questions.some(question => question.type === 'claim' || question.type === 'forecast')) editOnly.push(form)
+    else questionnaires.push(form)
+  }
+  return { questionnaires, editOnly }
+}
+
 export function agreementDraft(record: ContextRevision, organizationId: string, publications: PublicationEntry[]) {
   const head = currentPublications(publications, record.contextId).find(entry => entry.payload.organizationId === organizationId)
   const bundles = head?.payload.bundles

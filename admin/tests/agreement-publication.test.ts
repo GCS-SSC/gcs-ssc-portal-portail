@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { agreementDraft, removedSelections } from '../app/domain/agreementPublication'
+import { addFormField } from '@gcs-ssc-portal-portail/forms'
+import { agreementDraft, agreementLibrary, removedSelections } from '../app/domain/agreementPublication'
 import { contextRevision, publicationEntry } from '../app/domain/production'
 import { activity, financialForm, sourceConfig } from './fixtures/forms'
 
@@ -31,6 +32,18 @@ test('publication readback retains distribution limits and the issued budget ide
 const record = contextRevision.parse({ contextId: '10', revision: 3, context })
 const earlier = { ...head, sequence: 1, publicationId: '81', payload: { ...head.payload, bundles: [] } }
 const retired = { ...earlier, sequence: 3, payload: { ...earlier.payload, retired: true } }
+
+test('only the ordinary questionnaire can be pinned when financial forms share its title', () => {
+  const financial = { formId: '75', revision: 3, definition: { ...financialForm, title: activity.title } }
+  const options = { definition: activity, nextQuestionSequence: 7, financialConfig: year.balance }
+  const claim = { formId: '76', revision: 1, definition: addFormField({ ...options, type: 'claim' }).definition }
+  const forecast = { formId: '77', revision: 1, definition: addFormField({ ...options, type: 'forecast' }).definition }
+  expect(agreementLibrary([claim, ordinary, forecast, financial, before])).toEqual({
+    questionnaires: [ordinary, before], editOnly: [claim, forecast, financial],
+  })
+  expect(agreementLibrary([ordinary])).toEqual({ questionnaires: [ordinary], editOnly: [] })
+  expect(agreementLibrary([])).toEqual({ questionnaires: [], editOnly: [] })
+})
 
 test('only the selected active agreement head supplies editable pins, budget and cadence', () => {
   const draft = agreementDraft(record, '11', [head, earlier])

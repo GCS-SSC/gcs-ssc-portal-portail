@@ -119,7 +119,14 @@ The request to select one or more streams for a Budget question applies to agenc
 
 ## Claim and Forecast questionnaires
 
-Create and save a bilingual form using the Forms designer. On the agreement’s Publish view, choose a Portal organization and a fiscal year for Claim or Forecast, then add the saved questionnaire to that subject. Choose Before amounts or After amounts on each questionnaire. Use the order controls to arrange questionnaires within their position. The publication pins the selected revisions and placement, and reopening it restores the configuration.
+Create and save a bilingual questionnaire without Claim or Forecast fields. On the agreement’s Publish view, choose a Portal organization and a fiscal year for Claim or Forecast, then add the saved questionnaire to that subject. Choose Before amounts or After amounts on each questionnaire. Use the order controls to arrange questionnaires within their position. The publication pins the selected revisions and placement, and reopening it restores the configuration.
+
+### Reopen financial forms for editing
+
+- [F2 in the Admin workflow audit](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens) starts with an agency writer on a budgeted agreement. Open Forms → Publish forms → Create form. Save a form containing a Claim or Forecast field, then return through the Forms breadcrumb. Direct entry and reload of the localized `/forms?agency=<Sqid>&context=<Sqid>&view=publish` offer the same actions.
+- Below Create form, expand Edit forms with Claim or Forecast fields. Show this list only to writers with matching agency forms. Identify each latest revision by localized title, revision and form reference, even when names match. Open the editor with the same agency and agreement. No recipient selection or budget is required to reopen a saved definition. Without a budget, preview uses the saved configuration and writers cannot add new financial fields. Answer settings show the saved field’s fiscal period, snapshot date and amounts. An agreement used to open the editor does not establish the source of a saved snapshot. Agency viewers see no editing links, can preview a saved form by its direct URL and receive HTTP 403 for a write. An editor can reopen it and append a revision.
+- Preview and return to Configure without writing. Leave through Forms with unsaved changes. Escape keeps the edits and restores focus. Discard returns without saving. Save draft appends one revision. Reopen and reload to verify it. Check both languages, keyboard navigation and narrow screens. Back to agreement forms leaves publication unchanged.
+- Keep these definitions out of ordinary, supplemental and Other forms publication choices. Direct ordinary and supplemental pins fail with HTTP 422 and write nothing. Choose an eligible questionnaire instead, review and confirm. Verify the selected recipient, pinned revisions and server-generated amounts on reload. Later library edits leave issued revisions intact.
 
 ## Publication and recovery
 

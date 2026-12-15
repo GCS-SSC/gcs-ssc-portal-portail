@@ -19,7 +19,7 @@ const props = defineProps<{
   start?: number
   outlineId?: string
   writable: boolean
-  library?: { agreement: boolean; issues: DefinitionIssue[]; financial?: FinancialConfig; financialReference?: string }
+  library?: { agreement: boolean; issues: DefinitionIssue[]; financial?: FinancialConfig }
   guard: (changed: boolean) => boolean | Promise<boolean>
 }>()
 const emit = defineEmits<{ save: [definition: Definition]; cancel: []; update: [definition: Definition]; preview: []; settings: []; select: [action: SectionAction] }>()
@@ -264,7 +264,7 @@ function typeName(question: Question) {
     <div v-if="writable" role="status">{{ status }}</div>
     <FormInspector v-if="writable && inspected" ref="inspector" :definition="inspected" @update:definition="inspected = $event; error = ''; localIssues = []" :target="target" :locale="locale"
       :specialized="inspected.questions.some(question => question.id === target && !answerKind(question))"
-      :issues="localIssues" :financial="library?.financial" :financial-reference="library?.financialReference"
+      :issues="localIssues" :financial="library?.financial"
       :done-label="copy.done" @done="finishSettings" @cancel="cancelSettings" />
     <AdminFormQuestion :key="agencyId" :agency-id="agencyId" ref="promptEditor" v-else-if="editing && writable" :sources="sources" :question-count="working.questions.length" :question="editing.question" :section="title[locale]"
       @cancel="cancelQuestion" @save="save" />
