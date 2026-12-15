@@ -82,6 +82,7 @@ const identity = z.object(opportunityIdentity)
 const duplicate = computed(() => referenceUsed(items.value, draft.businessReference, selected.value?.id))
 const attempted = ref(false)
 const streamSearch = ref('')
+const streamError = useTemplateRef<HTMLElement>('streamError')
 function updateField(event: Event, field: Exclude<keyof typeof draft, 'streamIds'> | 'stream-search') {
   if (!activeControl(event)) return
   if (field === 'stream-search') streamSearch.value = adminInput(event)
@@ -256,7 +257,10 @@ async function save() {
     await nextTick()
     const invalid = titles.find(invalidTitle)
     if (invalid) focusField(invalid)
-    else if (!draft.streamIds.length) focusField(groups.value.length ? 'streams' : 'stream-search')
+    else if (!draft.streamIds.length) {
+      if (groups.value.length) focusField('streams')
+      else streamError.value?.focus()
+    }
     else focusField(duplicate.value || !opportunityIdentity.businessReference.safeParse(draft.businessReference).success ? 'businessReference' : 'supportEmail')
     return
   }
@@ -336,10 +340,10 @@ async function save() {
       <form v-if="streams.length > 10" role="search" :aria-label="copy.searchProgramsAndStreams" novalidate @submit.prevent.stop>
         <gcds-input input-id="stream-search" name="stream-search" :label="copy.searchProgramsAndStreams"
           :lang="locale" validate-on="other" :value="streamSearch" :disabled="write.busy.value"
-          :error-message="attempted && !draft.streamIds.length && !groups.length ? copy.chooseStreams : ''" @gcdsInput="updateField($event, 'stream-search')" />
+          @gcdsInput="updateField($event, 'stream-search')" />
       </form>
       <form novalidate @submit.prevent.stop="save">
-        <gcds-error-message v-if="attempted && !draft.streamIds.length && groups.length" role="alert"
+        <gcds-error-message v-if="attempted && !draft.streamIds.length" ref="streamError" role="alert" tabindex="-1"
           message-id="opportunity-streams" :lang="locale">{{ copy.chooseStreams }}</gcds-error-message>
         <gcds-checkboxes v-for="group in groups" :key="group.program.id + streamSearch" :name="'streams-' + group.program.id"
           :lang="locale" :legend="group.program.title[locale]" :options="JSON.stringify(group.options)" :value.prop="group.checked"
