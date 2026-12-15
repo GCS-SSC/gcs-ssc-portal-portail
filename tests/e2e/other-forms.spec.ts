@@ -2,6 +2,7 @@ import { pageUrl } from './helpers/page-url'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { z } from 'zod'
 
 const { TEST_ADMIN_ORIGIN: adminOrigin, TEST_PORTAL_ORIGIN: portalOrigin, DEMO_PASSWORD: password } = process.env
 if (!adminOrigin || !portalOrigin || !password) throw new Error('Run this suite with bun run test:e2e')
@@ -162,13 +163,30 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(confirmer).toContainText('Rapport du T2')
     await expect(confirmer).toContainText('Entente d’accès communautaire')
     expect(await confirmer.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    await page.route(otherForms + '/publish', route => route.fulfill({ status: 409, json: {} }), { times: 1 })
-    await confirmer.getByRole('button', { name: 'Confirmer la publication' }).press('Enter')
-    await expect(page.getByText(/Vérifiez de nouveau les destinataires/)).toBeVisible()
-    await expect(prepare).toBeEnabled()
-    await prepare.press('Enter')
-    await confirmer.getByRole('button', { name: 'Confirmer la publication' }).press('Enter')
-    await expect(page.getByText('Publications · 1', { exact: true })).toBeFocused()
+    const cataloguePath = adminOrigin + '/v1/business/agencies/1301/catalogue'
+    const catalogueState = z.object({
+      revision: z.number(), records: z.array(z.looseObject({ id: z.string(), title: z.object({ en: z.string(), fr: z.string() }) })),
+    })
+    const before = catalogueState.parse(await (await page.request.get(cataloguePath)).json())
+    const rename = (records: typeof before.records, expectedRevision: number) => page.request.put(cataloguePath, {
+      headers: { origin: adminOrigin }, data: { expectedRevision, records },
+    })
+    const corrected = 'Entente communautaire corrigée'
+    const renamed = before.records.map(item => item.id === '1304' ? { ...item, title: { ...item.title, fr: corrected } } : item)
+    await expect(await rename(renamed, before.revision)).toBeOK()
+    try {
+      const conflict = page.waitForResponse(otherForms + '/publish')
+      await confirmer.getByRole('button', { name: 'Confirmer la publication' }).press('Enter')
+      expect((await conflict).status()).toBe(409)
+      await expect(page.getByText(/Vérifiez de nouveau les destinataires/)).toBeVisible()
+      await expect(prepare).toBeEnabled()
+      await prepare.press('Enter')
+      await expect(confirmer).toContainText(corrected)
+      await confirmer.getByRole('button', { name: 'Confirmer la publication' }).press('Enter')
+      await expect(page.getByText('Publications · 1', { exact: true })).toBeFocused()
+    } finally {
+      await expect(await rename(before.records, before.revision + 1)).toBeOK()
+    }
     expect(commands.at(-1)).not.toBe(commands.at(-2))
     await login(portal, portalOrigin, 'demo-applicant@example.test', password, 'fr')
 
