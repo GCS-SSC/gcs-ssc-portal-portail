@@ -87,3 +87,10 @@ test('registers both versions of a page and requires a translation for new secti
   expect(localizedPagePath('/fr/ententes/A-FR4H/reclamations', 'en')).toBe('/en/agreements/A-FR4H/claims')
   expect(() => bilingualPages([{ name: 'reports', path: '/reports' }])).toThrow('Add a French page segment')
 })
+
+test('language links preserve supplied agency references without repairing raw or repeated values', () => {
+  for (const agency of ['1301', 'G-7TA6', 'M-7TA6', 'G-7TA6&agency=G-7TA6']) {
+    const query = '?view=edit-agency&agency=' + agency + '#name'
+    expect(browserPathFor('/en/access' + query, 'fr')).toBe('/fr/acces' + query)
+  }
+})

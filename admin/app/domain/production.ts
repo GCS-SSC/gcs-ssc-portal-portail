@@ -1,7 +1,8 @@
 import { opportunityDetailsSchema, opportunityIdentity, opportunityInformationSchema } from '../../../shared/opportunitySetup'
 import { z } from 'zod'
+import { agencyInputSchema } from '../../shared/agency'
 import { fundingFields, opportunityWindow } from './agencyFunding'
-import { adminRoles, agencySources, integrationOperations } from '../../../shared/auth/admin'
+import { adminRoles, integrationOperations } from '../../../shared/auth/admin'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
 
 export const productionId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
@@ -69,7 +70,7 @@ export const adminAccess = z.object({
   grants: z.array(z.object({ agencyId: productionId, userId: z.string(), role: agencyRole })),
   keys: z.array(keyMetadata.extend({ revokedAt: z.string().nullable() })),
 })
-export const agencyEntry = z.object({ id: productionId, acronym: z.string().trim().min(1).max(24), name: bilingualName, source: z.enum(agencySources), role: agencyRole.nullable() })
+export const agencyEntry = z.object({ id: productionId, ...agencyInputSchema.shape, role: agencyRole.nullable() })
 export const adminProfile = z.object({ isRoot: z.boolean(), agencies: z.array(agencyEntry) })
 export type AgencyEntry = z.infer<typeof agencyEntry>
 export type StaffAccess = z.infer<typeof adminAccess>

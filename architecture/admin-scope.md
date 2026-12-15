@@ -38,6 +38,15 @@ The user requires the existing source selector and a visible source tag for each
 - Cancel returns to Agencies without saving. Reloading an unsaved form starts a fresh draft with Manual selected. Validation or write failures keep the draft available for correction and retry. Verify that an unsupported source sent to `POST /v1/access/agencies` creates no agency.
 - Deny non-root access to the creation view and direct creation requests for either source. Verify that no record is written and Home still shows only authorized agencies.
 
+### Correct an agency
+
+[Admin workflow A1](admin-workflow-audit.md) lets signed-in root correct the directory entry from Agencies at `/en/access` or `/fr/acces`.
+
+- Choose Edit on a named row or enter `?view=edit-agency&agency=<G-Sqid>` directly. Focus the heading. Show the saved acronym and both names in the creation form with read-only source and reference. A language switch keeps the draft. Reload restores saved values. A missing, repeated, raw, wrong-kind or unavailable reference offers a return to Agencies and no editor, including after language changes.
+- Trim and require 1–24 characters for the acronym and 1–255 per name. Focus the invalid field and retain a failed draft for correction or retry. Root sends the names and acronym plus their original values in `expected` to `PUT /v1/access/agencies/:agencyId`. Reject stale values with 409 and reload to review the current record. Deny staff the form and the write.
+- Save updates only those fields in Admin, records `agency.rename`, refreshes the profile and returns to the named row with confirmation and focus on Edit. Preserve that focus when the refreshed sort order moves the row, unless the user has moved elsewhere. Retry a failed profile read separately. Check Home and the Workspace header, both languages and narrow keyboard use. Identity, source, grants, other agencies and published snapshots stay unchanged.
+- Cancel or Escape returns focus to Edit without saving. Other navigation away from a dirty form prompts to discard. Stay or Escape in the dialog keeps the draft. Confirm continues to the chosen destination. A dirty reload uses the browser warning.
+
 ## Production agency selection
 
 After sign-in, staff land on Home and see cards for their authorized funding agencies. Opening a card takes them to that agency’s Workspace and sets its reference in the URL. The Workspace Funding task opens the catalogue. [Opportunities](admin-funding.md#workspace-opportunities) is a separate agency task. A user with no agencies sees an empty state. Root administration stays available from the Administration menu.

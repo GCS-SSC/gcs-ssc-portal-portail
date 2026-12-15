@@ -3,7 +3,7 @@ import { adminRoles } from '../../../../../../shared/auth/admin'
 import { z } from 'zod'
 import { requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
-import { agencyIdSchema } from '../../../../auth/agencies'
+import { agencyIdSchema } from '../../../../../shared/agency'
 import { requireSameOrigin, withAuthTransaction } from '../../../../auth/request'
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)

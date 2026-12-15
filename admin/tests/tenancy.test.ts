@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { adminProfile } from '../app/domain/production'
 import { adminActions } from '../../shared/auth/admin'
-import { agencyInputSchema } from '../server/auth/agencies'
+import { agencyInputSchema, agencyRenameSchema } from '../shared/agency'
 
 test('agency creation requires bilingual names and a manual or connected source', () => {
   const agency = { acronym: 'NR', name: { en: 'North Rapids', fr: 'Rapides du Nord' } }
@@ -30,4 +30,15 @@ test('the same staff profile keeps separate write permissions for each agency', 
     ['802', ['read']],
   ])
   expect(adminProfile.safeParse({ ...profile, agencies: [{ ...viewer, role: 'root' }] }).success).toBe(false)
+})
+
+test('agency corrections require the original names and acronym and exclude source and identity', () => {
+  const expected = { acronym: 'NR', name: { en: 'North Rapids', fr: 'Rapides du Nord' } }
+  const name = { en: 'N'.repeat(255), fr: 'R' }
+  const correction = { acronym: 'N'.repeat(24), name, expected }
+  expect(agencyRenameSchema.parse({ ...correction, acronym: ' ' + correction.acronym, name: { ...name, fr: ' R ' } })).toEqual(correction)
+  for (const change of [
+    { id: '55' }, { source: 'connected' }, { expected: undefined }, { expected: { name } },
+    { acronym: ' ' }, { acronym: 'N'.repeat(25) }, { name: { ...name, en: '' } }, { name: { ...name, fr: 'N'.repeat(256) } },
+  ]) expect(agencyRenameSchema.safeParse({ ...correction, ...change }).success).toBe(false)
 })

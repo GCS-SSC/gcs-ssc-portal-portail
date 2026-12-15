@@ -135,8 +135,14 @@ const { id: agencyId } = await admin.request('/v1/access/agencies', { method: 'P
   ...agencyInput, source: 'connected'
 } })
 const agencyAccessPath = '/v1/access/agencies/' + agencyId
-await admin.request(agencyAccessPath, { method: 'PUT', status: 400, body: { acronym: '   ', name: agencyName } })
-const editedAgency = await admin.request(agencyAccessPath, { method: 'PUT', body: { acronym: 'TSTA', name: agencyName } })
+const agencyCorrection = { acronym: 'TSTA', name: agencyName, expected: agencyInput }
+await staff.request(agencyAccessPath, { method: 'PUT', status: 403, body: agencyCorrection })
+for (const body of [agencyInput, { ...agencyCorrection, acronym: '   ' }, { ...agencyCorrection, source: 'manual' }]) {
+  await admin.request(agencyAccessPath, { method: 'PUT', status: 400, body })
+}
+const editedAgency = await admin.request(agencyAccessPath, { method: 'PUT', body: agencyCorrection })
+await admin.request(agencyAccessPath, { method: 'PUT', status: 409, body: { ...agencyCorrection, acronym: 'OLD' } })
+await admin.request('/v1/access/agencies/missing', { method: 'PUT', status: 404, body: agencyCorrection })
 assert.equal(editedAgency.acronym, 'TSTA')
 const connectionId = 'connection-' + fixture
 const contextId = '301'
@@ -161,8 +167,9 @@ const staffSession = await staff.request('/v1/auth/get-session')
 const setStaffRole = (role: 'viewer' | 'editor' | null) => admin.request('/v1/access/grants', {
   method: 'PUT', body: { userId: staffSession.user.id, agencyId, role }
 })
+const otherAgency = { acronym: 'ATA', name: { en: 'Another Test Agency', fr: 'Autre agence de test' } }
 const { id: otherAgencyId } = await admin.request('/v1/access/agencies', { method: 'POST', status: 201, body: {
-  acronym: 'ATA', source: 'manual', name: { en: 'Another Test Agency', fr: 'Autre agence de test' },
+  ...otherAgency, source: 'manual',
 } })
 const adminProfile = await admin.request('/v1/access/me')
 const connectedAgency = adminProfile.agencies.find((agency: { id: string }) => agency.id === agencyId)
@@ -1310,7 +1317,7 @@ assert.deepEqual(archivedApplication, applicationReceipt)
 assert.equal(archivedApplication.items[0].formRevision, 1)
 
 const newName = { en: 'Renewed agency', fr: 'Agence renouvelée' }
-await admin.request('/v1/access/agencies/' + otherAgencyId, { method: 'PUT', body: { acronym: 'ATA', name: newName } })
+await admin.request('/v1/access/agencies/' + otherAgencyId, { method: 'PUT', body: { acronym: 'ATA', name: newName, expected: otherAgency } })
 await setStaffRole('editor')
 const retainFunder = { ...opportunityCommand(2, ['202']), information: { ...information, funderId: otherAgencyId } }
 const retained = await staff.request(opportunityCollection, { method: 'PUT', body: retainFunder })

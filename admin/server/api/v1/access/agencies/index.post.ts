@@ -1,7 +1,7 @@
 import { defineEventHandler, readValidatedBody, setResponseStatus } from 'h3'
 import { requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
-import { agencyInputSchema } from '../../../../auth/agencies'
+import { agencyInputSchema } from '../../../../../shared/agency'
 import { requireSameOrigin, withAuthTransaction } from '../../../../auth/request'
 
 export default defineEventHandler(async (event) => {

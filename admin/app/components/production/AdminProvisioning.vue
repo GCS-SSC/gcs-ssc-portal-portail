@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { displayRecordId, readRouteId } from 'portal-portail-record-ids'
+import { displayRecordId } from 'portal-portail-record-ids'
+import AdminAgencyForm from './AdminAgencyForm.vue'
 import AdminRequestError from './AdminRequestError.vue'
 import { z } from 'zod'
-import { adminAccess, agencyEntry, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'
-import type { StaffAccess } from '~/domain/production'
+import { adminAccess, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'
+import type { AgencyEntry, StaffAccess } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
 
 const { locale, localePath, t } = useLocale()
@@ -11,9 +12,12 @@ const { profile, refreshProfile } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const route = useRoute()
 const router = useRouter()
-const accessViews = z.enum(['agencies', 'accounts', 'roles', 'keys', 'new-agency'])
-const view = computed(() => accessViews.safeParse(route.query.view).data ?? 'agencies')
+const accessViews = z.enum(['agencies', 'accounts', 'roles', 'keys', 'new-agency', 'edit-agency'])
+const task = computed(() => accessViews.safeParse(route.query.view).data ?? 'agencies')
+const view = computed(() => task.value === 'edit-agency' ? 'agencies' : task.value)
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
+watch(heading, element => { if (task.value === 'edit-agency') element?.focus() })
+const agencyForm = useTemplateRef<InstanceType<typeof AdminAgencyForm>>('agencyForm')
 const viewLinks = computed(() => [
   { label: copy.value.agencies, current: view.value === 'agencies' || view.value === 'new-agency', to: localePath('/access') },
   { label: copy.value.accounts, current: view.value === 'accounts', to: localePath('/access?view=accounts') },
@@ -23,10 +27,10 @@ const viewLinks = computed(() => [
 
 const { busy, failure, run } = useAdminAction()
 const access = shallowRef<StaffAccess>()
-const status = ref<'agencySaved' | 'accountSaved' | 'roleSaved' | 'keyRevoked'>()
+const status = ref<'agencySaved' | 'agencyUpdated' | 'accountSaved' | 'roleSaved' | 'keyRevoked'>()
 const section = ref<'agency' | 'account' | 'role' | 'key'>()
-const emptyAgency = { acronym: '', en: '', fr: '', source: 'manual' }
-const agencyDraft = reactive({ ...emptyAgency })
+const agencySaved = computed(() => status.value === 'agencySaved' || status.value === 'agencyUpdated')
+const selectedAgency = useFundingAgency()
 const accountDraft = reactive({ name: '', email: '', password: '' })
 const roleDraft = reactive({ userId: '', agencyId: '', role: '' })
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
@@ -35,13 +39,18 @@ const keyDialog = useTemplateRef<HTMLDialogElement>('keyDialog')
 const revokeDialog = useTemplateRef<HTMLDialogElement>('revokeDialog')
 const target = shallowRef<StaffAccess['keys'][number]>()
 const agencies = computed(() => profile.value?.agencies ?? [])
+watch(agencies, async () => {
+  const focused = document.activeElement
+  if (!(focused instanceof HTMLAnchorElement) || !focused.closest('.access-records')) return
+  await nextTick()
+  if (focused.isConnected && document.activeElement === document.body) focused.focus()
+})
 const scopedKeys = computed(() => view.value === 'keys' && route.query.agency !== undefined)
-const keyAgency = computed(() => scopedKeys.value
-  ? agencies.value.find(agency => agency.id === readRouteId('agency', route.query.agency))
-  : undefined)
+const keyAgency = computed(() => scopedKeys.value ? selectedAgency.value : undefined)
 const keys = computed(() => (access.value?.keys ?? []).filter(key => !scopedKeys.value || key.agencyId === keyAgency.value?.id))
 const headingText = computed(() => {
   if (view.value === 'new-agency') return copy.value.createAgency
+  if (task.value === 'edit-agency') return copy.value.editAgency
   if (keyAgency.value) return keyAgency.value.name[locale.value]
   return viewLinks.value.find(item => item.current)?.label ?? copy.value.agencies
 })
@@ -65,10 +74,12 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('pagehide', clearSecret))
 
-watch([view, () => route.query.agency], ([next], [previous]) => {
-  if (previous === 'new-agency' && next !== previous) Object.assign(agencyDraft, emptyAgency)
-  if (next === 'new-agency') start('agency')
-  heading.value?.focus()
+watch([task, () => selectedAgency.value?.id], ([next], [previous, previousId]) => {
+  if (next === 'new-agency' || next === 'edit-agency') start('agency')
+  const edit = previous === 'edit-agency' && next === 'agencies' && previousId
+    ? document.getElementById('edit-' + displayRecordId('agency', previousId)) : undefined
+  if (edit) edit.focus()
+  else heading.value?.focus()
 }, { flush: 'post' })
 
 function start(next: typeof section.value) {
@@ -76,19 +87,14 @@ function start(next: typeof section.value) {
   status.value = undefined
   failure.value = undefined
 }
-async function createAgency() {
-  start('agency')
-  const parsed = agencyEntry.pick({ acronym: true, name: true, source: true }).safeParse({
-    acronym: agencyDraft.acronym, source: agencyDraft.source, name: { en: agencyDraft.en, fr: agencyDraft.fr },
-  })
-  if (!parsed.success) { failure.value = 'invalid'; return }
-  await run(async () => {
-    await adminRequest('/v1/access/agencies', z.unknown(), { method: 'POST', body: parsed.data })
-    Object.assign(agencyDraft, emptyAgency)
-    status.value = 'agencySaved'
-    if (view.value === 'new-agency') await router.push(localePath('/access'))
-    await refreshProfile()
-  })
+async function agencyCommitted(saved: AgencyEntry) {
+  const editing = task.value === 'edit-agency'
+  status.value = editing ? 'agencyUpdated' : 'agencySaved'
+  if (editing && profile.value) {
+    profile.value.agencies = agencies.value.map(agency => agency.id === saved.id ? saved : agency)
+  }
+  await router.push(localePath('/access'))
+  await run(refreshProfile)
 }
 async function createAccount() {
   start('account')
@@ -161,18 +167,21 @@ async function revokeKey() {
       <WorkspaceSectionNav :label="t('access')" :items="viewLinks" />
       <section class="access-content" aria-labelledby="access-heading">
         <div class="access-heading">
-          <h2 id="access-heading" ref="heading" tabindex="-1">{{ headingText }}</h2>
-          <NuxtLink v-if="view === 'agencies'" :to="localePath('/access?view=new-agency')">{{ copy.createAgency }}</NuxtLink>
+          <h2 id="access-heading" ref="heading" tabindex="-1" @keydown.esc="agencyForm?.cancel()">{{ headingText }}</h2>
+          <NuxtLink v-if="task === 'agencies'" :to="localePath('/access?view=new-agency')">{{ copy.createAgency }}</NuxtLink>
         </div>
-        <template v-if="view === 'agencies'">
-          <p v-if="status === 'agencySaved'" role="status">{{ copy.agencySaved }}</p>
-          <AdminRequestError v-if="status === 'agencySaved'" :code="failure" />
-          <gcds-button v-if="status === 'agencySaved' && failure" button-role="secondary" :lang="locale"
+        <template v-if="task === 'agencies'">
+          <p v-if="agencySaved" role="status">{{ status === 'agencyUpdated' ? copy.agencyUpdated : copy.agencySaved }}</p>
+          <AdminRequestError v-if="agencySaved" :code="failure" />
+          <gcds-button v-if="agencySaved && failure" button-role="secondary" :lang="locale"
             :disabled="busy" @gcdsClick="run(refreshProfile)">{{ copy.retry }}</gcds-button>
           <ul v-if="agencies.length" class="access-records">
             <li v-for="agency in agencies" :key="agency.id">
               <strong :lang="locale">{{ agency.name[locale] }}</strong>
               <p>{{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
+              <NuxtLink :id="'edit-' + displayRecordId('agency', agency.id)" :to="localePath('/access?view=edit-agency&agency=' + agency.id)">
+                {{ copy.edit }} · {{ agency.name[locale] }}
+              </NuxtLink>
               <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
                 {{ copy.keys }} · {{ agency.name[locale] }}
               </NuxtLink>
@@ -180,24 +189,12 @@ async function revokeKey() {
           </ul>
           <p v-else>{{ copy.noAgencies }}</p>
         </template>
-        <form v-else-if="view === 'new-agency'" class="production-form" novalidate @submit.prevent.stop="createAgency">
-          <AdminRequestError v-if="section === 'agency'" :code="failure" />
-          <gcds-input input-id="access-agency-acronym" name="agencyAcronym" :label="copy.agencyAcronym" :lang="locale" required
-            maxlength="24" validate-on="other" :value="agencyDraft.acronym" @gcdsInput="agencyDraft.acronym = adminInput($event)" />
-          <gcds-input input-id="access-agency-en" name="agencyEn" :label="copy.agencyNameEn" :lang="locale" required validate-on="other"
-            :value="agencyDraft.en" @gcdsInput="agencyDraft.en = adminInput($event)" />
-          <gcds-input input-id="access-agency-fr" name="agencyFr" :label="copy.agencyNameFr" :lang="locale" required validate-on="other"
-            :value="agencyDraft.fr" @gcdsInput="agencyDraft.fr = adminInput($event)" />
-          <gcds-select select-id="access-agency-source" name="agencySource" :label="copy.agencyType" :lang="locale" :value="agencyDraft.source"
-            required validate-on="other" @gcdsChange="agencyDraft.source = adminInput($event)">
-            <option value="manual">{{ copy.manual }}</option>
-            <option value="connected">{{ copy.connected }}</option>
-          </gcds-select>
-          <div class="access-heading">
-            <gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.createAgency }}</gcds-button>
-            <NuxtLink :to="localePath('/access')">{{ t('cancel') }}</NuxtLink>
-          </div>
-        </form>
+        <template v-else-if="task === 'edit-agency' && !selectedAgency">
+          <AdminRequestError code="missing" />
+          <NuxtLink :to="localePath('/access')">{{ copy.agencies }}</NuxtLink>
+        </template>
+        <AdminAgencyForm ref="agencyForm" v-else-if="task === 'new-agency' || task === 'edit-agency'" :key="task + selectedAgency?.id"
+          :agency="task === 'edit-agency' ? selectedAgency : undefined" @saved="agencyCommitted" />
         <template v-else-if="view === 'accounts'">
           <ul class="access-records"><li v-for="account in access.accounts" :key="account.id">{{ account.name }} · {{ account.email }}<span v-if="account.isRoot"> · {{ copy.root }}</span></li></ul>
           <form class="production-form" novalidate @submit.prevent.stop="createAccount">
@@ -298,6 +295,7 @@ async function revokeKey() {
 .access-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--gcds-spacing-200); }
 .access-heading h2 { margin-block: 0; }
 .access-heading a, .access-records a { display: inline-flex; align-items: center; min-block-size: 44px; }
+.access-records a { margin-inline-end: var(--gcds-spacing-200); }
 .access-records { list-style: none; padding: 0; }
 .access-records > li { border-block-start: 1px solid var(--gcds-border-default); padding-block: var(--gcds-spacing-150); overflow-wrap: anywhere; }
 @media (min-width: 48rem) {

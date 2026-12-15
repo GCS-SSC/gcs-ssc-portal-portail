@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { integrationTokenHash, requireAdminAccess } from '../../../../auth/access'
 import { auditAdminAccess } from '../../../../auth/accounts'
 import { agencyExists } from '../../../../auth/facts'
-import { agencyIdSchema } from '../../../../auth/agencies'
+import { agencyIdSchema } from '../../../../../shared/agency'
 import { requireSameOrigin, withAuthTransaction } from '../../../../auth/request'
 
 const bodySchema = z.strictObject({
