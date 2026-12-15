@@ -94,7 +94,7 @@ async function updateReceipt(receipt: ReceiptSummary, saved: boolean) {
   <p v-if="categoryCreated" role="status">{{ label('Category created.', 'Catégorie créée.') }}</p>
   <gcds-button v-if="!data && !busy" :lang="locale" button-role="secondary" @gcdsClick="load">{{ label('Reload', 'Recharger') }}</gcds-button>
   <template v-if="data">
-    <gcds-details :lang="locale" :inert="distributing" :details-title="label('Create a form category', 'Créer une catégorie de formulaires')">
+    <gcds-details :lang="locale" :inert="busy" :details-title="label('Create a form category', 'Créer une catégorie de formulaires')">
       <form class="production-form" novalidate @submit.prevent.stop="createCategory">
         <gcds-input v-for="language in (['en', 'fr'] as const)" :key="language" :input-id="'other-category-' + language"
           :name="'other-category-' + language" :label="language === 'en' ? label('English name', 'Nom anglais') : label('French name', 'Nom français')"

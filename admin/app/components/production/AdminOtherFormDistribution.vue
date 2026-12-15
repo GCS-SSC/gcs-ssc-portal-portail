@@ -169,7 +169,7 @@ async function confirm() {
       <option v-for="form in forms" :key="form.formId" :value="form.formId">{{ form.definition.title[locale] }} · {{ displayRecordId('form', form.formId) }}</option>
     </gcds-select>
     <NuxtLink v-if="selection && !busy" :to="localePath('/forms/' + selection.formId + '?agency=' + agencyId + '&view=other')">{{ label('Edit selected form', 'Modifier le formulaire sélectionné') }}</NuxtLink>
-    <gcds-select select-id="other-form-category" name="other-form-category" :label="copy.category"
+    <gcds-select :key="data.categories.length" select-id="other-form-category" name="other-form-category" :label="copy.category"
       :lang="locale" :value="categoryId" validate-on="other" :disabled="busy" @gcdsChange="categoryId = adminInput($event)">
       <option value="">{{ copy.noCategory }}</option>
       <option v-for="category in data.categories" :key="category.id" :value="category.id">{{ category.title[locale] }}</option>

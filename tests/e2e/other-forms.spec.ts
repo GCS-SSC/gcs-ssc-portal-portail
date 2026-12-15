@@ -46,8 +46,26 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await page.getByRole('button', { name: 'Create a form category', exact: true }).click()
     await page.locator('#other-category-en').fill('Quarterly Submissions')
     await page.locator('#other-category-fr').fill('Soumissions trimestrielles')
+    const releaseCategory = Promise.withResolvers<void>()
+    const categoryPath = adminOrigin + '/v1/business/agencies/1301/other-forms/categories'
+    await page.route(categoryPath, async route => {
+      await releaseCategory.promise
+      await route.continue()
+    }, { times: 1 })
+    const categoryWrite = page.waitForRequest(categoryPath)
     await page.getByRole('button', { name: 'Create category', exact: true }).click()
+    const submittedCategory = await categoryWrite
+    try {
+      expect(submittedCategory.postDataJSON().title).toEqual({ en: 'Quarterly Submissions', fr: 'Soumissions trimestrielles' })
+      const name = page.locator('input#other-category-fr')
+      await name.focus()
+      await expect.soft(name).not.toBeFocused()
+    } finally {
+      releaseCategory.resolve()
+    }
     await expect(page.getByText('Category created.', { exact: true })).toBeVisible()
+    await expect(page.locator('input#other-category-fr')).toHaveValue('')
+    await expect(page.locator('select#other-form-category option:checked')).toHaveText('Quarterly Submissions')
     await page.locator('#other-form-select').selectOption('quarter-one-browser')
     const audience = page.locator('#other-form-audience')
     const entries = page.locator('#other-form-numbers')
@@ -96,6 +114,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
       release.resolve()
     }
     await expect(confirmation).toBeVisible()
+    await expect(confirmation).toContainText('Quarterly Submissions')
     await page.keyboard.press('Escape')
     await expect(publish).toBeFocused()
     for (const exit of ['Escape', 'Cancel']) {
