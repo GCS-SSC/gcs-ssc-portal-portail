@@ -11,6 +11,7 @@
 - [API errors](api-errors.md) covers the portable GCS-compatible payload, client decoding and recovery.
 - [Portal scope](portal-scope.md): approved journeys, delivery stages, and exclusions.
 - [Administration scope](admin-scope.md): approved agency setup, delegation, forms and routes.
+- [Admin workflow audit and delivery plan](admin-workflow-audit.md) traces gaps in the staff journeys and separates new stories from policy decisions.
 - [Administration funding](admin-funding.md) covers the catalogue, agreement context, [opportunity overview tabs](admin-funding.md#opportunity-overview-tabs), [funding agency selection](admin-funding.md#funding-agency-selection), and manual catalogue edits.
 - [Funding opportunity and application setup](funding-opportunity-setup.md) separates [current behavior](funding-opportunity-setup.md#current-implementation) from the walkthrough, [implementation acceptance matrix](funding-opportunity-setup.md#implementation-acceptance-matrix) and [open policy decisions](funding-opportunity-setup.md#decisions-before-release).
 - [Shared packages](shared-packages.md) covers the Git pin, build access, and reusable lint rules.
