@@ -29,11 +29,11 @@ export function useApplicationDiscard(dirty: Ref<boolean>, busy: Ref<boolean>, o
   function sameDraft(to: LocationQuery, from: LocationQuery) {
     return options ? options.sameDraft(to, from) : JSON.stringify(to) === JSON.stringify(from)
   }
-  onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
+  const unregister = useRouter().beforeEach((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
     && sameDraft(to.query, from.query) ? true : guard())
-  onBeforeRouteUpdate((to, from) => sameDraft(to.query, from.query) ? true : guard())
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onBeforeUnmount(() => {
+    unregister()
     window.removeEventListener('beforeunload', beforeUnload)
     decide?.(false)
   })

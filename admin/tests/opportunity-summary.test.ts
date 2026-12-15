@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { opportunitySummaryWrite, referenceUsed } from '../app/domain/opportunitySummary'
+import { opportunitySummaryWrite, referenceUsed, summaryDirty } from '../app/domain/opportunitySummary'
 import { sharedOpportunity, sharedOpportunityWrite } from '../app/domain/production'
 
 const title = { en: 'Trees', fr: 'Arbres' }
@@ -24,4 +24,18 @@ test('summary correction replaces all fields while retaining the record, listing
   })
   expect(referenceUsed([item], '  TREES-1 ')).toBe(true)
   expect(referenceUsed([item], 'trees-1', '3')).toBe(false)
+})
+
+test('guard only an open summary with changes to submitted fields or stream membership', () => {
+  const original = { ...title, businessReference: summary.businessReference, supportEmail: summary.supportEmail, streamIds: ['1', '2'] }
+  const blank = { en: '', fr: '', businessReference: '', supportEmail: '', streamIds: [] }
+  expect(summaryDirty(original, undefined)).toBe(false)
+  expect(summaryDirty(blank, blank)).toBe(false)
+  expect(summaryDirty({ ...blank, en: 'New' }, blank)).toBe(true)
+  expect(summaryDirty({ ...blank, streamIds: ['1'] }, blank)).toBe(true)
+  for (const change of [{ en: '' }, { fr: ' ' }, { businessReference: 'Other' }, { supportEmail: 'invalid' },
+    { streamIds: ['2'] }, { streamIds: ['1', '3'] }, { streamIds: ['1', '1'] }]) {
+    expect(summaryDirty({ ...original, ...change }, original)).toBe(true)
+  }
+  expect(summaryDirty({ ...original, streamIds: ['2', '1'] }, original)).toBe(false)
 })

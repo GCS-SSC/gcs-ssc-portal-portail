@@ -8,8 +8,8 @@ import { agencyBusinessPath, agencyRecords, sharedOpportunities, sharedOpportuni
 import type { AgencyRecords } from '~/domain/production'
 import { applicationSetup } from '~/domain/applicationSetup'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
-import { opportunitySummaryWrite, referenceUsed } from '~/domain/opportunitySummary'
 import { applicationPreviewOrigin, opportunityPath, opportunitySelection } from '~/domain/opportunityNavigation'
+import { opportunitySummaryWrite, referenceUsed, summaryDirty } from '~/domain/opportunitySummary'
 import type { OpportunitySection } from '~/domain/opportunityNavigation'
 import { opportunityIdentity } from '../../../../shared/opportunitySetup'
 import { fundingCopy } from '~/locales/funding'
@@ -64,10 +64,19 @@ watch(section, view => {
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const session = ref(0)
 function activeControl(event: Event) {
-  return dialog.value?.open && event.currentTarget instanceof Element && dialog.value.contains(event.currentTarget)
+  return !write.busy.value && dialog.value?.open && event.currentTarget instanceof Element && dialog.value.contains(event.currentTarget)
 }
 const selected = shallowRef<z.infer<typeof sharedOpportunity>>()
 const draft = reactive({ en: '', fr: '', streamIds: [] as string[], businessReference: '', supportEmail: '' })
+const baseline = shallowRef<typeof draft>()
+const dirty = computed(() => summaryDirty(draft, baseline.value))
+const { resolveDiscard } = useApplicationDiscard(dirty, write.busy)
+const discardCopy = computed(() => listingCopy[locale.value])
+function closeSummary() {
+  baseline.value = undefined
+  dialog.value?.close()
+}
+watch(() => JSON.stringify(route.query), closeSummary)
 const identityFields = ['businessReference', 'supportEmail'] as const
 const identity = z.object(opportunityIdentity)
 const duplicate = computed(() => referenceUsed(items.value, draft.businessReference, selected.value?.id))
@@ -177,7 +186,6 @@ watch(() => selection.value.id, async (id, previous) => {
   loading.value = false
   failure.value = undefined
   if (snapshot.value) snapshot.value = { ...snapshot.value, details: undefined }
-  dialog.value?.close()
   saved.value = false
   reviewOrganization.value = ''
   confirmed.value = ''
@@ -218,10 +226,11 @@ async function open(id?: string, field = 'en') {
   attempted.value = false
   streamSearch.value = ''
   write.failure.value = undefined
-  Object.assign(draft, {
+  baseline.value = {
     en: item?.context.title.en ?? '', fr: item?.context.title.fr ?? '', streamIds: available,
     businessReference: item?.context.businessReference ?? '', supportEmail: item?.context.supportEmail ?? '',
-  })
+  }
+  Object.assign(draft, baseline.value)
   await nextTick()
   if (opening !== session.value || selection.value.id !== id) return
   dialog.value?.showModal()
@@ -239,7 +248,7 @@ function invalidTitle(key: 'en' | 'fr') {
   return attempted.value && !fundingFields.shape.title.shape[key].safeParse(draft[key]).success
 }
 async function save() {
-  if (!catalogue.value || !props.writable || write.busy.value) return
+  if (!dialog.value?.open || !catalogue.value || !props.writable || write.busy.value) return
   attempted.value = true
   const title = fundingFields.shape.title.safeParse({ en: draft.en, fr: draft.fr })
   const contact = identity.safeParse(draft)
@@ -261,10 +270,13 @@ async function save() {
   if (!result) {
     await nextTick()
     dialog.value?.scrollTo(0, 0)
+    const message = dialog.value?.querySelector<HTMLElement>('[role="alert"], gcds-error-message')
+    message?.setAttribute('tabindex', '-1')
+    message?.focus()
     return
   }
   if (original !== selection.value.id || !dialog.value?.open) return
-  dialog.value?.close()
+  closeSummary()
   if (!original) await router.push(destination(result.id))
   else await load()
   saved.value = true
@@ -307,15 +319,15 @@ async function save() {
       </template>
     </FundingCatalogueList>
   </template>
-  <dialog v-if="writable" ref="dialog" aria-labelledby="opportunity-heading" @cancel="write.busy.value && $event.preventDefault()">
+  <dialog v-if="writable" ref="dialog" aria-labelledby="opportunity-heading" @cancel.prevent="!write.busy.value && closeSummary()">
     <h2 id="opportunity-heading">{{ selected ? copy.editOpportunity : copy.addOpportunity }}</h2>
     <div :key="session" class="production-form" :aria-busy="write.busy.value">
       <p v-if="write.failure.value === 'conflict'" role="alert">{{ funding.reloadConflict }}</p>
       <AdminRequestError v-else :code="write.failure.value" />
       <gcds-button v-if="write.failure.value === 'conflict'" type="button" :lang="locale" button-role="secondary"
-        @gcdsClick="dialog?.close(); load()">{{ funding.reloadCatalogue }}</gcds-button>
+        @gcdsClick="closeSummary(); load()">{{ funding.reloadCatalogue }}</gcds-button>
       <form novalidate @submit.prevent.stop="save">
-        <gcds-input v-for="key in titles" :key="key" :name="key" :input-id="'opportunity-' + key" :lang="locale"
+        <gcds-input v-for="key in titles" :key="key" :inert="write.busy.value" :name="key" :input-id="'opportunity-' + key" :lang="locale"
           :label="key === 'en' ? funding.english : funding.french" required maxlength="120" validate-on="other" :disabled="write.busy.value"
           :error-message="invalidTitle(key) ? funding.required : ''" :value="draft[key]" @gcdsInput="updateField($event, key)" />
       </form>
@@ -334,7 +346,7 @@ async function save() {
           validate-on="other" :disabled="write.busy.value" :aria-invalid="attempted && !draft.streamIds.length"
           @gcdsChange="selectStreams($event, group.ids)" />
         <p v-if="!groups.length" role="status">{{ copy.noFundingMatches }}</p>
-        <gcds-input v-for="key in identityFields" :key="key" :input-id="'opportunity-' + key" :name="key"
+        <gcds-input v-for="key in identityFields" :key="key" :inert="write.busy.value" :input-id="'opportunity-' + key" :name="key"
           :type="key === 'supportEmail' ? 'email' : 'text'" :label="labels[key]" :lang="locale" required
           :hint="key === 'supportEmail' ? labels.emailHint : undefined" :value="draft[key]" validate-on="other"
           :disabled="write.busy.value" @gcdsInput="updateField($event, key)"
@@ -342,9 +354,16 @@ async function save() {
             : opportunityIdentity[key].safeParse(draft[key]).success ? '' : key === 'supportEmail' ? labels.emailError : funding.required" />
         <div class="dialog-actions">
           <gcds-button type="submit" :disabled="write.busy.value" :lang="locale">{{ copy.saveOpportunity }}</gcds-button>
-          <gcds-button type="button" button-role="secondary" :disabled="write.busy.value" :lang="locale" @gcdsClick="dialog?.close()">{{ t('cancel') }}</gcds-button>
+          <gcds-button type="button" button-role="secondary" :disabled="write.busy.value" :lang="locale" @gcdsClick="closeSummary">{{ t('cancel') }}</gcds-button>
         </div>
       </form>
+    </div>
+  </dialog>
+  <dialog v-if="writable" ref="discardDialog" aria-labelledby="summary-warning" @cancel.prevent="resolveDiscard(false)">
+    <h2 id="summary-warning">{{ discardCopy.warning }}</h2>
+    <div class="dialog-actions">
+      <gcds-button type="button" :lang="locale" button-role="secondary" @gcdsClick="resolveDiscard(false)">{{ discardCopy.stay }}</gcds-button>
+      <gcds-button type="button" :lang="locale" button-role="danger" @gcdsClick="resolveDiscard(true)">{{ discardCopy.discard }}</gcds-button>
     </div>
   </dialog>
 </template>

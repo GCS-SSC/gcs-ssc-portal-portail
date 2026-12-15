@@ -3,6 +3,15 @@ import type { sharedOpportunity, sharedOpportunityWrite } from './production'
 
 type Opportunity = z.infer<typeof sharedOpportunity>
 type Summary = Pick<z.infer<typeof sharedOpportunityWrite>, 'title' | 'businessReference' | 'supportEmail' | 'streamIds'>
+type SummaryDraft = Summary['title'] & Omit<Summary, 'title'>
+
+export function summaryDirty(draft: SummaryDraft, original: SummaryDraft | undefined) {
+  if (!original) return false
+  const selected = new Set(draft.streamIds)
+  return draft.en !== original.en || draft.fr !== original.fr
+    || draft.businessReference !== original.businessReference || draft.supportEmail !== original.supportEmail
+    || draft.streamIds.length !== original.streamIds.length || original.streamIds.some(id => !selected.has(id))
+}
 
 export function listingInformationWrite({ funder, ...details }: NonNullable<Opportunity['context']['information']>) {
   return { ...details, ...(funder && { funderId: funder.id }) }
