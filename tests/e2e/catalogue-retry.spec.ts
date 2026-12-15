@@ -56,17 +56,23 @@ async function intercept(page: Page, catalogue: string) {
     await route.abort('failed')
   })
   async function interruptSave(label: string, when: 'before' | 'after' = 'after') {
+    const save = button(page, label)
+    await expect(save).toBeEnabled()
     lose = when
     const failed = page.waitForEvent('requestfailed', request => request.url() === catalogue && request.method() === 'PUT')
-    await button(page, label).press('Enter')
+    await save.press('Enter')
     await failed
     await expect(page.locator(failure)).toBeVisible()
     const body = writes.at(-1)!
     return { ...fundingCatalogueWrite.parse(JSON.parse(body)), body, allocations, reads }
   }
   async function retry(label: string, first: Awaited<ReturnType<typeof interruptSave>>, status = 200) {
+    const save = button(page, label)
+    await expect(save).toBeEnabled()
+    await save.focus()
+    await expect(save).toBeFocused()
     const response = page.waitForResponse(item => item.url() === catalogue && item.request().method() === 'PUT')
-    await button(page, label).press('Enter')
+    await page.keyboard.press('Enter')
     const result = await response
     expect(writes.at(-1)).toBe(first.body)
     expect({ allocations, reads }).toEqual({ allocations: first.allocations, reads: first.reads })
