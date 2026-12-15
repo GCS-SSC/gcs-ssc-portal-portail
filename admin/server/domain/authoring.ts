@@ -4,7 +4,7 @@ import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { sql } from 'kysely'
-import { agreementBudgetYear, budgetInCents } from '../../app/domain/agreement-budget'
+import { agreementBudgetYear, budgetInCents, manualBudgetCurrency } from '../../app/domain/agreement-budget'
 import { questionnaireReady, questionnaireSuccessor } from '../../app/domain/applicationBuilder'
 import { pausedRelease } from '../../app/domain/opportunityAudience'
 import { getAuthDb } from '../auth/runtime'
@@ -129,6 +129,9 @@ export const saveContext = defineEventHandler(async event => {
         const budget = records.find(item => item.kind === 'budget' && item.parentId === contextId && item.id === entry.fiscalYearId)
         const year = years.find(item => item.year === budget?.fiscalYear)
         if (!year || year.periodStart !== entry.balance.periodStart) fail(400, 'Financial periods must match the agreement budget’s agency fiscal year')
+        const previous = previousYears.get(entry.fiscalYearId)
+        if (entry.balance.currency !== manualBudgetCurrency || (previous && previous.balance.currency !== entry.balance.currency))
+          fail(409, 'Financial terms must preserve the agreement budget currency')
         const expected = agreementBudgetYear({
           records, budgetId: entry.fiscalYearId, periodStart: year.periodStart,
           balances: entry.balance, asOf: entry.balance.asOf,

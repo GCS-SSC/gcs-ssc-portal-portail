@@ -357,6 +357,11 @@ await staff.request(contextPath, { method: 'PUT', status: 403, body: { expectedR
 await staff.request('/v1/business/agencies/' + otherAgencyId + '/contexts/' + contextId, {
   method: 'PUT', status: 403, body: { expectedRevision: 0, context: agreement },
 })
+await admin.request(contextPath, { method: 'PUT', status: 409, body: {
+  expectedRevision: 0, context: { ...agreement, financial: [{
+    ...budgetYear, balance: { ...budgetYear.balance, currency: 'USD' },
+  }] },
+} })
 for (const lines of [[], [{ ...budgetYear.lines[0], budgetLineItemId: '999' }]]) {
   await admin.request(contextPath, { method: 'PUT', status: 409, body: {
     expectedRevision: 0, context: { ...agreement, financial: [{ ...budgetYear, lines }] },
@@ -1640,6 +1645,11 @@ assert.deepEqual(await applicant.request(newDraft + '/cancel' + limited.query, {
 assert.equal((await applicant.request(subjectPath + '/publication' + limited.query)).atCapacity, false)
 await submitOtherForm(unlimitedForm)
 const recipientAgreement = subjectPath.replace('/' + organization.id + '/', '/' + otherOrganization.id + '/')
+await admin.request(contextPath, { method: 'PUT', status: 409, body: {
+  expectedRevision: 2, context: { ...otherAgreements[0]!.context, financial: [{
+    ...budgetYear, balance: { ...budgetYear.balance, currency: 'EUR' },
+  }] },
+} })
 const equivalentBudget = structuredClone(budgetYear)
 equivalentBudget.balance.agreementValue = '1000'
 equivalentBudget.balance.alreadyClaimed = '15.00'

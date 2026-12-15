@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { manualBudgetCurrency } from '~/domain/agreement-budget'
 import { fundingCopy } from '~/locales/funding'
 
 const props = defineProps<{
@@ -14,7 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [event: Event, id: string]; add: [event: Event]; remove: [event: Event, id: string] }>()
 const copy = computed(() => fundingCopy[props.locale])
 const money = computed(() => new Intl.NumberFormat(props.locale === 'fr' ? 'fr-CA' : 'en-CA', {
-  style: 'currency', currency: 'CAD',
+  style: 'currency', currency: manualBudgetCurrency,
 }))
 const columns = computed(() => [
   { field: 'category', header: copy.value.kinds.category, rowHeader: true },

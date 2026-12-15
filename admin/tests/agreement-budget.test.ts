@@ -16,6 +16,7 @@ test('an agreement fiscal year derives eligible combinations and amounts from it
     record('508', 'lineItem', '507', 100000),
   ]
   const year = agreementBudgetYear({ records, budgetId: '501', periodStart: '2026-04', asOf: '2026-12-04T00:00:00Z' })
+  expect(year.balance.currency).toBe('CAD')
   expect(year.balance.agreementValue).toBe('130.00')
   expect(year.balance.categories[0]?.subsections.map(item => [item.id, item.allocatedAmount])).toEqual([
     ['section-503', '129.25'], ['section-506', '0.75'],
@@ -26,6 +27,9 @@ test('an agreement fiscal year derives eligible combinations and amounts from it
   equivalent.balance.agreementValue = '130'
   equivalent.balance.categories[0]!.subsections[1]!.alreadyClaimed = '0.0'
   expect(budgetInCents(equivalent)).toEqual(budgetInCents(year))
+  equivalent.balance.currency = 'USD'
+  expect(budgetInCents(equivalent)).not.toEqual(budgetInCents(year))
+  equivalent.balance.currency = 'CAD'
   equivalent.balance.categories[0]!.subsections[1]!.allocatedAmount = '0.74'
   expect(budgetInCents(equivalent)).not.toEqual(budgetInCents(year))
   expect(year.balance.agreementValue).toBe('130.00')

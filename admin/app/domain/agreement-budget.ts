@@ -4,6 +4,8 @@ import type { FundingRecord } from './agencyFunding'
 
 type FiscalYear = Extract<ContextRevision['context'], { kind: 'agreement' }>['financial'][number]
 
+export const manualBudgetCurrency = 'CAD'
+
 const dollars = (cents: number) => centsText(BigInt(cents))
 
 export function budgetInCents(year: FiscalYear) {
@@ -64,7 +66,7 @@ export function agreementBudgetYear(input: {
   return {
     fiscalYearId: budgetId, lines,
     balance: {
-      ...balances, currency: balances?.currency ?? 'CAD', periodStart, asOf,
+      ...balances, currency: balances?.currency ?? manualBudgetCurrency, periodStart, asOf,
       agreementValue: dollars(totalCents),
       alreadyClaimed: balances?.alreadyClaimed ?? '0.00', categories,
     },
