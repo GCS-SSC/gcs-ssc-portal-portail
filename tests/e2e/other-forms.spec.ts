@@ -24,8 +24,8 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
   try {
     await login(page, adminOrigin, 'demo-admin@example.test', password, 'en')
     for (const [id, title] of [
-      ['quarter-one-browser', { en: 'Q1 Report', fr: 'Rapport du T1' }],
-      ['quarter-two-browser', { en: 'Q2 Report', fr: 'Rapport du T2' }],
+      ['7401', { en: 'Q1 Report', fr: 'Rapport du T1' }],
+      ['7402', { en: 'Q2 Report', fr: 'Rapport du T2' }],
     ] as const) {
       expect((await page.request.put(adminOrigin + '/v1/business/agencies/1301/forms/' + id, {
         headers: { origin: adminOrigin }, data: { expectedRevision: 0, definition: {
@@ -39,7 +39,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     const agreementForms = adminOrigin + '/funding?' + new URLSearchParams({ agency: routeRecordId('agency', '1301'), record: routeRecordId('record', '1304'), section: 'forms' })
     await page.goto(pageUrl(agreementForms))
     await page.getByRole('link', { name: 'Other forms and submissions', exact: true }).click()
-    await page.locator('#other-form-select').selectOption('quarter-one-browser')
+    await page.locator('#other-form-select').selectOption('7401')
     await page.getByRole('link', { name: 'Edit selected form' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Q1 Report' })).toBeVisible()
     await page.locator('gcds-breadcrumbs').getByRole('link', { name: 'Forms', exact: true }).click()
@@ -67,7 +67,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(page.getByText('Category created.', { exact: true })).toBeVisible()
     await expect(page.locator('input#other-category-fr')).toHaveValue('')
     await expect(page.locator('select#other-form-category option:checked')).toHaveText('Quarterly Submissions')
-    await page.locator('#other-form-select').selectOption('quarter-one-browser')
+    await page.locator('#other-form-select').selectOption('7401')
     const audience = page.locator('#other-form-audience')
     const entries = page.locator('#other-form-numbers')
     const publish = page.getByRole('button', { name: 'Publish other form', exact: true })
@@ -150,7 +150,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await page.goto(pageUrl(page.url(), 'fr'))
     await page.reload()
     await expect(audience).toHaveValue('all')
-    await page.locator('#other-form-select').selectOption('quarter-two-browser')
+    await page.locator('#other-form-select').selectOption('7402')
     await page.locator('#other-form-category').selectOption('')
     await page.locator('#other-form-frequency').selectOption('unlimited')
     await expect(runCount).toHaveCount(0)
@@ -204,7 +204,7 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await login(portal, portalOrigin, 'demo-applicant@example.test', password, 'fr')
 
     const catalogue = portalOrigin + '/v1/business/organizations/1305/agreements'
-    expect(await (await portal.request.get(catalogue)).text()).toContain('quarter-two-browser')
+    expect(await (await portal.request.get(catalogue)).text()).toContain('7402')
     await portal.goto(pageUrl(portalOrigin + '/agreements/' + routeRecordId('agreement', '1304') + '?lang=fr'))
     const navigation = portal.locator('gcds-side-nav')
     const menu = navigation.getByRole('button', { name: 'Menu', exact: true })

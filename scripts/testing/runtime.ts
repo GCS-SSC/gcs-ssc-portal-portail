@@ -1526,9 +1526,11 @@ for (const entry of otherAgreements.slice(1)) {
   } })
 }
 
-const limitedForm = 'quarter-one'
-const unlimitedForm = 'quarter-two'
-for (const otherId of [limitedForm, unlimitedForm, 'program-form', 'stream-form']) {
+const programForm = '7301'
+const limitedForm = '7302'
+const unlimitedForm = '7303'
+const streamForm = '7304'
+for (const otherId of [limitedForm, unlimitedForm, programForm, streamForm]) {
   await admin.request(agencyPath + '/forms/' + otherId, { method: 'PUT', body: { expectedRevision: 0, definition } })
 }
 const otherSelection = {
@@ -1558,8 +1560,8 @@ assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POS
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, commandId: 'stale-heads' } })
 for (const [target, targetForm, publishedCount] of [
-  [{ kind: 'program', id: program.id }, 'program-form', 2],
-  [{ kind: 'stream', id: '201' }, 'stream-form', 1],
+  [{ kind: 'program', id: program.id }, programForm, 2],
+  [{ kind: 'stream', id: '201' }, streamForm, 1],
   [{ kind: 'agreements', numbers: ['CA-001', 'CA-002'] }, unlimitedForm, 2],
 ] as const) {
   const selection = { form: { formId: targetForm, revision: 1 }, maxRuns: null, audience: target }
@@ -1594,8 +1596,8 @@ const listOtherFormIds = async () => {
     row.bundles.find(bundle => bundle.subject === 'agreement')?.forms.filter(form => form.otherForm).map(form => form.formId).sort()]))
 }
 const expectedAudience = {
-  '301': ['program-form', limitedForm, unlimitedForm, 'stream-form'],
-  '302': ['program-form', limitedForm, unlimitedForm],
+  '301': [programForm, limitedForm, unlimitedForm, streamForm],
+  '302': [programForm, limitedForm, unlimitedForm],
   '303': [limitedForm],
 }
 assert.deepEqual(await listOtherFormIds(), expectedAudience)
@@ -1681,8 +1683,8 @@ await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body
   expectedRevision: 2, context: termsForSecondRecipient,
 } })
 await admin.request(agencyPath + '/publications', { method: 'POST', body: {
-  ...publicationCommand, organizationId: otherOrganization.id, publicationId: 'second-audience', contextRevision: 3,
-  bundles: [{ subject: 'agreement', forms: [{ formId: 'program-form', revision: 1 }] }],
+  ...publicationCommand, organizationId: otherOrganization.id, publicationId: '7305', contextRevision: 3,
+  bundles: [{ subject: 'agreement', forms: [{ formId: programForm, revision: 1 }] }],
 } })
 await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body: {
   expectedRevision: 3, context: { ...termsForSecondRecipient, closesAt: '2097-01-01T00:00:00Z' },
@@ -1704,7 +1706,7 @@ for (const [index, path] of [subjectPath, recipientAgreement].entries()) {
 assert.equal((await applicant.request(forecastPath + '/publication')).contextRevision, 2)
 assert.deepEqual((await applicant.request(limitedReceiptPath + limited.query)).items, limited.receipt.items)
 await admin.request(otherFormsPath + '/review', { method: 'POST', status: 422, body: {
-  ...oneSelection, form: { formId: 'program-form', revision: 1 },
+  ...oneSelection, form: { formId: programForm, revision: 1 },
 } })
 assert.deepEqual(await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication'))), afterDistribution)
 const updateNumber = (index: number, agreementNumber: string, expectedRevision: number, status = 200) => {

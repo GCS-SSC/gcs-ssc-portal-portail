@@ -41,10 +41,10 @@ test.describe('Publication recipient search', () => {
   test.beforeAll(async () => {
     db = portalDatabase()
     await db.query(`INSERT INTO portal_organization (id, name)
-      SELECT (978000+i)::text, 'Local Arts Society ' || i FROM generate_series(1,26) AS i`)
+      SELECT (8000+i)::text, 'Local Arts Society ' || i FROM generate_series(1,26) AS i`)
   })
   test.afterAll(async () => {
-    await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (978000+i)::text FROM generate_series(1,26) AS i)')
+    await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (8000+i)::text FROM generate_series(1,26) AS i)')
     await db.end()
   })
 
@@ -105,13 +105,13 @@ test.describe('Opportunity summary stream search', () => {
   test.beforeAll(async () => {
     db = portalDatabase()
     await db.query(`INSERT INTO business.funding_records (agency_id,id,revision,record)
-      SELECT '1301', (978100+i)::text, 1, jsonb_build_object('id', (978100+i)::text, 'parentId', '1309',
+      SELECT '1301', (8100+i)::text, 1, jsonb_build_object('id', (8100+i)::text, 'parentId', '1309',
         'kind', 'stream', 'amountCents', null, 'title', jsonb_build_object('en', 'Arts ' || i, 'fr', 'Arts ' || i))
       FROM generate_series(1,4) AS i`)
   })
   test.afterAll(async () => {
     await db.query(`DELETE FROM business.funding_records WHERE agency_id='1301'
-      AND id IN (SELECT (978100+i)::text FROM generate_series(1,4) AS i)`)
+      AND id IN (SELECT (8100+i)::text FROM generate_series(1,4) AS i)`)
     await db.end()
   })
 

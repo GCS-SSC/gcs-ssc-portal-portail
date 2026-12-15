@@ -8,7 +8,7 @@ import { pageUrl } from './helpers/page-url'
 
 const { TEST_ADMIN_ORIGIN: origin, PORTAL_MIGRATION_DATABASE_URL: databaseUrl, DEMO_PASSWORD: password } = process.env
 const agencyId = '1301'
-const contextId = '977700'
+const contextId = '7700'
 const title = { en: 'Garden report', fr: 'Rapport du jardin' }
 const balance = {
   currency: 'CAD', agreementValue: '500.00', alreadyClaimed: '0.00', asOf: '2026-04-01T00:00:00Z', periodStart: '2026-04',
@@ -18,10 +18,10 @@ const context = {
   kind: 'agreement', title, streamId: '1307', opensAt: '2020-01-01T00:00:00Z', closesAt: '2100-01-01T00:00:00Z',
   financial: [{ fiscalYearId: '501', balance, lines: [{ categoryId: 'garden', subsectionId: 'seed', budgetLineItemId: '502' }] }],
 }
-const ordinary = { formId: '977701', revision: 1 }
+const ordinary = { formId: '7701', revision: 1 }
 const progress = { formId: '1308', revision: 1 }
 const duplicate = { formId: '7703', revision: 1 }
-const other = { formId: '977702', revision: 1, otherForm: { maxRuns: 2 } }
+const other = { formId: '7702', revision: 1, otherForm: { maxRuns: 2 } }
 const generated = {
   formId: 'agreement-forecast', revision: 1, definition: {
     schemaVersion: 6, title, attachments: { enabled: true },
@@ -42,7 +42,7 @@ async function activate(button: Locator) {
 
 async function seed(db: Pool) {
   await db.query(`INSERT INTO portal_organization (id,name)
-    SELECT (977800+i)::text, 'Orchard ' || lpad(i::text, 2, '0') FROM generate_series(1,26) AS i`)
+    SELECT (7800+i)::text, 'Orchard ' || lpad(i::text, 2, '0') FROM generate_series(1,26) AS i`)
   await db.query('INSERT INTO business.funding_records (agency_id,id,revision,record) VALUES ($1,$2,1,$3)',
     [agencyId, contextId, { id: contextId, title, kind: 'agreement', parentId: '1307', amountCents: null }])
   await db.query('INSERT INTO business.contexts (agency_id,revision,context_id,context) VALUES ($1,1,$2,business.pin_agreement($1,$2,$3::jsonb))',
@@ -55,7 +55,7 @@ async function seed(db: Pool) {
       SELECT agency_id,$2,$3,jsonb_set(definition,'{title}',$4::jsonb) FROM business.forms
       WHERE agency_id=$1 AND form_id='1308' AND revision=1`, [agencyId, formId, revision, name])
   }
-  for (const [organizationId, publicationId, bundles] of [['977801', '977710', first], ['977802', '977711', second]]) {
+  for (const [organizationId, publicationId, bundles] of [['7801', '7710', first], ['7802', '7711', second]]) {
     await db.query(`INSERT INTO business.publications (agency_id,id,organization_id,context_id,request,payload)
       VALUES ($1,$2,$3,$4,$5,$6)`, [agencyId, publicationId, organizationId, contextId, { expectedHead: null },
       { formatVersion: 1, agencyId, publicationId, contextKind: 'agreement', contextRevision: 1, bundles }])
@@ -86,6 +86,8 @@ for (const locale of ['en', 'fr'] as const) {
       if (response.status() >= 400 && !expectedError(response.url(), String(response.status()))) errors.push(response.url())
     })
     try {
+      expect(routeRecordId('form', ordinary.formId)).toMatch(/^M-[A-Z0-9]{4}$/)
+      expect(routeRecordId('organization', '7801')).toMatch(/^N-[A-Z0-9]{4}$/)
       await seed(db)
       const initial = await history()
       await page.setViewportSize({ width: french ? 375 : 1280, height: 900 })
@@ -114,16 +116,16 @@ for (const locale of ['en', 'fr'] as const) {
       const chooseFirst = async () => {
         await search.fill('Orchard 01')
         await recipient.press('ArrowDown')
-        await expect(recipient).toHaveValue('977801')
+        await expect(recipient).toHaveValue('7801')
         await expect(form.locator('ol').first().locator('li')).toHaveText([
           new RegExp(title[locale] + (french ? ' · Version 1' : ' · Revision 1')),
           french ? /Rapport d’avancement du projet · Version 1/ : /Project progress report · Revision 1/,
         ])
-        await expect(chooser.locator('option[value="977702"]')).toHaveCount(0)
+        await expect(chooser.locator('option[value="7702"]')).toHaveCount(0)
         await expect(year).toHaveValue('501')
         await expect(cadence).toHaveValue('quarterly')
         await expect(page.locator('select#placement-forecast-1308')).toHaveValue('before')
-        await expect(page.locator('select#placement-forecast-977701')).toHaveValue('after')
+        await expect(page.locator('select#placement-forecast-7701')).toHaveValue('after')
       }
       await expect(recipient).toHaveValue('')
       await chooseFirst()
@@ -135,7 +137,7 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(year).toHaveValue('disabled')
       await expect(chooser).toHaveValue('')
       await recipient.press('ArrowDown')
-      await expect(recipient).toHaveValue('977802')
+      await expect(recipient).toHaveValue('7802')
       await expect(form.locator('ol li')).toHaveCount(1)
       await expect(form.locator('ol')).toContainText(french ? 'Rapport du jardin révisé · Version 2' : 'Revised garden report · Revision 2')
       await chooser.press('End')
@@ -161,7 +163,7 @@ for (const locale of ['en', 'fr'] as const) {
       expect(await history()).toEqual(initial)
       await search.fill('Orchard')
       await recipient.press('ArrowDown')
-      await expect(recipient).toHaveValue('977802')
+      await expect(recipient).toHaveValue('7802')
       await expect(form.locator('ol')).toContainText(french ? 'Rapport du jardin révisé · Version 2' : 'Revised garden report · Revision 2')
       await recipient.press('End')
       await expect(form.locator('ol')).toHaveCount(0)
@@ -192,8 +194,8 @@ for (const locale of ['en', 'fr'] as const) {
       )).rows).toEqual([{ target_id: publicationId }])
       expect(saved.slice(0, 2)).toEqual(initial)
       expect(saved[2]).toMatchObject({
-        organization_id: '977801',
-        request: { expectedHead: '977710', financialWorkflows: [{ subject: 'forecast', cadence: 'monthly', fiscalYearId: '501' }] },
+        organization_id: '7801',
+        request: { expectedHead: '7710', financialWorkflows: [{ subject: 'forecast', cadence: 'monthly', fiscalYearId: '501' }] },
         payload: { bundles: [first[0], { subject: 'forecast', forms: [progress, {
           formId: 'agreement-forecast', definition: { questions: expect.arrayContaining([
             expect.objectContaining({ type: 'forecast', config: expect.objectContaining({ cadence: 'monthly' }) }),
@@ -207,7 +209,7 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(cadence).toHaveValue('monthly')
       await review()
       const competing = await page.request.post(endpoint, {
-        headers: { origin }, data: { ...saved[2]?.request, expectedHead: saved[2]?.payload.publicationId, publicationId: french ? '977713' : '977712', bundles: second },
+        headers: { origin }, data: { ...saved[2]?.request, expectedHead: saved[2]?.payload.publicationId, publicationId: french ? '7713' : '7712', bundles: second },
       })
       expect(competing.ok()).toBe(true)
       const changed = await history()
@@ -266,7 +268,7 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(form.getByRole('button', { name: ordinaryName, exact: true })).toBeDisabled()
       await search.fill('Orchard 02')
       await recipient.press('ArrowDown')
-      await expect(recipient).toHaveValue('977802')
+      await expect(recipient).toHaveValue('7802')
       await activate(form.getByRole('button', { name: ordinaryName, exact: true }))
       await page.route(endpoint, async route => {
         const request = route.request().postDataJSON()
@@ -298,7 +300,7 @@ for (const locale of ['en', 'fr'] as const) {
       await db.query('DELETE FROM business.contexts WHERE agency_id=$1 AND context_id=$2', [agencyId, contextId])
       await db.query('DELETE FROM business.funding_records WHERE agency_id=$1 AND id=$2', [agencyId, contextId])
       await db.query('DELETE FROM business.forms WHERE agency_id=$1 AND form_id IN ($2,$3,$4)', [agencyId, ordinary.formId, other.formId, duplicate.formId])
-      await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (977800+i)::text FROM generate_series(1,26) AS i)')
+      await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (7800+i)::text FROM generate_series(1,26) AS i)')
       await Promise.all([db.end(), admin.end()])
     }
   })

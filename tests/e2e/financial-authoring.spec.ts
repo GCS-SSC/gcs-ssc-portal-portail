@@ -8,7 +8,7 @@ import { pageUrl } from './helpers/page-url'
 
 const { TEST_ADMIN_ORIGIN: origin, PORTAL_MIGRATION_DATABASE_URL: databaseUrl, DEMO_PASSWORD: password } = process.env
 const agencyId = '1301'
-const contextId = '976401'
+const contextId = '7601'
 const title = { en: 'Project progress report', fr: 'Rapport d’avancement du projet' }
 const label = { en: 'Garden expenses', fr: 'Dépenses du jardin' }
 const balance = {
@@ -160,8 +160,8 @@ for (const locale of ['en', 'fr'] as const) {
       expect(other.status()).toBe(422)
       const workflow = { subject, fiscalYearId: '501', cadence: 'monthly', questions: [pin] }
       for (const attempt of [
-        { publicationId: '976402', bundles: [{ subject: 'agreement', forms: [pin] }] },
-        { publicationId: '976403', bundles: [], financialWorkflows: [workflow] },
+        { publicationId: '7602', bundles: [{ subject: 'agreement', forms: [pin] }] },
+        { publicationId: '7603', bundles: [], financialWorkflows: [workflow] },
       ]) {
         const response = await page.request.post(path + '/publications', { headers: { origin },
           data: { contextId, contextRevision: 1, expectedHead: null, organizationId: '1305', ...attempt } })

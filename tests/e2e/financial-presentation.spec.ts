@@ -14,7 +14,7 @@ test('Claim and Forecast use financial tables and inline editors with live draft
   const browserErrors: string[] = []
   page.on('pageerror', error => browserErrors.push(error.message))
   const agencyId = '1301'
-  const agreementId = 'financial-browser-agreement'
+  const agreementId = '7501'
   const db = new Pool({ connectionString: databaseUrl })
   const config = {
     currency: 'CAD', agreementValue: '500.00', alreadyClaimed: '0.00', asOf: '2026-04-01T00:00:00Z',

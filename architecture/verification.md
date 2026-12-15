@@ -16,6 +16,8 @@ Start Administration with `bun run dev --app admin --port 3003`. Run `TEST_ADMIN
 
 Use fresh disposable fixtures when upgrading to Admin migration 011. Older owner-seeded publications such as 1313 imitated a direct staff command without a corresponding staff action. Reusing those fixtures can return HTTP 503 on a publication check. Regenerate only the disposable fixture databases. Keep operational publication and audit history intact.
 
+The [agreement publication](../tests/e2e/agreement-publication.spec.ts), [financial authoring](../tests/e2e/financial-authoring.spec.ts) and [search](../tests/e2e/admin-keyboard-search.spec.ts) journeys use compact numeric record IDs. Confirm selected organization and form references have a four-character body, including when displayed beside a matching title and revision. Use the shared codec for all assertions.
+
 The Community Access Agency fixture includes four bilingual programs and seven streams with four-character prefixed browser IDs. Reseeding appends missing shared catalogue records by ID. Admin adds the fictional stream costs once so later launches preserve edits and deletions.
 
 For [Budget stream selection](admin-forms.md#budget-stream-acceptance-cases), select Mobile services and Rural partnerships under Regional outreach. Expect one Outreach events category with Printing shared by both streams, Vehicle rental from Mobile services and Room rental from Rural partnerships. In French, verify Activités de sensibilisation, Impression, Location de véhicule and Location de salle. Community access starts without cost categories for empty-state checks.
