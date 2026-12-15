@@ -230,6 +230,17 @@ async function saveRole() {
   await run(() => adminRequest('/v1/access/grants', z.unknown(), { method: 'PUT', body }))
   if (!failure.value) await refreshAccess('roleSaved')
 }
+async function chooseKeyAgency(event: Event) {
+  const control = event.currentTarget
+  const next = adminInput(event)
+  if (keyDraft.agencyId === next) return
+  if (!await guard()) {
+    if (control && 'value' in control) control.value = keyDraft.agencyId
+    return
+  }
+  clearFeedback()
+  keyDraft.agencyId = next
+}
 async function issueKey() {
   if (busy.value) return
   clearFeedback()
@@ -391,7 +402,7 @@ async function revokeKey() {
               <AdminRequestError v-if="!connectionConflict" :code="failure" />
               <p v-if="!secret && (status === 'keyRevoked' || status === 'issuedKey')" role="status">{{ copy[status] }}</p>
               <gcds-select v-if="!keyAgency" select-id="access-key-agency" name="keyAgency" :label="copy.agency" :lang="locale" :value="keyDraft.agencyId"
-                :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="clearFeedback(); keyDraft.agencyId = adminInput($event)">
+                :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="chooseKeyAgency">
                 <option value="">{{ copy.choose }}</option>
                 <option v-for="agency in agencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
               </gcds-select>

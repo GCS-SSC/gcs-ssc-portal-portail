@@ -349,6 +349,34 @@ test.describe('Access draft recovery', () => {
     expect(writes).toEqual(['POST ' + origin + '/v1/auth/sign-out'])
   })
 
+  for (const locale of ['en', 'fr']) {
+    test('switching agencies never transfers a pending connection in ' + locale, async ({ page }) => {
+      const other = await newAgency(page)
+      const writes = monitorWrites(page)
+      const fr = locale === 'fr'
+      await page.goto(origin + (fr ? '/fr/acces' : '/en/access') + '?view=keys')
+      const scope = page.locator('select#access-key-agency')
+      const connection = input(page, 'connection')
+      await scope.selectOption('1301')
+      await connection.fill('7201')
+      await connection.press('Shift+Tab')
+      await expect(scope).toBeFocused()
+      await scope.selectOption(other)
+      const warning = page.getByRole('dialog')
+      await expect(button(page, fr ? 'Annuler' : 'Cancel')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(scope).toHaveValue('1301')
+      await expect(connection).toHaveValue('7201')
+      await expect(scope).toBeFocused()
+      await scope.selectOption(other)
+      await warning.getByRole('button', { name: fr ? 'Abandonner les modifications' : 'Discard changes' }).press('Enter')
+      await expect(scope).toHaveValue(other)
+      await expect(connection).toHaveValue('')
+      await expect(scope).toBeFocused()
+      expect(writes).toEqual([])
+    })
+  }
+
   test('a pending connection keeps its agency on cancel and clears on discard', async ({ page }) => {
     const writes = monitorWrites(page)
     await page.goto(origin + '/fr/acces?view=keys&from=workspace')
