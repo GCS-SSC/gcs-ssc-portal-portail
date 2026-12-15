@@ -206,7 +206,9 @@ async function persist(changes: Changes, action: ApplicationSetupCommand['action
     forms: pins.value, acknowledged: props.setup.acknowledged, workingDefinition: props.setup.workingDefinition, ...changes,
   }
   savedRevision.value = undefined
-  const result = await run(() => adminRequest(url, applicationSetup, { method: 'PUT', body }), body.workingDefinition?.definition)
+  const result = await run(() => adminRequest(url, applicationSetup, {
+    method: 'PUT', body, timeout: action === 'unpublish' ? 10_000 : undefined,
+  }), body.workingDefinition?.definition)
   if (url !== path.value || props.preview || body.contextRevision !== props.opportunity.revision || body.expectedRevision !== props.setup.revision) return
   pauseDialog.value?.close()
   if (result) {
@@ -224,6 +226,11 @@ function requestPause(entry: PauseTarget) {
   target.value = entry
   yes.value = false
   pauseDialog.value?.showModal()
+}
+function dismissPause() {
+  if (busy.value) return
+  yes.value = false
+  pauseDialog.value?.close()
 }
 function isChecked(event: Event) {
   return event instanceof CustomEvent && Array.isArray(event.detail) && event.detail.includes('yes')
@@ -361,16 +368,16 @@ function isChecked(event: Event) {
       <gcds-button :lang="locale" button-role="danger" @gcdsClick="resolveDiscard(true)">{{ discardCopy.discard }}</gcds-button>
     </div>
   </dialog>
-  <dialog ref="pauseDialog" aria-labelledby="pause-title" @cancel="yes = false">
+  <dialog ref="pauseDialog" aria-labelledby="pause-title" @cancel.prevent="dismissPause">
     <h2 id="pause-title">{{ target?.retry ? c.retryPause : c.unpublish }} · {{ opportunity.context.title[locale] }}</h2>
     <template v-if="target">
       <p>{{ organization(target) }}</p>
       <p>{{ target.retry ? c.interrupted : c.warning }}</p>
       <gcds-checkboxes :lang="locale" name="pause" :legend="target.retry ? c.finish : c.pause" :options="JSON.stringify([{ id: 'pause-yes', value: 'yes', label: p.yes }])"
-        :value.prop="yes ? ['yes'] : []" validate-on="other" @gcdsChange="yes = isChecked($event)" />
+        :value.prop="yes ? ['yes'] : []" :disabled="busy" validate-on="other" @gcdsChange="yes = isChecked($event)" />
       <div class="dialog-actions">
-        <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="pauseDialog?.close()">{{ p.no }}</gcds-button>
-        <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="pauseDialog?.close()">{{ c.cancel }}</gcds-button>
+        <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="dismissPause">{{ p.no }}</gcds-button>
+        <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="dismissPause">{{ c.cancel }}</gcds-button>
         <gcds-button :lang="locale" button-role="danger" :disabled="!yes || busy" @gcdsClick="persist({ organizationId: target.organizationId, publicationId: target.publicationId }, 'unpublish')">{{ c.confirm }}</gcds-button>
       </div>
     </template>

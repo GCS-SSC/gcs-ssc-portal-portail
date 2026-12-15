@@ -260,7 +260,23 @@ for (const language of ['en', 'fr'] as const) {
       await button(page, unpublish + ' · ' + recipient).press('Enter')
       await withRejectedPauseCommit(database, async () => {
         const failed = page.waitForResponse(response => response.url().endsWith('/application') && response.request().method() === 'PUT')
+        const hold = Promise.withResolvers<void>()
+        const sendingPause = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/application'))
+        await page.route('**/opportunities/' + id + '/application', async route => {
+          await hold.promise
+          await route.continue()
+        }, { times: 1 })
         await approve()
+        await sendingPause
+        try {
+          const choice = dialog.getByRole('checkbox', { name: yes })
+          await expect.soft(choice).toBeDisabled()
+          await page.keyboard.press('Escape')
+          await expect.soft(dialog).toBeVisible()
+          await expect.soft(choice).toBeChecked()
+        } finally {
+          hold.resolve()
+        }
         expect((await failed).status()).toBe(500)
       })
       const reload = button(page, fr ? 'Recharger la demande' : 'Reload application')
@@ -434,5 +450,43 @@ test('R2 • readers and revoked writers leave reports without a retry or a file
   } finally {
     await applicant.close()
     await staff.close()
+  }
+})
+
+test('P5 • a stalled response after a pause reloads the committed release only once', async ({ page, browser }) => {
+  const applicant = await browser.newPage({ viewport: narrow })
+  const release = Promise.withResolvers<void>()
+  try {
+    const { overview, endpoint, id } = await publishedOpportunity(page, applicant)
+    await page.goto(overview + '&section=application')
+    const dialog = page.getByRole('dialog')
+    await button(page, 'Unpublish to edit · Community Access Society').press('Enter')
+    await dialog.getByRole('checkbox', { name: 'Yes' }).press('Space')
+    const path = '**/opportunities/' + id + '/application'
+    let writes = 0
+    await page.route(path, async route => {
+      if (route.request().method() !== 'PUT') return route.continue()
+      writes++
+      const response = await route.fetch()
+      await expect(response).toBeOK()
+      await release.promise
+      await route.fulfill({ response })
+    })
+    const confirm = button(dialog, 'Confirm')
+    await expect(confirm).toBeEnabled()
+    const sent = page.waitForRequest(path)
+    await confirm.press('Enter')
+    expect((await sent).method()).toBe('PUT')
+    const read = await page.waitForResponse(response => response.url().endsWith('/' + id + '/application')
+      && response.request().method() === 'GET', { timeout: 15000 })
+    expect(read.status()).toBe(200)
+    await expect(dialog).toBeHidden()
+    await expect(button(page, 'Review application')).toBeVisible()
+    expect(await (await applicant.request.get(endpoint + '/publication')).json()).toMatchObject({ intakePaused: true })
+    expect(writes).toBe(1)
+    expect(await page.pageErrors()).toEqual([])
+  } finally {
+    release.resolve()
+    await applicant.close()
   }
 })
