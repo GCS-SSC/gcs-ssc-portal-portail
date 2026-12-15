@@ -91,6 +91,11 @@ await admin.request('/v1/audit', { status: 401 })
 await admin.request('/v1/audit/access', { status: 401 })
 const staff = new RuntimeClient(adminOrigin)
 await admin.request('/v1/auth/sign-in/email', { method: 'POST', body: { email: rootEmail, password: rootPassword } })
+const provisionedRoot = await admin.request('/v1/auth/get-session')
+const provisionHistory = await admin.request('/v1/audit?source=admin&relation=public.admin_access_audit')
+assert.deepEqual(provisionHistory.items[0].after_values, {
+  action: 'root.provision', actor_id: provisionedRoot.user.id, target_id: provisionedRoot.user.id,
+})
 await admin.request('/v1/access')
 await admin.request('/v1/access/accounts', { method: 'POST', status: 201, body: { name: 'Fictional Staff', email: 'staff-' + fixture + '@example.test', password: applicantPassword } })
 

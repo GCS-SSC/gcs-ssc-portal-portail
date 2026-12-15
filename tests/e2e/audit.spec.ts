@@ -194,3 +194,87 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   expect(denied.headers()['content-type']).toMatch(/^text\/html/)
   expect(errors).toEqual([])
 })
+
+test('root can identify staff action targets in Administration audit details', async ({ page }) => {
+  if (!TEST_ADMIN_ORIGIN || !DEMO_PASSWORD) throw new Error('Missing PostgreSQL test environment')
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('requestfailed', request => {
+    if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(request.url())
+  })
+  const headers = { origin: TEST_ADMIN_ORIGIN }
+  const login = await page.request.post(TEST_ADMIN_ORIGIN + '/v1/auth/sign-in/email', {
+    headers, data: { email: 'demo-admin@example.test', password: DEMO_PASSWORD },
+  })
+  await expect(login).toBeOK()
+  const { user }: { user: { id: string } } = await login.json()
+  const access = TEST_ADMIN_ORIGIN + '/v1/access'
+  const name = { en: 'Audit Test Agency', fr: 'Agence de test du journal' }
+  const agency = await page.request.post(access + '/agencies', {
+    headers, data: { name, acronym: 'ATA', source: 'connected' },
+  })
+  await expect(agency).toBeOK()
+  const { id: agencyId }: { id: string } = await agency.json()
+  await expect(await page.request.put(access + '/agencies/' + agencyId, {
+    headers, data: { name, acronym: 'ATAC', expected: { name, acronym: 'ATA' } },
+  })).toBeOK()
+  const account = await page.request.post(access + '/accounts', {
+    headers, data: { name: 'Fictional Account', email: randomUUID() + '@example.test', password: randomUUID() },
+  })
+  await expect(account).toBeOK()
+  const { id: userId }: { id: string } = await account.json()
+  for (const role of ['viewer', 'editor', 'administrator', null]) {
+    await expect(await page.request.put(access + '/grants', { headers, data: { agencyId, userId, role } })).toBeOK()
+  }
+  const key = await page.request.post(access + '/keys', {
+    headers, data: { agencyId, connectionId: randomUUID(), operations: ['connection:read'] },
+  })
+  await expect(key).toBeOK()
+  const { id: keyId }: { id: string } = await key.json()
+  await expect(await page.request.delete(access + '/keys/' + keyId, { headers })).toBeOK()
+  for (const id of [agencyId, userId, keyId]) expect(id).toMatch(/^\d+$/)
+  const agencyRef = displayRecordId('agency', agencyId)
+  const keyRef = displayRecordId('key', keyId)
+  await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access', 'en'))
+  await expect(page.getByRole('listitem').filter({ hasText: agencyRef })).toContainText(name.en)
+  await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/access?view=keys&agency=' + agencyRef, 'en'))
+  await expect(page.locator('main')).toContainText(keyRef)
+
+  const relation = 'public.admin_access_audit'
+  const expected = [
+    ['agency.create', agencyId, agencyRef], ['agency.rename', agencyId, agencyRef],
+    ['key.issue', keyId, keyRef], ['key.revoke', keyId, keyRef],
+    ...['account.create', 'grant.set.viewer', 'grant.set.editor', 'grant.set.administrator', 'grant.revoke']
+      .map(action => [action, userId, displayRecordId('person', userId)]),
+  ]
+  for (const [lang, width] of [['en', 1280], ['en', 360], ['fr', 1280], ['fr', 360]] as const) {
+    await page.setViewportSize({ width, height: 850 })
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/audit', lang))
+    if (width === 360) await page.reload()
+    const history = page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === relation)
+    await page.locator('input#audit-search').fill(relation)
+    await page.getByRole('button', { name: lang === 'en' ? 'Search' : 'Rechercher', exact: true }).click()
+    type Entry = { after_values: { action: string, target_id: string }, request_id: string }
+    const { items }: { items: Entry[] } = await (await history).json()
+    const rows = page.getByRole('button', { name: /^(Details|Détails) · public\.admin_access_audit/ })
+    await expect(rows).toHaveCount(items.length)
+    for (const [action, targetId, reference] of expected) {
+      const index = items.findIndex(item => item.after_values.action === action && item.after_values.target_id === targetId)
+      expect(index, action).toBeGreaterThanOrEqual(0)
+      expect(items[index].after_values).toEqual({ action, actor_id: user.id, target_id: targetId })
+      const details = rows.nth(index)
+      await details.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toContainText(items[index].request_id)
+      expect(JSON.parse(await dialog.locator('pre').last().innerText())).toMatchObject({
+        action, actor_id: displayRecordId('person', user.id), target_id: reference,
+      })
+      await page.keyboard.press('Escape')
+      await expect(details).toBeFocused()
+    }
+  }
+  expect(errors).toEqual([])
+})

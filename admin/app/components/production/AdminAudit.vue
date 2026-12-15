@@ -181,8 +181,9 @@ async function open(item: Entry, event: Event) {
 }
 
 function closed() {
+  if (detailDialog.value?.open) return
   selected.value = undefined
-  trigger?.focus()
+  if (document.activeElement === document.body) trigger?.focus()
   trigger = undefined
 }
 

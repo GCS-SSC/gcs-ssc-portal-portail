@@ -21,23 +21,33 @@ const fieldKinds: Record<string, RecordKind> = {
   connection_id: 'source', opportunity_id: 'opportunity', draft_id: 'draft',
 }
 
-const targetKinds: Record<string, RecordKind> = {
-  'publication.record': 'publication',
-  'opportunity.save': 'opportunity',
-  'application.save': 'opportunity',
-  'application.publish': 'opportunity',
-  'application.unpublish': 'opportunity',
-  'application.export.answers': 'opportunity',
-  'application.export.checks': 'opportunity',
-  'category.create': 'category',
-}
+const targetKinds = new Map<string, RecordKind>([
+  ['agency.create', 'agency'],
+  ['agency.rename', 'agency'],
+  ['key.issue', 'key'],
+  ['key.revoke', 'key'],
+  ['account.create', 'person'],
+  ['root.provision', 'person'],
+  ['grant.set.viewer', 'person'],
+  ['grant.set.editor', 'person'],
+  ['grant.set.administrator', 'person'],
+  ['grant.revoke', 'person'],
+  ['publication.record', 'publication'],
+  ['opportunity.save', 'opportunity'],
+  ['application.save', 'opportunity'],
+  ['application.publish', 'opportunity'],
+  ['application.unpublish', 'opportunity'],
+  ['application.export.answers', 'opportunity'],
+  ['application.export.checks', 'opportunity'],
+  ['category.create', 'category'],
+])
 
 export function auditRecordReferences(relation: string, fields: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(fields).map(([field, value]) => {
     const kind = field === 'id' ? primaryKinds[relation] ?? 'record'
       : field === 'record_id' && (fields.kind === 'agreement' || fields.kind === 'opportunity') ? fields.kind
       : field === 'target_id' && relation === 'public.admin_access_audit' && typeof fields.action === 'string'
-        ? targetKinds[fields.action] ?? 'record'
+        ? targetKinds.get(fields.action) ?? 'record'
       : field === 'sequence' && relation !== 'business.publications' ? 'audit'
       : fieldKinds[field] ?? (field.endsWith('_id') ? 'record' : undefined)
     return [field, kind && (typeof value === 'string' || typeof value === 'number') ? displayRecordId(kind, value) : value]

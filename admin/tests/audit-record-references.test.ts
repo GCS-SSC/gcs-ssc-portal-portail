@@ -1,6 +1,22 @@
 import { expect, test } from 'bun:test'
 import { displayRecordId } from 'portal-portail-record-ids'
+import { adminRoles } from '../../shared/auth/admin'
 import { auditRecordReferences } from '../app/domain/audit-record-references'
+
+test.each([
+  ['agency.create', 'agency'], ['agency.rename', 'agency'],
+  ['key.issue', 'key'], ['key.revoke', 'key'],
+  ['account.create', 'person'], ['root.provision', 'person'], ['grant.revoke', 'person'],
+  ...adminRoles.map(role => [`grant.set.${role}`, 'person'] as const),
+  ['grant.set.unknown', 'record'], ['constructor', 'record'],
+] as const)('%s identifies its target without changing the actor or counters', (action, kind) => {
+  const fields = { action, actor_id: '2000', target_id: '2001', revision: '3' }
+  expect(auditRecordReferences('public.admin_access_audit', fields)).toEqual({
+    action, actor_id: displayRecordId('person', '2000'), target_id: displayRecordId(kind, '2001'), revision: '3',
+  })
+  expect(fields.target_id).toBe('2001')
+  expect(auditRecordReferences('public.portal_access_audit', fields).target_id).toBe(displayRecordId('record', '2001'))
+})
 
 test('renders tracked keys as references without changing revision and status values', () => {
   const data = { id: '2000', organization_id: '2001', actor_id: '2002', revision: '2', terminal: false }
