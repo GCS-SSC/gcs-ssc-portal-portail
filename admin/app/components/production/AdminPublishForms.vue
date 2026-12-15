@@ -286,7 +286,8 @@ watch(() => props.publications, () => {
         <h3>{{ copy[item] }}</h3>
         <ol>
           <li v-for="form in pins[item]" :key="form.formId">
-            {{ form.definition.title[locale] }} · {{ copy.revision }} {{ form.revision }}
+            {{ form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ form.revision }}</span>
+            · <span class="reference">{{ displayRecordId('form', form.formId) }}</span>
             <span v-if="item === 'claim' || item === 'forecast'"> · {{ form.beforeAmounts ? copy.beforeAmounts : copy.afterAmounts }}</span>
           </li>
         </ol>
@@ -305,7 +306,10 @@ watch(() => props.publications, () => {
       <h3>{{ copy.removedSelections }}</h3>
       <ul>
         <li v-for="entry in removals" :key="entry.subject + '-' + entry.form?.formId">
-          {{ copy[entry.subject] }}<span v-if="entry.form"> · {{ entry.form.definition.title[locale] }} · {{ copy.revision }} {{ entry.form.revision }}</span>
+          {{ copy[entry.subject] }}<span v-if="entry.form">
+            · {{ entry.form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ entry.form.revision }}</span>
+            · <span class="reference">{{ displayRecordId('form', entry.form.formId) }}</span>
+          </span>
           <span v-else-if="entry.period"> · {{ entry.period }}</span>
           <span v-if="entry.fiscalYearId"> · {{ displayRecordId('fiscalYear', entry.fiscalYearId) }}</span>
         </li>
@@ -319,6 +323,7 @@ watch(() => props.publications, () => {
 </template>
 
 <style scoped>
+.reference { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
 form { display: grid; grid-template-columns: inherit; gap: inherit; }
 gcds-details { display: block; margin-block-start: var(--gcds-spacing-200); }
 </style>

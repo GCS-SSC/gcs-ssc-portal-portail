@@ -18,6 +18,7 @@ const context = {
 }
 const ordinary = { formId: '977701', revision: 1 }
 const progress = { formId: '1308', revision: 1 }
+const duplicate = { formId: '7703', revision: 1 }
 const other = { formId: '977702', revision: 1, otherForm: { maxRuns: 2 } }
 const generated = {
   formId: 'agreement-forecast', revision: 1, definition: {
@@ -45,7 +46,7 @@ async function seed(db: Pool) {
   await db.query('INSERT INTO business.contexts (agency_id,revision,context_id,context) VALUES ($1,1,$2,business.pin_agreement($1,$2,$3::jsonb))',
     [agencyId, contextId, context])
   for (const [formId, revision, name] of [
-    [ordinary.formId, 1, title], [ordinary.formId, 2, { en: 'Revised garden report', fr: 'Rapport du jardin révisé' }],
+    [ordinary.formId, 1, title], [duplicate.formId, 1, title], [ordinary.formId, 2, { en: 'Revised garden report', fr: 'Rapport du jardin révisé' }],
     [other.formId, 1, { en: 'Distributed form', fr: 'Formulaire distribué' }],
   ]) {
     await db.query(`INSERT INTO business.forms (agency_id, form_id, revision, definition)
@@ -139,12 +140,17 @@ for (const locale of ['en', 'fr'] as const) {
       await chooseFirst()
       await expect(subject).toHaveValue('agreement')
       await form.locator('ol').first().getByRole('button', { name: (french ? 'Retirer · ' : 'Remove · ') + title[locale] }).press('Enter')
+      await chooser.selectOption(duplicate.formId)
+      await activate(form.getByRole('button', { name: french ? 'Ajouter une version de formulaire' : 'Add form revision', exact: true }))
       await review()
+      const pinLabel = title[locale] + (french ? ' · Version 1 · ' : ' · Revision 1 · ')
+      await expect(dialog.locator('ol').first()).toContainText(pinLabel + routeRecordId('form', duplicate.formId))
+      await expect(dialog.locator('ul').last()).toContainText(pinLabel + routeRecordId('form', ordinary.formId))
       await expect(dialog.getByRole('heading', { name: french ? 'Éléments retirés' : 'Removed selections' })).toBeVisible()
       await expect(dialog).toContainText((french ? 'Entente' : 'Agreement') + ' · ' + title[locale])
       await page.keyboard.press('Escape')
       await expect(publish).toBeFocused()
-      await expect(form.locator('ol').first().locator('li')).toHaveCount(1)
+      await expect(form.locator('ol').first().locator('li')).toHaveCount(2)
       expect(await history()).toEqual(initial)
       await search.fill('Orchard')
       await recipient.press('ArrowDown')
@@ -244,7 +250,7 @@ for (const locale of ['en', 'fr'] as const) {
       await db.query('DELETE FROM business.publications WHERE agency_id=$1 AND context_id=$2', [agencyId, contextId])
       await db.query('DELETE FROM business.contexts WHERE agency_id=$1 AND context_id=$2', [agencyId, contextId])
       await db.query('DELETE FROM business.funding_records WHERE agency_id=$1 AND id=$2', [agencyId, contextId])
-      await db.query('DELETE FROM business.forms WHERE agency_id=$1 AND form_id IN ($2,$3)', [agencyId, ordinary.formId, other.formId])
+      await db.query('DELETE FROM business.forms WHERE agency_id=$1 AND form_id IN ($2,$3,$4)', [agencyId, ordinary.formId, other.formId, duplicate.formId])
       await db.query('DELETE FROM portal_organization WHERE id IN (SELECT (977800+i)::text FROM generate_series(1,26) AS i)')
       await db.end()
     }
