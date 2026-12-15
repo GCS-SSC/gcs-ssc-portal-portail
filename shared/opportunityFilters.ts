@@ -60,6 +60,7 @@ export type CatalogueEntry = {
   agencyId: string
   to?: RouteLocationRaw
   reference?: string
+  searchReference?: string
   context: {
     title: Record<Locale, string>
     intakePaused?: boolean
@@ -72,6 +73,14 @@ export type CatalogueEntry = {
     streamTitle?: Record<Locale, string>
     agreementNumber?: string
   }
+}
+
+export function catalogueSearchValues({ context, searchReference }: CatalogueEntry, facts: [string, string][]) {
+  return [
+    searchReference, context.title.en, context.title.fr, context.program?.title.en, context.program?.title.fr,
+    context.streamTitle?.en, context.streamTitle?.fr, ...context.streams?.flatMap(stream => [stream.title.en, stream.title.fr]) ?? [],
+    context.information?.summary?.en, context.information?.summary?.fr, ...facts.map(([, value]) => value),
+  ]
 }
 
 type Schedule = Pick<CatalogueEntry['context'], 'opensAt' | 'closesAt' | 'intakePaused'>

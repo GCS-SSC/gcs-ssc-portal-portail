@@ -2,7 +2,7 @@
 import { useOpportunityClock } from '../useOpportunityClock'
 import type { LocationQueryRaw } from 'vue-router'
 import { displayRecordId } from 'portal-portail-record-ids'
-import { catalogueFacts, catalogueGroups, isOpportunityOpen, opportunityDate, opportunityState, opportunityStatus, opportunityFilters } from '../opportunityFilters'
+import { catalogueFacts, catalogueGroups, catalogueSearchValues, isOpportunityOpen, opportunityDate, opportunityState, opportunityStatus, opportunityFilters } from '../opportunityFilters'
 import type { CatalogueEntry, CatalogueFilter } from '../opportunityFilters'
 
 const props = defineProps<{
@@ -71,9 +71,7 @@ const matches = computed(() => {
   return props.items.filter(item => {
     const context = item.context
     if (openOnly.value && !isOpportunityOpen(context, now.value)) return false
-    const labels = [context.title.en, context.title.fr, context.program?.title.en, context.program?.title.fr,
-      context.streamTitle?.en, context.streamTitle?.fr, ...context.streams?.flatMap(item => [item.title.en, item.title.fr]) ?? [],
-       context.information?.summary?.en, context.information?.summary?.fr, ...facts(item).map(([, value]) => value)]
+    const labels = catalogueSearchValues(item, facts(item))
     return labels.some(value => value?.toLocaleLowerCase(locale.value).includes(match))
       && groups.value.every(({ selected: choices, values }) => {
         return !choices.length || values(item).some(value => choices.includes(value.value))

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { catalogueFacts, catalogueGroups, opportunityFilters } from '../../shared/opportunityFilters'
+import { catalogueFacts, catalogueGroups, catalogueSearchValues, opportunityFilters } from '../../shared/opportunityFilters'
 
 test('opportunity maximums use inclusive CAD thresholds and render valid checkbox choices', () => {
   const filters = opportunityFilters<number>('en', maximumCents => ({ maximumCents }))
@@ -22,4 +22,21 @@ test('only supplied opportunity options appear and repeated labels share a singl
   const groups = catalogueGroups(filters, [true, true, false], () => [])
   expect(groups.map(group => group.label)).toEqual(['Lieu'])
   expect(groups[0]?.options.map(choice => choice.label)).toEqual(['Nord'])
+})
+
+test('catalogue search uses only supplied search references, bilingual labels and displayed facts', () => {
+  const context = {
+    title: { en: 'Workshops', fr: 'Ateliers' },
+    information: { summary: { en: 'Training', fr: 'Formation' } },
+    businessReference: 'CAA-2026', supportEmail: 'private@example.test',
+  }
+  const item = { id: '1312', agencyId: '1301', context }
+  const facts: [string, string][] = [['ID', 'OP-ABCD']]
+  const visible = catalogueSearchValues(item, facts)
+  expect(visible).toEqual(expect.arrayContaining(['Workshops', 'Ateliers', 'Training', 'Formation', 'OP-ABCD']))
+  expect(visible).not.toContain(context.businessReference)
+  expect(visible).not.toContain(context.supportEmail)
+  const admin = catalogueSearchValues({ ...item, searchReference: context.businessReference }, facts)
+  expect(admin).toContain('CAA-2026')
+  expect(admin).not.toContain(context.supportEmail)
 })

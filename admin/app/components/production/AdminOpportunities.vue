@@ -103,6 +103,7 @@ function selectStreams(event: Event, ids: string[]) {
 const opportunitiesById = computed(() => new Map(items.value.map(item => [item.id, item])))
 const opportunities = computed(() => items.value.map(({ id, context }) => ({
   id, to: destination(id), agencyId: props.agencyId, reference: displayRecordId('opportunity', id),
+  searchReference: context.businessReference,
   context: {
     ...context,
     streams: context.streams.map(stream => byId.value.has(stream.id)
