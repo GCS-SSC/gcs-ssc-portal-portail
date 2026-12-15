@@ -29,6 +29,8 @@ export function adminFailure(error: unknown) {
 }
 
 export function useAdminProduction() {
+  const busy = useState('admin-auth-busy', () => false)
+  const signOutFailed = useState('admin-sign-out-failed', () => false)
   const session = useState<z.infer<typeof sessionSchema> | undefined>('admin-production-session', () => undefined)
 
   const profile = useState<z.infer<typeof adminProfile> | undefined>('admin-production-profile', () => undefined)
@@ -49,7 +51,11 @@ export function useAdminProduction() {
     await $fetch('/v1/auth/sign-in/email', {
       method: 'POST', body: { email, password, rememberMe: false }, retry: 0,
     })
-    return refresh()
+    session.value = undefined
+    profile.value = undefined
+    const current = await refresh()
+    if (current) signOutFailed.value = false
+    return current
   }
 
   async function signOut() {
@@ -58,5 +64,5 @@ export function useAdminProduction() {
     profile.value = undefined
   }
 
-  return { session, profile, refreshProfile, refresh, signIn, signOut }
+  return { busy, signOutFailed, session, profile, refreshProfile, refresh, signIn, signOut }
 }

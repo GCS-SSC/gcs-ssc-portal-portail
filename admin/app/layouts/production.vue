@@ -16,8 +16,7 @@ const hasAgencySwitch = computed(() => Boolean(fundingAgency.value) && !login.va
 const home = computed(() => localePath(login.value ? '/' : '/home'))
 const languageHref = computed(() => browserPath(route.value.fullPath, locale.value === 'en' ? 'fr' : 'en'))
 const header = useTemplateRef<HTMLElement>('header')
-const signOutFailed = ref(false)
-const loading = ref(false)
+const { busy: loading, signOutFailed } = auth
 const loadFailed = ref(false)
 
 useHead({ htmlAttrs: { lang: locale } })
@@ -216,7 +215,7 @@ onBeforeUnmount(() => navBreakpoint?.removeEventListener('change', updateNavBrea
     <DemoMain :with-breadcrumbs="breadcrumbs.length > 0">
       <div v-if="signOutFailed">
         <p role="alert">{{ copy.signOutFailed }}</p>
-        <gcds-button :lang="locale" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>
+        <gcds-button :lang="locale" :disabled="loading" @gcdsClick="leave">{{ t('signOut') }}</gcds-button>
       </div>
       <slot v-if="login || auth.profile.value" />
       <div v-else-if="loadFailed">

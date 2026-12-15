@@ -137,3 +137,89 @@ test('choosing the current page with an equivalent encoded agency closes the com
   await expect(page.getByRole('main')).toBeFocused()
   await expect(page).toHaveURL(url => url.searchParams.get('agency') === agency)
 })
+
+test('a failed sign-out can be retried or superseded by a new verified sign-in', async ({ page }) => {
+  const signOut = page.getByRole('button', { name: /^(Sign out|Se déconnecter)$/ })
+  const alert = page.getByRole('alert').filter({ hasText: /Sign-out failed|La déconnexion a échoué/ })
+  for (const recovery of ['retry', 'sign in']) {
+    await page.route('**/v1/auth/sign-out', route => route.fulfill({ status: 503 }), { times: 1 })
+    await menu(page).press('Enter')
+    await signOut.press('Enter')
+    await expect(alert).toBeVisible()
+    if (recovery === 'retry') {
+      const response = page.waitForResponse('**/v1/auth/sign-out')
+      await signOut.press('Enter')
+      expect((await response).ok()).toBe(true)
+      await expect(alert).toHaveCount(0)
+      expect(await (await page.request.get(origin + '/v1/auth/get-session')).json()).toBeNull()
+      await toggle(page).press('Enter')
+      await expect(page).toHaveURL(origin + '/fr')
+      await signIn(page)
+    } else {
+      await page.locator('main form').getByRole('button', { name: 'Se connecter' }).press('Enter')
+      await expect(page.locator('main form [role="alert"][tabindex]')).toBeFocused()
+      await expect(alert).toBeVisible()
+      await signIn(page)
+      await expect(page).toHaveURL(origin + '/fr/accueil')
+      await expect(alert).toHaveCount(0)
+      await expect(page.locator('main').getByRole('button', { name: 'Se déconnecter' })).toHaveCount(0)
+      expect(await (await page.request.get(origin + '/v1/access/me')).json()).toMatchObject({ isRoot: true })
+    }
+  }
+})
+
+test('sign-in and sign-out cannot overlap during recovery', async ({ page }) => {
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
+  const signInButton = page.locator('main form').getByRole('button', { name: 'Sign in', exact: true })
+  const failure = Promise.withResolvers<void>()
+  await page.route('**/v1/auth/sign-out', async route => {
+    await failure.promise
+    await route.fulfill({ status: 503 })
+  }, { times: 1 })
+  await menu(page).press('Enter')
+  await signOut.press('Enter')
+  try {
+    await expect(signInButton).toBeDisabled()
+  } finally {
+    failure.resolve()
+  }
+  await expect(signInButton).toBeEnabled()
+  await expect(signOut).toBeVisible()
+  const resume = Promise.withResolvers<void>()
+  await page.route('**/v1/auth/sign-in/email', async route => {
+    await resume.promise
+    await route.continue()
+  }, { times: 1 })
+  await page.locator('#login-email').fill('demo-admin@example.test')
+  await page.locator('#login-password').fill('incorrect-password')
+  await signInButton.press('Enter')
+  try {
+    await expect(signOut).toBeDisabled()
+  } finally {
+    resume.resolve()
+  }
+  await expect(page.locator('main form [role="alert"][tabindex]')).toBeFocused()
+  await expect(signOut).toBeEnabled()
+})
+
+for (const endpoint of ['auth/get-session', 'access/me']) {
+  test('a failed ' + endpoint + ' read keeps the sign-out retry until verification succeeds', async ({ page }) => {
+    if (!password) throw new Error('Missing seeded credentials')
+    const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
+    await page.route('**/v1/auth/sign-out', route => route.fulfill({ status: 503 }), { times: 1 })
+    await menu(page).press('Enter')
+    await signOut.press('Enter')
+    const failed = page.getByRole('alert').filter({ hasText: /Sign-out failed/ })
+    await expect(failed).toBeVisible()
+    await page.route('**/v1/' + endpoint, route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+    await page.locator('#login-email').fill('demo-admin@example.test')
+    await page.locator('#login-password').fill(password)
+    await page.locator('main form').getByRole('button', { name: 'Sign in' }).press('Enter')
+    await expect(page.locator('main form [role="alert"][tabindex]')).toBeFocused()
+    await expect(failed).toBeVisible()
+    await expect(signOut).toBeEnabled()
+    await signIn(page)
+    await expect(failed).toHaveCount(0)
+    await expect(page.locator('main').getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+  })
+}

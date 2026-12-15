@@ -8,7 +8,7 @@ const auth = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
 const email = ref('')
 const password = ref('')
-const busy = ref(false)
+const { busy } = auth
 const error = ref<'invalid' | 'signInFailed' | 'unavailable'>()
 const feedback = useTemplateRef<HTMLElement>('feedback')
 const credentialsForm = useTemplateRef<HTMLFormElement>('credentialsForm')
