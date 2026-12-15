@@ -137,7 +137,7 @@ async function save(skip = skipping.value) {
 </script>
 
 <template>
-  <form class="listing-form" novalidate @submit.prevent.stop="save()">
+  <form class="listing-form" novalidate :inert="busy" :aria-busy="busy" @submit.prevent.stop="save()">
     <div v-if="errors.size || failure" ref="summary" role="alert" tabindex="-1">
       <AdminRequestError :code="failure" />
       <gcds-button v-if="recovery?.stage === 'reload'" :lang="locale" type="button" button-role="secondary" :disabled="busy" @gcdsClick="reload">{{ copy.reload }}</gcds-button>

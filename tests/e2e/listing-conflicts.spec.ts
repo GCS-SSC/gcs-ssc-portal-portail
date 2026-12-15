@@ -318,3 +318,29 @@ test('P7 · a language change keeps discard protection on a listing draft', asyn
   await page.locator('#listing-task-summary').press('Enter')
   await expect(summary).not.toHaveValue('Before changing languages')
 })
+
+test('P7 · a delayed save keeps the submitted listing amount fixed', async ({ page, listing }) => {
+  await page.goto(listing.url + 'maximumCents')
+  const amount = page.locator('input#listing-amount')
+  await amount.fill('32123.41')
+  const release = Promise.withResolvers<void>()
+  await page.route('**/v1/business/agencies/*/opportunities', async route => {
+    await release.promise
+    await route.continue()
+  }, { times: 1 })
+  const writing = page.waitForRequest(request => request.url().endsWith('/opportunities') && request.method() === 'PUT')
+  await button(page, save).press('Enter')
+  await writing
+  try {
+    await amount.focus()
+    await expect.soft(amount).not.toBeFocused()
+    await page.keyboard.type('7')
+    await expect.soft(amount).toHaveValue('32123.41')
+  } finally {
+    release.resolve()
+  }
+  await expect(page.locator('#listing-task-maximumCents')).toBeFocused()
+  await page.reload()
+  await page.locator('#listing-task-maximumCents').press('Enter')
+  await expect(amount).toHaveValue('32123.41')
+})
