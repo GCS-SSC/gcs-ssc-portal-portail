@@ -8,10 +8,6 @@ export const fundingFolderFilters = z.strictObject({
   page: z.coerce.number().int().min(1).max(100000).default(1),
 })
 
-export const latestFundingContexts = `
-  SELECT DISTINCT ON (context_id) context_id AS "contextId", revision, context
-  FROM business.resolved_contexts WHERE agency_id=$1 AND context->>'kind'='agreement' ORDER BY context_id, revision DESC`
-
 type ContextSearch = {
   agencyId: string
   q: string

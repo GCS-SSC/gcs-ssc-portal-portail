@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { audience, selectOtherFormAudience } from '../server/domain/other-form-audience'
+import { distributionAudience as audience } from '../app/domain/otherFormDistribution'
+import { selectOtherFormAudience } from '../server/domain/other-form-audience'
 
 const first = { contextId: '10', number: 'FY-10', programId: 'p1', streamId: 's1', organizationId: '1' }
 const joint = { ...first, organizationId: '2' }

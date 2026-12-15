@@ -18,10 +18,11 @@ import { readFundingCatalogue } from './manual-funding'
 import { verifyBudgetStreams } from './budget-streams'
 import { agencyTransaction, portalPublicationReader, portalPublisher } from '../database/portal'
 import { body, exact, fail, id, param, revision, sequence } from './http'
-import { fundingContextPage, latestFundingContexts } from './funding-browse'
-import { audience, selectOtherFormAudience } from './other-form-audience'
+import { fundingContextPage } from './funding-browse'
+import { distributionCommand } from '../../app/domain/otherFormDistribution'
+import { resolveDistribution } from './other-form-review'
 import { distributeQuestionnaire } from './other-form-distribution'
-import { category, context, formPin, otherForm, publication, subject } from './publication'
+import { context, formPin, publication, subject } from './publication'
 import type { Context, Publication } from './publication'
 import type { PoolClient } from 'pg'
 
@@ -184,13 +185,9 @@ export async function pauseApplication(db: PoolClient, input: {
   if (audience.rowCount) fail(409, 'Select an active publication for this application')
 }
 
-const distribution = z.strictObject({
-  commandId: id, form: formPin, maxRuns: otherForm.shape.maxRuns, categoryId: id.optional(), audience,
-})
-
 export async function distributeOtherForm(event: H3Event, agencyId: string) {
   requireSameOrigin(event)
-  const input = await body(event, distribution)
+  const input = await body(event, distributionCommand)
   return agencyTransaction(event, agencyId, async (db, admin, actor) => {
     const replay = (await db.query<{ request: unknown }>(
       "SELECT request FROM business.publications WHERE agency_id=$1 AND request->>'commandId'=$2",
@@ -200,43 +197,16 @@ export async function distributeOtherForm(event: H3Event, agencyId: string) {
       exact(replay[0]?.request, input)
       return { published: replay.length }
     }
-    const definition = designerSurveySchema.parse((await db.query<{ definition: unknown }>(
-      'SELECT definition FROM business.forms WHERE agency_id=$1 AND form_id=$2 AND revision=$3',
-      [agencyId, input.form.formId, input.form.revision],
-    )).rows[0]?.definition ?? fail(404, 'Form revision not found'))
-    if (definition.questions.some(question => question.type === 'claim' || question.type === 'forecast'))
-      fail(422, 'Financial fields require a financial subject')
-    const selectedCategory = input.categoryId ? category.parse((await db.query(
-      'SELECT id,title FROM business.other_form_categories WHERE agency_id=$1 AND id=$2', [agencyId, input.categoryId],
-    )).rows[0] ?? fail(404, 'Category not found')) : undefined
-    const { rows } = await db.query<ContextRow & Recipient>(
-      `WITH contexts AS (${latestFundingContexts}), recipients AS (
-        SELECT DISTINCT ON (context_id, organization_id) context_id, organization_id, payload
-        FROM business.publications WHERE agency_id=$1
-        ORDER BY context_id, organization_id, sequence DESC
-      )
-      SELECT c.context, c.revision, c."contextId", r.organization_id AS "organizationId"
-      FROM contexts c JOIN recipients r ON r.context_id=c."contextId"
-      WHERE r.payload->>'contextKind'='agreement' AND NOT (r.payload @> '{"retired":true}')
-      ORDER BY r.context_id, r.organization_id`, [agencyId],
-    )
-    const { records } = await readFundingCatalogue(admin, agencyId, db)
-    const targets = selectOtherFormAudience(rows.flatMap(({ context, contextId, organizationId }) => {
-      if (context.kind !== 'agreement') return []
-      const stream = records.find(item => item.kind === 'stream' && item.id === context.streamId)
-      return [{ contextId, organizationId, number: context.agreementNumber ?? contextId,
-        programId: context.program?.id ?? (stream ? stream.parentId ?? undefined : undefined), streamId: context.streamId }]
-    }), input.audience)
-    if (!targets?.length) fail(422, 'Audience has no published agreements or agreement numbers are unknown or ambiguous')
+    const { reviewToken, commandId, ...selection } = input
+    const { review, targets, form } = await resolveDistribution(db, agencyId, selection)
+    if (review.reviewToken !== reviewToken) fail(409, 'Review the changed publication audience')
     for (const target of targets) {
       const { organizationId, contextId } = target
       await lock(db, 'publication', agencyId, organizationId, contextId)
       const head = await publicationHead(db, agencyId, target)
-      if (!head) fail(409, 'Agreement publication changed')
-      const publicationId = 'other-' + createHash('sha256').update(JSON.stringify([input.commandId, contextId, organizationId])).digest('hex')
-      const record = distributeQuestionnaire(head, {
-        publicationId, form: { ...input.form, definition, otherForm: { maxRuns: input.maxRuns, category: selectedCategory } },
-      })
+      if (!head || head.publicationId !== target.publicationId) fail(409, 'Agreement publication changed')
+      const publicationId = 'other-' + createHash('sha256').update(JSON.stringify([commandId, contextId, organizationId])).digest('hex')
+      const record = distributeQuestionnaire(head, { publicationId, form })
       if (!record) fail(422, 'An agreement already uses this questionnaire as an ordinary form')
       await insertPublication(db, { record, request: input })
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nanoid } from 'nanoid'
+import AdminOtherFormDistribution from './AdminOtherFormDistribution.vue'
 import { z } from 'zod'
 import { answersSchema, designerSurveySchema } from '@gcs-ssc-portal-portail/forms'
 import SurveyRenderer from '../../../../shared/forms/components/SurveyRenderer.vue'
@@ -11,7 +11,7 @@ import SubmissionIndicators from '../../../../shared/components/SubmissionIndica
 import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{ agencyId: string; forms: FormRevision[] }>()
-const { locale, localePath } = useLocale()
+const { locale } = useLocale()
 const label = (en: string, fr: string) => locale.value === 'fr' ? fr : en
 const path = `${agencyBusinessPath(props.agencyId)}/other-forms`
 const submissionItem = z.object({
@@ -22,22 +22,12 @@ const submissionItem = z.object({
 const workspace = z.object({ categories: z.array(otherFormCategory), submissions: z.array(submissionItem),
   hasMoreSubmissions: z.boolean(), programs: z.array(otherFormCategory), streams: z.array(otherFormCategory) })
 const data = shallowRef<z.infer<typeof workspace>>()
-const { busy, failure, run } = useAdminAction()
-const formId = ref('')
+const { busy: working, failure, run } = useAdminAction()
+const distributing = ref(false)
+const busy = computed(() => working.value || distributing.value)
 const categoryId = ref('')
 const categoryTitle = reactive({ en: '', fr: '' })
-const audienceType = z.enum(['all', 'program', 'stream', 'agreements'])
-const scope = ref<z.infer<typeof audienceType>>('all')
-const scopeInput = ref('')
-const limited = ref(true)
-const runCount = ref('1')
-const runCountChecked = ref(false)
-const runCountError = computed(() => limited.value && runCountChecked.value && !parseRunLimit(runCount.value).success)
-function parseRunLimit(value: string) {
-  return z.string().trim().regex(/^[0-9]+$/).transform(Number).pipe(productionRevision).safeParse(value)
-}
 const message = ref<'category' | 'status'>()
-const published = ref<number>()
 const selected = shallowRef<z.infer<typeof submissionItem>>()
 const dialog = useTemplateRef<HTMLDialogElement>('submissionReview')
 const queueHeading = useTemplateRef<HTMLElement>('queueHeading')
@@ -53,10 +43,6 @@ const stateLabels = {
   submitted: { en: 'Submitted', fr: 'Soumis' }, withdrawn: { en: 'Withdrawn', fr: 'Retiré' },
   cancelled: { en: 'Cancelled', fr: 'Annulé' },
 }
-const forms = computed(() => props.forms.filter(item =>
-  !item.definition.questions.some(question => question.type === 'claim' || question.type === 'forecast')))
-const selection = computed(() => forms.value.find(item => item.formId === formId.value))
-
 function load() {
   return run(async () => { data.value = await adminRequest(path + '?page=' + submissionsPage.value, workspace) })
 }
@@ -74,6 +60,7 @@ onMounted(() => void load())
 
 const categoryAttempt = shallowRef<z.infer<typeof otherFormCategory>>()
 async function createCategory() {
+  if (busy.value) return
   const checked = bilingualName.safeParse(categoryTitle)
   if (!checked.success) {
     failure.value = 'invalid'
@@ -94,42 +81,6 @@ async function createCategory() {
   categoryTitle.fr = ''
   categoryAttempt.value = undefined
   message.value = 'category'
-}
-
-function chooseScope(event: Event) {
-  const result = audienceType.safeParse(adminInput(event))
-  if (result.success) {
-    scope.value = result.data
-    scopeInput.value = ''
-  }
-}
-
-let previousCommand: { fingerprint: string; id: string } | undefined
-async function publish() {
-  const form = selection.value
-  if (!form) return
-  runCountChecked.value = true
-  const limit = parseRunLimit(runCount.value)
-  if (limited.value && !limit.success) return
-  const numbers = scopeInput.value.trim().split(/[,\n]+/).map(number => number.trim()).filter(Boolean)
-  const target = scope.value === 'all' ? { kind: 'all' }
-    : scope.value === 'agreements' ? { kind: 'agreements', numbers }
-      : { kind: scope.value, id: scopeInput.value }
-  const body = {
-    form: { formId: form.formId, revision: form.revision }, maxRuns: limited.value && limit.success ? limit.data : null,
-    categoryId: categoryId.value || undefined, audience: target,
-  }
-  const fingerprint = JSON.stringify(body)
-  const commandId = previousCommand?.fingerprint === fingerprint ? previousCommand.id : `command-${nanoid()}`
-  previousCommand = { fingerprint, id: commandId }
-  published.value = undefined
-  const result = await run(() => adminRequest(path + '/publish', z.object({ published: z.number().int().positive() }), {
-    method: 'POST', body: { ...body, commandId },
-  }))
-  if (result) {
-    published.value = result.published
-    previousCommand = undefined
-  }
 }
 
 async function review(submission: z.infer<typeof submissionItem>) {
@@ -168,7 +119,7 @@ async function saveStatus() {
     ? label('Category created.', 'Catégorie créée.') : label('Status saved.', 'Statut enregistré.') }}</p>
   <gcds-button v-if="!data && !busy" :lang="locale" button-role="secondary" @gcdsClick="load">{{ label('Reload', 'Recharger') }}</gcds-button>
   <template v-if="data">
-    <gcds-details :lang="locale" :details-title="label('Create a form category', 'Créer une catégorie de formulaires')">
+    <gcds-details :lang="locale" :inert="distributing" :details-title="label('Create a form category', 'Créer une catégorie de formulaires')">
       <form class="production-form" novalidate @submit.prevent.stop="createCategory">
         <gcds-input v-for="language in (['en', 'fr'] as const)" :key="language" :input-id="'other-category-' + language"
           :name="'other-category-' + language" :label="language === 'en' ? label('English name', 'Nom anglais') : label('French name', 'Nom français')"
@@ -177,48 +128,8 @@ async function saveStatus() {
         <gcds-button type="submit" :lang="locale" :disabled="busy">{{ label('Create category', 'Créer la catégorie') }}</gcds-button>
       </form>
     </gcds-details>
-    <form class="production-form" novalidate @submit.prevent.stop="publish">
-      <gcds-select select-id="other-form-select" name="other-form-select" :label="label('Form to publish', 'Formulaire à publier')"
-        :lang="locale" :value="formId" required validate-on="other" :disabled="busy" @gcdsChange="formId = adminInput($event)">
-        <option value="">{{ label('Select a form', 'Sélectionner un formulaire') }}</option>
-        <option v-for="form in forms" :key="form.formId" :value="form.formId">{{ form.definition.title[locale] }} · {{ displayRecordId('form', form.formId) }}</option>
-      </gcds-select>
-      <NuxtLink v-if="selection && !busy" :to="localePath('/forms/' + selection.formId + '?agency=' + agencyId + '&view=other')">{{ label('Edit selected form', 'Modifier le formulaire sélectionné') }}</NuxtLink>
-      <gcds-select select-id="other-form-category" name="other-form-category" :label="label('Category', 'Catégorie')"
-        :lang="locale" :value="categoryId" validate-on="other" :disabled="busy" @gcdsChange="categoryId = adminInput($event)">
-        <option value="">{{ label('No category', 'Sans catégorie') }}</option>
-        <option v-for="category in data.categories" :key="category.id" :value="category.id">{{ category.title[locale] }}</option>
-      </gcds-select>
-      <gcds-select select-id="other-form-frequency" name="other-form-frequency" :label="label('Submission limit', 'Limite de soumissions')"
-        :lang="locale" :value="limited ? 'limited' : 'unlimited'" validate-on="other" :disabled="busy" @gcdsChange="limited = adminInput($event) === 'limited'">
-        <option value="limited">{{ label('Limited runs', 'Nombre limité de soumissions') }}</option>
-        <option value="unlimited">{{ label('Unlimited runs', 'Nombre illimité de soumissions') }}</option>
-      </gcds-select>
-      <gcds-input v-if="limited" input-id="other-form-run-count" name="other-form-run-count" inputmode="numeric"
-        :label="label('Number of drafts and submissions', 'Nombre de brouillons et de soumissions')"
-        :error-message="runCountError ? label('Enter a whole number from 1 to 2,147,483,647.', 'Saisissez un nombre entier de 1 à 2 147 483 647.') : ''"
-        :lang="locale" :value="runCount" required validate-on="other" :disabled="busy" @gcdsInput="runCount = adminInput($event)" />
-      <gcds-select select-id="other-form-audience" name="other-form-audience" :label="label('Publish to', 'Publier pour')"
-        :lang="locale" :value="scope" validate-on="other" :disabled="busy" @gcdsChange="chooseScope">
-        <option value="all">{{ label('All published agreements', 'Toutes les ententes publiées') }}</option>
-        <option value="program">{{ label('Program', 'Programme') }}</option>
-        <option value="stream">{{ label('Stream', 'Volet') }}</option>
-        <option value="agreements">{{ label('Agreement numbers', 'Numéros d’entente') }}</option>
-      </gcds-select>
-      <gcds-textarea v-if="scope === 'agreements'" textarea-id="other-form-numbers" name="other-form-numbers"
-        :label="label('Agreement numbers', 'Numéros d’entente')" :hint="label('Separate numbers with a comma or a new line.', 'Séparez les numéros par une virgule ou un saut de ligne.')"
-        :value="scopeInput" :lang="locale" required validate-on="other" :disabled="busy" @gcdsInput="scopeInput = adminInput($event)" />
-      <gcds-select v-else-if="scope !== 'all'" :key="scope" select-id="other-form-scope" name="other-form-scope"
-        :label="scope === 'program' ? label('Program', 'Programme') : label('Stream', 'Volet')"
-        :value="scopeInput" :lang="locale" required validate-on="other" :disabled="busy" @gcdsChange="scopeInput = adminInput($event)">
-        <option value="">{{ label('Select a destination', 'Sélectionner une destination') }}</option>
-        <option v-for="item in scope === 'program' ? data.programs : data.streams" :key="item.id" :value="item.id">{{ item.title[locale] }}</option>
-      </gcds-select>
-      <gcds-button type="submit" :lang="locale" :disabled="busy || !selection || (scope !== 'all' && !scopeInput.trim())">
-        {{ label('Publish other form', 'Publier l’autre formulaire') }}
-      </gcds-button>
-      <p v-if="published !== undefined" role="status">{{ label('Publications', 'Publications') }} · {{ published }}</p>
-    </form>
+    <AdminOtherFormDistribution v-model:category-id="categoryId" :agency-id="agencyId" :forms="forms"
+      :data="data" :disabled="working" @busy="distributing = $event" />
     <h3 ref="queueHeading" tabindex="-1">{{ label('Submissions', 'Soumissions') }}</h3>
     <p v-if="!data.submissions.length">{{ label('There are no submissions.', 'Il n’y a aucune soumission.') }}</p>
     <ul v-else class="production-records">

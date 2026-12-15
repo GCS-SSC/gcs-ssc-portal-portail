@@ -1,6 +1,7 @@
 import { opportunityIdentity, opportunityInformationSchema } from '../../../shared/opportunitySetup'
 import { z } from 'zod'
 import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-portail/forms'
+import { agreementNumber } from '../../app/domain/production'
 import { id, revision } from './http'
 
 export const subject = z.enum(['agreement', 'claim', 'forecast', 'application'])
@@ -24,7 +25,7 @@ const opportunity = z.strictObject({
   streams: z.array(opportunityOption).min(1).refine(items => new Set(items.map(item => item.id)).size === items.length),
 })
 export const context = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: z.string().trim().min(1).max(128).optional(),
+  z.strictObject({ kind: z.literal('agreement'), ...title, agreementNumber: agreementNumber.optional(),
     financial: z.array(financial).max(12).default([]) }),
   opportunity,
 ]).refine(value => Date.parse(value.opensAt) < Date.parse(value.closesAt), 'Opening must precede closing')

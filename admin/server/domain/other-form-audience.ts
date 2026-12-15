@@ -1,30 +1,29 @@
-import { z } from 'zod'
-import { id } from './http'
+import type { DistributionAudience } from '../../app/domain/otherFormDistribution'
 
-export const agreementNumber = z.string().trim().min(1).max(128)
-export const audience = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('all') }),
-  z.strictObject({ kind: z.literal('program'), id }),
-  z.strictObject({ kind: z.literal('stream'), id }),
-  z.strictObject({ kind: z.literal('agreements'), numbers: z.array(agreementNumber).min(1).max(1000) }),
-])
+type Agreement = { contextId: string; number: string | null; programId?: string | null; streamId: string }
 
-type Agreement = { contextId: string; number: string; programId?: string; streamId: string }
-
-export function selectOtherFormAudience<T extends Agreement>(agreements: T[], target: z.infer<typeof audience>) {
+export function selectOtherFormAudience<T extends Agreement>(agreements: T[], target: DistributionAudience) {
   switch (target.kind) {
     case 'all': return agreements
     case 'program': return agreements.filter(item => item.programId === target.id)
     case 'stream': return agreements.filter(item => item.streamId === target.id)
+    case 'records': {
+      const ids = new Set(target.contextIds)
+      const matches = agreements.filter(item => item.number === null && ids.has(item.contextId))
+      return new Set(matches.map(item => item.contextId)).size === ids.size ? matches : undefined
+    }
     case 'agreements': {
       const numbers = new Set(target.numbers)
-      const matches = agreements.filter(item => numbers.has(item.number))
-      for (const number of numbers) {
-        const identities = new Set(matches.filter(item => item.number === number)
-          .map(item => item.contextId))
-        if (identities.size !== 1) return undefined
+      const identities = new Map<string, string>()
+      const matches: T[] = []
+      for (const item of agreements) {
+        if (item.number === null || !numbers.has(item.number)) continue
+        const previous = identities.get(item.number)
+        if (previous && previous !== item.contextId) return undefined
+        identities.set(item.number, item.contextId)
+        matches.push(item)
       }
-      return matches
+      return identities.size === numbers.size ? matches : undefined
     }
   }
 }

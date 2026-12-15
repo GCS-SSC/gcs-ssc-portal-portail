@@ -1281,27 +1281,41 @@ const unlimitedForm = 'quarter-two'
 for (const otherId of [limitedForm, unlimitedForm, 'program-form', 'stream-form']) {
   await admin.request(agencyPath + '/forms/' + otherId, { method: 'PUT', body: { expectedRevision: 0, definition } })
 }
-const publishOtherForm = {
-  commandId: 'publish-q1', form: { formId: limitedForm, revision: 1 }, maxRuns: 2,
+const otherSelection = {
+  form: { formId: limitedForm, revision: 1 }, maxRuns: 2,
   categoryId: category.id, audience: { kind: 'all' },
 }
-await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 422, body: {
-  ...publishOtherForm, audience: { kind: 'agreements', numbers: ['CA-001', 'unknown'] },
+const reviewOther = (selection: unknown) => admin.request(otherFormsPath + '/review', { method: 'POST', body: selection })
+await staff.request(otherFormsPath + '/review', { method: 'POST', body: otherSelection, status: 403 })
+await admin.request(otherFormsPath + '/review', { method: 'POST', status: 422, body: {
+  ...otherSelection, audience: { kind: 'agreements', numbers: ['CA-001', 'unknown'] },
 } })
+await admin.request(otherFormsPath + '/review', { method: 'POST', status: 422, body: {
+  ...otherSelection, audience: { kind: 'records', contextIds: ['301'] },
+} })
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 400, body: { ...otherSelection, commandId: 'missing-review' } })
+const reviewedAudience = await reviewOther(otherSelection)
+assert.deepEqual(reviewedAudience.recipients.map((item: { number: string }) => item.number), ['CA-001', 'CA-002', 'CA-003'])
+assert.deepEqual(await reviewOther(otherSelection), reviewedAudience)
+const publishOtherForm = { ...otherSelection, commandId: 'publish-q1', reviewToken: reviewedAudience.reviewToken }
 for (const invalid of [0, -1, 1.5, 2147483648, '2']) {
   await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 400, body: { ...publishOtherForm, maxRuns: invalid } })
 }
 await staff.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm, status: 403 })
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
 assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { published: 3 })
 assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: publishOtherForm }), { published: 3 })
 await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, maxRuns: null } })
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: { ...publishOtherForm, commandId: 'stale-heads' } })
 for (const [target, targetForm, publishedCount] of [
   [{ kind: 'program', id: program.id }, 'program-form', 2],
   [{ kind: 'stream', id: '201' }, 'stream-form', 1],
   [{ kind: 'agreements', numbers: ['CA-001', 'CA-002'] }, unlimitedForm, 2],
 ] as const) {
+  const selection = { form: { formId: targetForm, revision: 1 }, maxRuns: null, audience: target }
+  const { reviewToken } = await reviewOther(selection)
   assert.deepEqual(await admin.request(otherFormsPath + '/publish', { method: 'POST', body: {
-    commandId: 'publish-' + targetForm, form: { formId: targetForm, revision: 1 }, maxRuns: null, audience: target,
+    ...selection, commandId: 'publish-' + targetForm, reviewToken,
   } }), { published: publishedCount })
 }
 
@@ -1392,9 +1406,8 @@ await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body
   expectedRevision: 3, context: { ...termsForSecondRecipient, closesAt: '2097-01-01T00:00:00Z' },
 } })
 const audienceBefore = await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication')))
-const oneAgreement = {
-  ...publishOtherForm, commandId: 'keep-terms', audience: { kind: 'agreements', numbers: ['CA-001'] },
-}
+const oneSelection = { ...otherSelection, audience: { kind: 'agreements', numbers: ['CA-001'] } }
+const oneAgreement = { ...oneSelection, commandId: 'keep-terms', reviewToken: (await reviewOther(oneSelection)).reviewToken }
 const distributeOnce = () => admin.request(otherFormsPath + '/publish', { method: 'POST', body: oneAgreement })
 assert.deepEqual(await distributeOnce(), { published: 2 })
 assert.deepEqual(await distributeOnce(), { published: 2 })
@@ -1408,10 +1421,31 @@ for (const [index, path] of [subjectPath, recipientAgreement].entries()) {
 }
 assert.equal((await applicant.request(forecastPath + '/publication')).contextRevision, 2)
 assert.deepEqual((await applicant.request(limitedReceiptPath + limited.query)).items, limited.receipt.items)
-await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 422, body: {
-  ...oneAgreement, commandId: 'ordinary-collision', form: { formId: 'program-form', revision: 1 },
+await admin.request(otherFormsPath + '/review', { method: 'POST', status: 422, body: {
+  ...oneSelection, form: { formId: 'program-form', revision: 1 },
 } })
 assert.deepEqual(await Promise.all([subjectPath, recipientAgreement].map(path => applicant.request(path + '/publication'))), afterDistribution)
+const updateNumber = (index: number, agreementNumber: string, expectedRevision: number, status = 200) => {
+  const item = otherAgreements[index]!
+  return admin.request(agencyPath + '/contexts/' + item.id, { method: 'PUT', status, body: {
+    expectedRevision, context: { ...item.context, agreementNumber },
+  } })
+}
+await updateNumber(1, 'North\nWest', 1, 400)
+await updateNumber(1, 'North, West', 1)
+const namedSelection = { ...otherSelection, audience: { kind: 'agreements', numbers: ['North, West'] } }
+const firstTarget = await reviewOther(namedSelection)
+assert.deepEqual(firstTarget.recipients.map((item: { recordId: string }) => item.recordId), ['302'])
+await updateNumber(2, 'North, West', 1)
+await admin.request(otherFormsPath + '/review', { method: 'POST', status: 422, body: namedSelection })
+await updateNumber(1, 'Northern', 2)
+const changedTarget = await reviewOther(namedSelection)
+assert.deepEqual(changedTarget.recipients.map((item: { recordId: string }) => item.recordId), ['303'])
+assert.notEqual(changedTarget.reviewToken, firstTarget.reviewToken)
+await admin.request(otherFormsPath + '/publish', { method: 'POST', status: 409, body: {
+  ...namedSelection, commandId: 'replaced-agreement', reviewToken: firstTarget.reviewToken,
+} })
+assert.deepEqual(await reviewOther(namedSelection), changedTarget)
 process.stdout.write('Other forms audience, limit reservations, status, withdrawal, cancellation and immutable receipts passed.\n')
 await admin.request('/v1/access/keys/' + key.id, { method: 'DELETE' })
 await keyClient.request(integrationPath + '/connection', { status: 401 })

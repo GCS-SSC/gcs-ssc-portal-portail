@@ -7,6 +7,7 @@ import { designerSurveySchema, financialConfigSchema } from '@gcs-ssc-portal-por
 export const productionId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/)
 export const productionRevision = z.number().int().positive().max(2147483647)
 export const bilingualName = z.object({ en: z.string().trim().min(1).max(255), fr: z.string().trim().min(1).max(255) })
+export const agreementNumber = z.string().trim().min(1).max(128).regex(/^[^\r\n]+$/)
 export const agencyRole = z.enum(adminRoles)
 
 const contextFields = {
@@ -36,7 +37,7 @@ export const sharedOpportunityWrite = z.strictObject({
   information: opportunityDetailsSchema.safeExtend({ funderId: productionId.optional() }).optional(),
 })
 export const businessContext = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: z.string().trim().min(1).max(128).optional(), financial: z.array(z.object({
+  z.object({ kind: z.literal('agreement'), ...contextFields, agreementNumber: agreementNumber.optional(), financial: z.array(z.object({
     fiscalYearId: z.string(), balance: financialConfigSchema,
     lines: z.array(z.object({ categoryId: productionId, subsectionId: productionId, lineItemId: productionId.optional(), budgetLineItemId: z.string() })),
   })).default([]) }),
