@@ -6,6 +6,8 @@ The implementation request adopts the GCS-SSC evidence model. Each app owns its 
 
 ## Acceptance cases
 
+- [R3](admin-workflow-audit.md) covers [agency fiscal years](admin-funding.md#agency-fiscal-years). An agency writer opens Configuration → Agency for the selected agency, adds a year and confirms removal of the unused row. Each committed change records the agency scope, agency ID, starting year, verified actor and request once. Cancel or Escape, identical add, overlap, stale or assigned removal, denied access and transaction rollback add no evidence. The writer can reload to review the list or return to funding.
+- Root opens `/en/audit` or `/fr/journal-audit` and filters Administration by `business.agency_fiscal_years`. Details show the agency reference and plain year under After for creation and Before for removal, even after a reload and renewed search. Neither label nor start date is captured. Close or Escape returns focus to Details. The existing empty, retry and reader denial cases apply.
 - A signed-in Portal owner enters People and profile and changes membership. The committed change records the organization, member key, old and new role and verified actor. Cancellation, denial and a failed or rolled-back change leave no committed row event. Reloading the page or retrying the action does not synthesize evidence for a no-op.
 - An authorized Admin user publishes to a selected Portal organization. Portal records one publication row with its revision references. The Admin access audit records the staff action `publication.record` with the same request ID and publication reference. Distribution to an audience uses `publication.distribute` and the command reference. A retry records only new committed changes.
 - A root user opens Audit in Admin and selects the Portal database to inspect changes to programs, streams, agreements, opportunities, forms, categories and publications. Opportunity details use the same opportunity reference as the catalogue. Publication sequence numbers and record revisions are counters. Escape dismisses the dialog and restores focus to Details. Selecting the Administration database shows changes to agency configuration and staff access.
@@ -13,6 +15,8 @@ The implementation request adopts the GCS-SSC evidence model. Each app owns its 
 - Audit history records committed changes. Access history also records observed query failures and confirmed rollbacks. Unacknowledged commits retain an unknown outcome. Credentials, answer bodies, attachment metadata, query arguments, and result rows stay out of access evidence.
 
 ## Row capture
+
+[Admin migration 010](../admin/server/database/migrations/010_agency_fiscal_year_audit.sql) registers the existing fiscal-year table for future changes only. It leaves prior migration checksums, grants and existing rows intact. There is no backfill. A failed migration rolls back the trigger and ledger entry together. Keep the trigger during an application rollback. Removing it would leave subsequent changes unrecorded and rerunning the ledger would not restore it. Use a new migration for any policy correction.
 
 An opportunity revision is the unit of change for all [listing rows](implementation-plan.md#edit-shared-funding). The database records the owning agency, opportunity and revision for each append. A new funding agency name revision records its agency ID and revision without the names. The publisher cannot write individual child rows. A failure rolls back the listing and its audit events together.
 

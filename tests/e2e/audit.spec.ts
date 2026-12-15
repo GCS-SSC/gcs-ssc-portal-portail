@@ -1,13 +1,14 @@
 import { pageUrl } from './helpers/page-url'
-import { displayRecordId } from 'portal-portail-record-ids'
+import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 const { TEST_ADMIN_ORIGIN, TEST_PORTAL_ORIGIN, DEMO_PASSWORD } = process.env
 
 test.skip(!TEST_ADMIN_ORIGIN || !TEST_PORTAL_ORIGIN || !DEMO_PASSWORD, 'Requires the built production demo.')
 
-test('Admin reads both logs and dismisses row details using the keyboard', async ({ page }) => {
+async function signInRoot(page: Page) {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('requestfailed', request => {
@@ -18,6 +19,69 @@ test('Admin reads both logs and dismisses row details using the keyboard', async
   await page.locator('gcds-input input[type=password]').fill(DEMO_PASSWORD ?? '')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/(?:home|accueil)/)
+  return errors
+}
+
+async function openFiscalChange(page: Page, lang: 'en' | 'fr', requestId: string) {
+  const french = lang === 'fr'
+  const relation = 'business.agency_fiscal_years'
+  await page.getByRole('button', { name: french ? /^Filtres/ : /^Filters/ }).click()
+  await page.locator('input#audit-relation').fill(relation)
+  await page.locator('input#audit-request').fill(requestId)
+  await page.getByRole('button', { name: french ? 'Appliquer les filtres' : 'Apply filters' }).click()
+  const details = page.getByRole('button', { name: (french ? 'Détails' : 'Details') + ' · ' + relation })
+  await expect(details).toBeVisible()
+  await details.press('Enter')
+  await expect(page.getByRole('dialog')).toContainText(requestId)
+  return details
+}
+
+test('root reads only the agency and year for committed fiscal year changes', async ({ page }) => {
+  const errors = await signInRoot(page)
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  const agency = routeRecordId('agency', '1301')
+  await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/configuration/agency?agency=' + agency, 'en'))
+  const dialog = page.getByRole('dialog')
+  const writes: { method: string, requestId: string }[] = []
+  page.on('response', response => {
+    const method = response.request().method()
+    if (response.url().endsWith('/fiscal-years') && method !== 'GET') {
+      writes.push({ method, requestId: response.headers()['x-request-id'] })
+    }
+  })
+  await page.getByRole('button', { name: 'Add fiscal year' }).press('Enter')
+  await page.locator('input#fiscal-year-label').fill('Private label')
+  await page.locator('input#fiscal-year-start').fill('2099-04')
+  await dialog.getByRole('button', { name: 'Add fiscal year' }).click()
+  const remove = page.getByRole('button', { name: 'Remove · Private label' })
+  await remove.press('Enter')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await remove.click()
+  await dialog.getByRole('button', { name: 'Remove' }).click()
+  await expect(remove).toHaveCount(0)
+  expect(writes.map(write => write.method)).toEqual(['POST', 'DELETE'])
+  for (const [lang, width] of [['en', 1280], ['fr', 360], ['fr', 1280], ['en', 360]] as const) {
+    await page.setViewportSize({ width, height: 850 })
+    await page.goto(pageUrl(TEST_ADMIN_ORIGIN + '/audit', lang))
+    for (const { method, requestId } of writes) {
+      const removed = method === 'DELETE'
+      if (removed) await page.reload()
+      const details = await openFiscalChange(page, lang, requestId)
+      const fields = dialog.locator('pre')
+      expect(JSON.parse(await fields.nth(removed ? 0 : 1).innerText())).toEqual({ agency_id: agency, year: '2099' })
+      await expect(fields.nth(removed ? 1 : 0)).toHaveText('—')
+      if (removed) await page.keyboard.press('Escape')
+      else await dialog.getByRole('button', { name: lang === 'en' ? 'Close' : 'Fermer' }).click()
+      await expect(details).toBeFocused()
+    }
+  }
+  expect(errors).toEqual([])
+})
+
+test('Admin reads both logs and dismisses row details using the keyboard', async ({ page }) => {
+  const errors = await signInRoot(page)
 
   await page.setViewportSize({ width: 874, height: 930 })
   await page.getByRole('button', { name: 'Administration', exact: true }).click()

@@ -252,9 +252,10 @@ const opportunityCommand = (expectedRevision: number, streamIds: string[]) => ({
   id: opportunityId, expectedRevision, streamIds, title: record(opportunityId, 'opportunity', null).title,
   window: { opensAt: agreement.opensAt, closesAt: agreement.closesAt },
 })
-await admin.request(agencyPath + '/fiscal-years', { method: 'POST', body: {
-  year: 2026, label: '2026-27', periodStart: budget.periodStart,
-} })
+const fiscalPath = agencyPath + '/fiscal-years'
+const assignedYear = { year: 2026, label: '2026-27', periodStart: budget.periodStart }
+await admin.request(fiscalPath, { method: 'POST', body: assignedYear })
+const assignedYearRequest = admin.requestId
 await admin.request('/v1/business/agencies/' + otherAgencyId + '/catalogue', { method: 'PUT', body: {
   expectedRevision: 0, records: [program, record('299', 'stream', program.id)],
 } })
@@ -265,6 +266,43 @@ assert.deepEqual(await admin.request(cataloguePath), { revision: 0, records: [] 
 assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: initialCatalogue })).revision, 1)
 assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: { expectedRevision: 1, records } })).revision, 2)
 assert.deepEqual(await staff.request(cataloguePath), { revision: 2, records })
+
+const fiscalHistory = '/v1/audit?source=admin&relation=business.agency_fiscal_years'
+await staff.request(fiscalHistory, { status: 403 })
+await admin.request(fiscalPath, { method: 'DELETE', body: assignedYear, status: 409 })
+const unusedYear = { year: 2028, label: 'Private label', periodStart: '2028-04' }
+await staff.request(fiscalPath, { method: 'POST', body: unusedYear, status: 403 })
+await admin.request(fiscalPath, { method: 'POST', body: unusedYear })
+const addedYearRequest = admin.requestId
+await admin.request(fiscalPath, { method: 'POST', body: unusedYear })
+await admin.request(fiscalPath, { method: 'POST', status: 409, body: {
+  year: 2029, label: 'Overlap', periodStart: '2029-03',
+} })
+await staff.request(fiscalPath, { method: 'DELETE', body: unusedYear, status: 403 })
+await admin.request(fiscalPath, { method: 'DELETE', body: { ...unusedYear, label: 'Stale' }, status: 409 })
+assert.deepEqual(await admin.request(fiscalPath, { method: 'DELETE', body: unusedYear }), [assignedYear])
+const removedYearRequest = admin.requestId
+const rootSession = await admin.request('/v1/auth/get-session')
+const yearChanges = await admin.request(fiscalHistory)
+assert.equal(yearChanges.items.length, 3)
+for (const [requestId, operation, year] of [
+  [assignedYearRequest, 'INSERT', assignedYear.year],
+  [addedYearRequest, 'INSERT', unusedYear.year],
+  [removedYearRequest, 'DELETE', unusedYear.year],
+] as const) {
+  assert.ok(requestId)
+  const change = yearChanges.items.find((item: { request_id: string }) => item.request_id === requestId)
+  assert.ok(change, 'Missing fiscal year change for request ' + requestId)
+  assert.equal(change.operation, operation)
+  assert.equal(change.actor_id, rootSession.user.id)
+  assert.equal(change.database_actor, 'admin_runtime')
+  const key = { agency_id: agencyId, year: String(year) }
+  assert.deepEqual(change.before_key, operation === 'DELETE' ? key : null)
+  assert.deepEqual(change.after_key, operation === 'INSERT' ? key : null)
+  assert.deepEqual(change.before_values, operation === 'DELETE' ? {} : null)
+  assert.deepEqual(change.after_values, operation === 'INSERT' ? {} : null)
+}
+
 for (const selection of [[], ['301'], ['201', '299'], ['201', '201'], ['missing']]) {
   await admin.request(opportunityCollection, { method: 'PUT', status: 400, body: opportunityCommand(0, selection) })
 }

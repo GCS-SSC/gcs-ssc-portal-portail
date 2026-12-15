@@ -17,6 +17,22 @@ BEGIN;
 SET LOCAL ROLE admin_runtime;
 INSERT INTO public.admin_agency (id, name_en, name_fr, acronym)
 VALUES ('ownership-check', 'Example', 'Exemple', 'EX');
+INSERT INTO business.agency_fiscal_years (agency_id, year, label, starts_on)
+VALUES ('ownership-check', 2026, 'Private label', '2026-04-01');
+UPDATE business.agency_fiscal_years SET year = year WHERE agency_id = 'ownership-check';
+DELETE FROM business.agency_fiscal_years WHERE agency_id = 'ownership-check';
+DO $$
+BEGIN
+  IF (SELECT count(*) <> 2
+       OR count(*) FILTER (WHERE operation = 'INSERT' AND before_scope IS NULL) <> 1
+       OR count(*) FILTER (WHERE operation = 'DELETE' AND after_scope IS NULL) <> 1
+      FROM audit.change_event
+      WHERE relation = 'business.agency_fiscal_years'
+        AND (before_scope = 'ownership-check' OR after_scope = 'ownership-check')) THEN
+    RAISE EXCEPTION 'Expected one agency-scoped event per fiscal year change';
+  END IF;
+END;
+$$;
 INSERT INTO business.manual_funding (agency_id, revision, records)
 VALUES ('ownership-check', 1, '[{"kind":"streamCategory"},{"kind":"streamLineItem"}]');
 DO $$
@@ -30,3 +46,13 @@ EXCEPTION WHEN check_violation THEN
 END;
 $$;
 ROLLBACK;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM audit.change_event
+      WHERE relation = 'business.agency_fiscal_years'
+        AND (before_scope = 'ownership-check' OR after_scope = 'ownership-check')) THEN
+    RAISE EXCEPTION 'Rolled-back fiscal year evidence persisted';
+  END IF;
+END;
+$$;
