@@ -8,6 +8,8 @@ import StreamCostCategories from './StreamCostCategories.vue'
 import FundingResults from './FundingResults.vue'
 import { catalogueKinds, hasFundingPage, isAgreementOutcome, parseFundingAmount } from '~/domain/agencyFunding'
 import type { FundingKind, FundingRecord } from '~/domain/agencyFunding'
+import { fiscalRange } from '~/domain/agencyFiscalYears'
+import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import { fundingSave } from '~/domain/fundingSave'
 import type { FundingSaveAttempt } from '~/domain/fundingSave'
 import { budgetReturnQuery, budgetSetupState, budgetYearOptions } from '~/domain/budgetSetup'
@@ -192,7 +194,7 @@ type Draft = {
   title: { en: string, fr: string }
   description: { en: string; fr: string }
   outcomeId: string
-  fiscalYear?: number
+  fiscalYear?: AgencyFiscalYear
   amount: string
 }
 const draft = ref<Draft | null>(null)
@@ -256,7 +258,6 @@ function recordDraft(agencyId: string, kind: FundingKind, item?: Readonly<Fundin
     title: item ? { ...item.title } : { en: '', fr: '' },
     description: { en: item?.description?.en ?? '', fr: item?.description?.fr ?? '' },
     outcomeId: item?.outcomeId ?? '',
-    fiscalYear: item?.fiscalYear,
     amount: item?.amountCents == null ? '' : (item.amountCents / 100).toFixed(2),
   }
 }
@@ -397,6 +398,13 @@ function setDirty(value: boolean) {
   dirty.value = value
 }
 
+function chooseFiscalYear(event: Event) {
+  if (!draft.value || pending.value) return
+  const selected = Number(adminInput(event))
+  draft.value.fiscalYear = availableFiscalYears.value.find(year => year.year === selected)
+  setDirty(true)
+}
+
 function confirmDiscard() {
   if (pending.value || decideDiscard) return false
   if (!dirty.value || !discard.value) return true
@@ -444,9 +452,9 @@ async function submit() {
   const editing = draft.value
   const rowPage = opener?.closest('gcds-table')?.paginationCurrentPage
   const attempt = pendingCreate ?? fundingSave({
-    agencyId, kind, id, parentId,
+    agencyId, kind, id, parentId, fiscalYear,
     budgetCategory: choosingBudgetParent && budget.value && parentId ? { budgetId: budget.value.id, streamCategoryId: parentId } : undefined,
-    fields: { title, fiscalYear, description: kind === 'program' ? description : undefined, outcomeId: kind === 'activity' ? outcomeId : undefined, amountCents: kind === 'lineItem' ? parseFundingAmount(amount) : null },
+    fields: { title, description: kind === 'program' ? description : undefined, outcomeId: kind === 'activity' ? outcomeId : undefined, amountCents: kind === 'lineItem' ? parseFundingAmount(amount) : null },
   })
   if (id === null) pendingCreate = attempt
   pending.value = true
@@ -710,13 +718,13 @@ watch(() => props.loading, async loading => {
                 :error-message="checked && !draft.description[language].trim() ? copy.descriptionRequired : ''"
                 @gcdsInput="update($event, language, 'description')" />
             </template>
-            <gcds-select v-if="draft.kind === 'budget' && (draft.id === null || record?.fiscalYear === undefined)"
+            <gcds-select v-if="draft.kind === 'budget'"
               id="funding-fiscal-year" select-id="funding-fiscal-year" name="fiscalYear"
-              :label="copy.fiscalYear" :lang="locale" :value="draft.fiscalYear?.toString() ?? ''" required :disabled="pending"
+              :label="copy.fiscalYear" :lang="locale" :value="draft.fiscalYear?.year.toString() ?? ''" required :disabled="pending"
               validate-on="other" :error-message="checked && draft.fiscalYear === undefined ? copy.fiscalYearRequired : ''"
-              @gcdsChange="draft.fiscalYear = Number(adminInput($event)) || undefined; setDirty(true)">
+              @gcdsChange="chooseFiscalYear">
               <option value="">{{ copy.fiscalYearRequired }}</option>
-              <option v-for="year in availableFiscalYears" :key="year.year" :value="String(year.year)">{{ year.label }}</option>
+              <option v-for="year in availableFiscalYears" :key="year.year" :value="String(year.year)">{{ year.label }} · {{ fiscalRange(year.periodStart, locale) }}</option>
             </gcds-select>
             <gcds-select v-if="draft.kind === 'activity'" id="funding-outcome" select-id="funding-outcome" name="funding-outcome"
               :label="copy.outcome" :lang="locale" :value="draft.outcomeId" :default-value="copy.chooseOutcome" required :disabled="pending" validate-on="other"

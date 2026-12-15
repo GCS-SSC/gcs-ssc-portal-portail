@@ -91,3 +91,22 @@ for (const kind of ['lineItem', 'streamCategory', 'streamLineItem'] as const) {
     expect(await options.allocateId()).toBe('2001')
   })
 }
+
+test('a budget assignment pins the reviewed fiscal definition through preparation and retry', async () => {
+  const year = { year: 2028, label: '2028–29', periodStart: '2028-04' }
+  const reviewed = { ...year }
+  const budget = manualFundingRecords.find(item => item.kind === 'budget')!
+  const save = fundingSave({
+    agencyId: '1200', id: budget.id, kind: 'budget', parentId: budget.parentId,
+    fiscalYear: year, fields: { title: budget.title, amountCents: null },
+  })
+  year.periodStart = '2028-07'
+  const prepared = await save.prepare(source(manualFundingRecords))
+  const command = fundingCatalogueWrite.parse(prepared.body)
+  expect(command.expectedFiscalYears).toEqual([reviewed])
+  expect(command.records.find(item => item.id === budget.id)).toEqual({ ...budget, fiscalYear: reviewed.year })
+  expect(await save.prepare(source())).toEqual(prepared)
+  for (const invalid of [[reviewed, reviewed], [{ ...reviewed, periodStart: '2029-01' }], [2028]]) {
+    expect(fundingCatalogueWrite.safeParse({ ...command, expectedFiscalYears: invalid }).success).toBe(false)
+  }
+})

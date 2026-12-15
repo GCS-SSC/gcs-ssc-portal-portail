@@ -27,20 +27,21 @@ async function prepareRecord(input: SaveFunding, { expectedRevision, loadRecords
     }
   }
   const id = input.id ?? await allocateId()
-  const record = { ...input.fields, id, kind: input.kind, parentId }
+  const record = { ...input.fields, id, kind: input.kind, parentId, fiscalYear: input.fiscalYear?.year }
   const updated = input.id === null ? [...records, ...additions, record] : records.map(item => item.id === id ? record : item)
-  return { id, body: { expectedRevision, records: updated } }
+  return { id, body: { expectedRevision, records: updated, ...(input.fiscalYear && { expectedFiscalYears: [input.fiscalYear] }) } }
 }
 
 export function fundingSave(input: SaveFunding) {
   const { title, description } = input.fields
   const fields = { ...input.fields, title: { ...title }, description: description && { ...description } }
+  const fiscalYear = input.fiscalYear && { ...input.fiscalYear }
   let command: Awaited<ReturnType<typeof prepareRecord>> | undefined
   return {
     agencyId: input.agencyId,
     get recordId() { return command?.id },
     async prepare(source: CatalogueSource) {
-      command ??= await prepareRecord({ ...input, fields }, source)
+      command ??= await prepareRecord({ ...input, fields, fiscalYear }, source)
       return command
     },
   }

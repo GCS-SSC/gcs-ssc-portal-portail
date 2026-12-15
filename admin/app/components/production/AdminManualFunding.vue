@@ -59,7 +59,8 @@ async function reload() {
   loading.value = true
   loadFailure.value = undefined
   try {
-    await readCatalogue(request)
+    const refreshYears = write.failure.value === 'conflict' && route.query.section === 'budget'
+    if (await readCatalogue(request) && refreshYears) await fiscalYears.load()
   } catch (error) {
     if (request === loadNumber) loadFailure.value = adminFailure(error)
   } finally {

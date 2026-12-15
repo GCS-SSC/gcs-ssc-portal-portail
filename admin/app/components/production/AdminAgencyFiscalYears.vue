@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { agencyFiscalYear, agencyFiscalYears } from '~/domain/agencyFiscalYears'
+import { agencyFiscalYear, agencyFiscalYears, fiscalRange } from '~/domain/agencyFiscalYears'
 import { budgetReturnQuery } from '~/domain/budgetSetup'
 import type { AgencyFiscalYear } from '~/domain/agencyFiscalYears'
 import { productionCopy } from '~/locales/production'
@@ -18,19 +18,12 @@ const copy = computed(() => fundingCopy[locale.value])
 const { busy, failure, run } = useAdminAction()
 const label = ref('')
 const start = ref('')
-const date = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'long', year: 'numeric', timeZone: 'UTC' }))
-function fiscalRange(periodStart: string) {
-  const first = new Date(periodStart + '-01T00:00:00Z')
-  const last = new Date(first)
-  last.setUTCMonth(last.getUTCMonth() + 11)
-  return date.value.formatRange(first, last)
-}
 const production = computed(() => productionCopy[locale.value])
 const columns = computed(() => [
   { field: 'label', header: copy.value.fiscalYear, rowHeader: true },
   { field: 'period', header: copy.value.fiscalPeriod },
 ])
-const rows = computed(() => years.value?.map(year => ({ definition: year, label: year.label, period: fiscalRange(year.periodStart) })) ?? [])
+const rows = computed(() => years.value?.map(year => ({ definition: year, label: year.label, period: fiscalRange(year.periodStart, locale.value) })) ?? [])
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const addButton = useTemplateRef<HTMLElement>('addButton')
 const selected = shallowRef<AgencyFiscalYear>()
@@ -95,7 +88,7 @@ async function save() {
     <form class="production-form" :inert="busy" :aria-busy="busy" @submit.prevent="save">
       <p v-if="failure === 'conflict'" role="alert">{{ selected ? copy.fiscalRemovalConflict : copy.fiscalYearConflict }}</p>
       <AdminRequestError v-else :code="failure" />
-      <p v-if="selected">{{ selected.label }} · {{ fiscalRange(selected.periodStart) }}</p>
+      <p v-if="selected">{{ selected.label }} · {{ fiscalRange(selected.periodStart, locale) }}</p>
       <template v-else>
         <gcds-input input-id="fiscal-year-label" name="label" :label="copy.fiscalYearLabel" :value="label" :lang="locale"
           required maxlength="32" :disabled="busy" @gcdsInput="label = adminInput($event)" />

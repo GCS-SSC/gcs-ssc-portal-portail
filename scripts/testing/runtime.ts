@@ -267,10 +267,17 @@ await admin.request('/v1/business/agencies/' + otherAgencyId + '/catalogue', { m
 } })
 const initialCatalogue = { expectedRevision: 0, records: sharedRecords }
 await staff.request(cataloguePath, { method: 'PUT', status: 403, body: initialCatalogue })
-await admin.request(cataloguePath, { method: 'PUT', status: 400, body: { expectedRevision: 0, records } })
+await admin.request(cataloguePath, { method: 'PUT', status: 400, body: { expectedRevision: 0, records, expectedFiscalYears: [assignedYear] } })
 assert.deepEqual(await admin.request(cataloguePath), { revision: 0, records: [] })
 assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: initialCatalogue })).revision, 1)
-assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: { expectedRevision: 1, records } })).revision, 2)
+await admin.request(cataloguePath, { method: 'PUT', status: 400, body: { expectedRevision: 1, records } })
+const assignBudget = { expectedRevision: 1, records, expectedFiscalYears: [assignedYear] }
+for (const stale of [{ ...assignedYear, label: 'Previous label' }, { ...assignedYear, periodStart: '2026-07' }]) {
+  await admin.request(cataloguePath, { method: 'PUT', status: 409, body: { ...assignBudget, expectedFiscalYears: [stale] } })
+}
+assert.deepEqual(await admin.request(cataloguePath), { revision: 1, records: sharedRecords })
+assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: assignBudget })).revision, 2)
+assert.equal((await admin.request(cataloguePath, { method: 'PUT', body: assignBudget })).revision, 2)
 assert.deepEqual(await staff.request(cataloguePath), { revision: 2, records })
 
 const fiscalHistory = '/v1/audit?source=admin&relation=business.agency_fiscal_years'
@@ -288,6 +295,11 @@ await staff.request(fiscalPath, { method: 'DELETE', body: unusedYear, status: 40
 await admin.request(fiscalPath, { method: 'DELETE', body: { ...unusedYear, label: 'Stale' }, status: 409 })
 assert.deepEqual(await admin.request(fiscalPath, { method: 'DELETE', body: unusedYear }), [assignedYear])
 const removedYearRequest = admin.requestId
+await admin.request(cataloguePath, { method: 'PUT', status: 409, body: {
+  expectedRevision: 2, expectedFiscalYears: [unusedYear],
+  records: [...records, { ...budgetRecord, id: '404', fiscalYear: unusedYear.year }],
+} })
+assert.deepEqual(await admin.request(cataloguePath), { revision: 2, records })
 const rootSession = await admin.request('/v1/auth/get-session')
 const yearChanges = await admin.request(fiscalHistory)
 assert.equal(yearChanges.items.length, 3)
@@ -1762,11 +1774,10 @@ async function verifyAgreementBudgetConflict() {
   const saved = await save(200)
   assert.equal(saved.revision, current.revision + 1)
   assert.deepEqual((await readContext()).context.financial, [changed])
-  await admin.request(agencyPath + '/fiscal-years', { method: 'POST', body: {
-    year: 2027, label: '2027-28', periodStart: '2027-04',
-  } })
+  const nextDefinition = { year: 2027, label: '2027-28', periodStart: '2027-04' }
+  await admin.request(fiscalPath, { method: 'POST', body: nextDefinition })
   await admin.request(cataloguePath, { method: 'PUT', body: {
-    expectedRevision: rename.revision, records: [
+    expectedRevision: rename.revision, expectedFiscalYears: [nextDefinition], records: [
       ...renamedRecords.filter(item => item.id !== budgetLine.id),
       { ...budgetRecord, id: '404', fiscalYear: 2027 },
       { ...allocation, id: '405', parentId: '404', title: renamed },

@@ -47,9 +47,10 @@ for (const locale of ['en', 'fr'] as const) {
       { ...record(group, 'category', budget, title.en, title.fr), streamCategoryId: source },
       { ...record(line, 'lineItem', group, 'Rail', 'Train'), amountCents: 4500 },
     ]
-    await write('POST', path + '/fiscal-years', { year: 2026, label: '2026–27', periodStart: '2026-04' })
+    const year = { year: 2026, label: '2026–27', periodStart: '2026-04' }
+    await write('POST', path + '/fiscal-years', year)
     await write('PUT', path + '/catalogue', { expectedRevision: 0, records: shared })
-    await write('PUT', path + '/catalogue', { expectedRevision: 1, records })
+    await write('PUT', path + '/catalogue', { expectedRevision: 1, records, expectedFiscalYears: [year] })
     const profile = pageUrl(origin + '/funding?' + new URLSearchParams({
       agency: routeRecordId('agency', agency.id), record: routeRecordId('record', agreement),
     }), locale)

@@ -295,13 +295,14 @@ for (const exit of ['save', 'cancel']) {
       { id: cost, kind: 'streamCategory', parentId: stream, title, amountCents: null },
       { id: budget, kind: 'budget', parentId: agreement, fiscalYear: 2028, title, amountCents: null },
     ]
+    const definition = (year: number) => ({ year, label: String(year), periodStart: year + '-04' })
     for (const year of [2027, 2028]) {
-      await expect(await page.request.post(api + '/fiscal-years', {
-        headers, data: { year, label: String(year), periodStart: year + '-04' },
-      })).toBeOK()
+      await expect(await page.request.post(api + '/fiscal-years', { headers, data: definition(year) })).toBeOK()
     }
     await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 0, records: records.slice(0, 3) } })).toBeOK()
-    await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 1, records } })).toBeOK()
+    await expect(await page.request.put(catalogue, {
+      headers, data: { expectedRevision: 1, records, expectedFiscalYears: [definition(2028)] },
+    })).toBeOK()
     const { interruptSave, retry, checkErrors } = await intercept(page, catalogue)
     await page.goto(pageUrl(funding + '&record=' + routeRecordId('record', agreement!) + '&section=budget'))
     const add = button(page, 'Add line item')
@@ -328,7 +329,9 @@ for (const exit of ['save', 'cancel']) {
     }
     const first = await saving
     const added = { id: earlier, kind: 'budget', parentId: agreement, fiscalYear: 2027, title, amountCents: null }
-    await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 2, records: [...records, added] } })).toBeOK()
+    await expect(await page.request.put(catalogue, {
+      headers, data: { expectedRevision: 2, records: [...records, added], expectedFiscalYears: [definition(2027)] },
+    })).toBeOK()
     await retry('Save record', first, 409)
     await expect(page.getByRole('alert')).toContainText('Reload the catalogue to review this line')
     if (exit === 'cancel') await amount.fill('12.51')
@@ -381,7 +384,7 @@ for (const locale of ['en', 'fr'] as const) {
   test('concurrent deletion conflicts with edits to budget lines and stream costs in ' + locale, async ({ page }) => {
     const fr = locale === 'fr'
     await page.setViewportSize({ width: fr ? 375 : 1280, height: 900 })
-    const { allocate, catalogue, headers, read, records, stream, agreement, budgetUrl, costsUrl } = await agreementCatalogue(page)
+    const { allocate, catalogue, headers, read, records, stream, agreement, budgetUrl, costsUrl, year } = await agreementCatalogue(page)
     const budget = await allocate()
     const category = await allocate()
     const group = await allocate()
@@ -395,7 +398,9 @@ for (const locale of ['en', 'fr'] as const) {
       { id: group, kind: 'category', parentId: budget, title, amountCents: null, streamCategoryId: category },
       line, cost, item,
     ]
-    await expect(await page.request.put(catalogue, { headers, data: { expectedRevision: 1, records: initial } })).toBeOK()
+    await expect(await page.request.put(catalogue, {
+      headers, data: { expectedRevision: 1, records: initial, expectedFiscalYears: [year] },
+    })).toBeOK()
     const errors = monitor(page)
     const mutations: string[] = []
     page.on('request', request => {
@@ -445,5 +450,98 @@ for (const locale of ['en', 'fr'] as const) {
       expect(mutations).toEqual([])
     }
     expect(errors).toEqual([])
+  })
+}
+
+async function seedUnassignedBudget(agencyId: string, budget: object) {
+  const connectionString = process.env.ADMIN_MIGRATION_DATABASE_URL
+  if (!connectionString || new URL(connectionString).pathname !== '/gcs_admin_demo') {
+    throw new Error('Requires the disposable PostgreSQL browser harness')
+  }
+  const db = new Kysely<{
+    'business.manual_funding': { agency_id: string; revision: number; records: string }
+  }>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString }) }) })
+  try {
+    await db.insertInto('business.manual_funding').values({
+      agency_id: agencyId, revision: 2, records: JSON.stringify([budget]),
+    }).execute()
+  } finally {
+    await db.destroy()
+  }
+}
+
+for (const locale of ['en', 'fr'] as const) {
+  test('a replaced fiscal year requires review before assigning a budget in ' + locale, async ({ page }) => {
+    const fr = locale === 'fr'
+    await page.setViewportSize({ width: fr ? 375 : 1280, height: 900 })
+    const { api, agencyId, allocate, catalogue, headers, read, agreement, budgetUrl, year } = await agreementCatalogue(page)
+    const title = { en: 'Annual plan', fr: 'Plan annuel' }
+    const unassigned = fr ? await allocate() : undefined
+    if (unassigned) await seedUnassignedBudget(agencyId, {
+      id: unassigned, kind: 'budget', parentId: agreement, title, amountCents: null,
+    })
+    const before = await read()
+    const errors = monitor(page)
+    const years = api + '/fiscal-years'
+    const replacement = { ...year, periodStart: '2028-07' }
+    await page.goto(pageUrl(budgetUrl, locale))
+    const opener = button(page, fr ? title.fr : 'Add budget')
+    const dialog = page.getByRole('dialog')
+    const select = dialog.getByRole('combobox')
+    const option = select.locator('option[value="2028"]')
+    const save = button(dialog, fr ? 'Enregistrer le dossier' : 'Save record')
+    async function open() {
+      await expect(opener).toBeEnabled()
+      await opener.press('Enter')
+      await titles(page, title.en, title.fr)
+    }
+    await open()
+    await select.selectOption('2028')
+    await expect(await page.request.delete(years, { headers, data: year })).toBeOK()
+    await expect(await page.request.post(years, { headers, data: replacement })).toBeOK()
+    const response = page.waitForResponse(result => result.url() === catalogue && result.request().method() === 'PUT')
+    await save.press('Enter')
+    const rejected = await response
+    expect(rejected.status()).toBe(409)
+    expect(rejected.request().postDataJSON().expectedFiscalYears).toEqual([year])
+    await expect(dialog.getByRole('alert')).toContainText(fr ? 'rechargez le catalogue' : 'reload the catalogue')
+    await expect(select).toHaveValue('2028')
+    await expect(option).toContainText(fr ? 'avril 2028' : 'April 2028')
+    await expect(dialog.locator('input#funding-title-en')).toHaveValue(title.en)
+    expect(await read()).toEqual(before)
+    await page.keyboard.press('Escape')
+    await expect(opener).toBeFocused()
+    if (fr) await page.route(years, route => route.fulfill({ status: 503 }), { times: 1 })
+    await button(page, fr ? 'Recharger le catalogue' : 'Reload catalogue').press('Enter')
+    if (fr) {
+      await expect(page.getByText('Impossible de charger les exercices financiers.')).toBeVisible()
+      await expect(opener).toBeDisabled()
+      await button(page, 'Réessayer').press('Enter')
+    }
+    await expect(page.locator('#agreement-budget-heading')).toBeFocused()
+    await open()
+    await expect(select).toHaveValue('')
+    await expect(option).toContainText(fr ? 'juillet 2028' : 'July 2028')
+    await select.selectOption('2028')
+    const committed = page.waitForResponse(result => result.url() === catalogue && result.request().method() === 'PUT')
+    await save.press('Enter')
+    const saved = await committed
+    expect(saved.status()).toBe(200)
+    const command = saved.request().postDataJSON()
+    expect(command.expectedFiscalYears).toEqual([replacement])
+    await expect(dialog).toBeHidden()
+    const after = await read()
+    expect(after.revision).toBe(before.revision + 1)
+    const budgets = after.records.filter(record => record.kind === 'budget')
+    expect(budgets).toHaveLength(1)
+    expect(budgets[0]).toMatchObject({ title, fiscalYear: 2028 })
+    if (unassigned) expect(budgets[0]?.id).toBe(unassigned)
+    await expect(await page.request.put(catalogue, { headers, data: command })).toBeOK()
+    expect((await page.request.put(catalogue, { headers, data: { ...command, expectedFiscalYears: [year] } })).status()).toBe(409)
+    expect(await read()).toEqual(after)
+    await page.reload()
+    await expect(page.getByRole('link', { name: '2028–2029' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('region', { name: title[locale], exact: true })).toBeVisible()
+    expect(errors.filter(error => error !== '409 ' + catalogue && error !== '503 ' + years && !/status of (409|503)/.test(error))).toEqual([])
   })
 }

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { secondaryFundingRecords, manualFundingRecords } from './fixtures/agencyFunding'
 import { fundingCatalogue, fundingCatalogueView, fundingCatalogueWrite, isAgreementOutcome, opportunityOption, parseFundingAmount } from '../app/domain/agencyFunding'
 import { sharedOpportunityWrite } from '../app/domain/production'
-import { agencyFiscalYear, fiscalYearAssigned } from '../app/domain/agencyFiscalYears'
+import { agencyFiscalYear, fiscalRange, fiscalYearAssigned } from '../app/domain/agencyFiscalYears'
 import { fundingFolderFilters } from '../server/domain/funding-browse'
 
 test('stream catalogue validates page and search without a program filter', () => {
@@ -120,6 +120,11 @@ test('agency fiscal years require a valid start month in the labelled starting y
   for (const periodStart of ['2026-13', '2026-4', '2026-04-01', '2027-04']) {
     expect(agencyFiscalYear.safeParse({ ...year, periodStart }).success).toBe(false)
   }
+})
+
+test('the budget choice shows the actual twelve reporting months in both languages', () => {
+  expect(fiscalRange('2028-04', 'en')).toMatch(/April 2028.*March 2029/)
+  expect(fiscalRange('2028-07', 'fr')).toMatch(/juillet 2028.*juin 2029/)
 })
 
 test('budget allocation groups use one cost category from the agreement stream', () => {

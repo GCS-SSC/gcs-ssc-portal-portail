@@ -37,12 +37,23 @@ function sameRecords(records: FundingRecord[], previous: Map<string, FundingReco
 
 export async function saveFundingCatalogue(event: H3Event, agencyId: string) {
   requireSameOrigin(event)
-  const { expectedRevision, records } = await body(event, fundingCatalogueWrite)
+  const { expectedRevision, records, expectedFiscalYears = [] } = await body(event, fundingCatalogueWrite)
   return agencyTransaction(event, agencyId, async (portal, admin) => {
     const current = await readFundingCatalogue(admin, agencyId, portal)
     const priorById = new Map(current.records.map(item => [item.id, item]))
-    if (current.revision === expectedRevision + 1 && sameRecords(records, priorById)) return current
-    if (current.revision !== expectedRevision || current.revision === 2147483647) fail(409, 'Catalogue revision changed')
+    const replay = current.revision === expectedRevision + 1 && sameRecords(records, priorById)
+    if (!replay && (current.revision !== expectedRevision || current.revision === 2147483647)) fail(409, 'Catalogue revision changed')
+    const assignments = records.filter(item => item.kind === 'budget'
+      && (!priorById.has(item.id) || item.fiscalYear !== priorById.get(item.id)?.fiscalYear))
+    if (expectedFiscalYears.length) {
+      const referenced = new Set((replay ? records : assignments).map(item => item.fiscalYear))
+      if (expectedFiscalYears.some(year => !referenced.has(year.year))) fail(400, 'Unrelated fiscal year definition')
+      const years = await readAgencyFiscalYears(admin, agencyId)
+      if (expectedFiscalYears.some(year => !isDeepStrictEqual(year, years.find(item => item.year === year.year)))) {
+        fail(409, 'Fiscal year changed')
+      }
+    }
+    if (replay) return current
     const byId = new Map(records.map(item => [item.id, item]))
     const populatedCategories = new Set(current.records.filter(item => item.kind === 'streamLineItem').map(item => item.parentId))
     for (const prior of current.records) {
@@ -62,10 +73,7 @@ export async function saveFundingCatalogue(event: H3Event, agencyId: string) {
       (item.kind === 'category' && !item.streamCategoryId) || item.kind === 'subsection'
       || (item.kind === 'lineItem' && !byId.get(item.parentId ?? '')?.streamCategoryId)
     ))) fail(400, 'New budget lines must use a stream cost category')
-    const assignments = records.filter(item => item.kind === 'budget'
-      && (!priorById.has(item.id) || item.fiscalYear !== priorById.get(item.id)?.fiscalYear))
     if (assignments.length) {
-      const years = await readAgencyFiscalYears(admin, agencyId)
       const agreements = [...new Set(assignments.map(item => item.parentId))]
       const { rows } = await portal.query<{ agreement: string; id: string; period: string }>(`
         SELECT latest.context_id AS agreement, entry->>'fiscalYearId' AS id, entry->'balance'->>'periodStart' AS period
@@ -74,7 +82,7 @@ export async function saveFundingCatalogue(event: H3Event, agencyId: string) {
           ORDER BY context_id, revision DESC) latest
         CROSS JOIN LATERAL jsonb_array_elements(latest.context->'financial') entry`, [agencyId, agreements])
       for (const budget of assignments) {
-        const year = years.find(item => item.year === budget.fiscalYear)
+        const year = expectedFiscalYears.find(item => item.year === budget.fiscalYear)
         if (!year) fail(400, 'Select a fiscal year defined by this agency')
         if (rows.some(item => item.agreement === budget.parentId && (
           item.id === budget.id ? item.period !== year.periodStart : item.period.startsWith(`${year.year}-`)

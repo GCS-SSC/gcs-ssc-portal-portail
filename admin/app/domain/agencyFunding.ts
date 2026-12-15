@@ -1,6 +1,7 @@
 import { opportunityOptionKey } from '../../../shared/opportunitySetup'
 import { z } from 'zod'
-import { fiscalYearNumber } from './agencyFiscalYears'
+import { agencyFiscalYears, fiscalYearNumber } from './agencyFiscalYears'
+import type { AgencyFiscalYear } from './agencyFiscalYears'
 
 export const catalogueKinds = ['program', 'stream', 'agreement'] as const
 const fundingKind = z.enum([...catalogueKinds, 'budget', 'category', 'subsection', 'lineItem', 'streamCategory', 'streamLineItem', 'outcome', 'activity'])
@@ -61,8 +62,9 @@ export type FundingRecord = z.infer<typeof record>
 export type SaveFunding = Pick<FundingRecord, 'kind' | 'parentId'> & {
   agencyId: string
   budgetCategory?: { budgetId: string; streamCategoryId: string }
+  fiscalYear?: AgencyFiscalYear
   id: string | null
-  fields: Pick<FundingRecord, 'title' | 'amountCents' | 'description' | 'outcomeId' | 'fiscalYear'>
+  fields: Pick<FundingRecord, 'title' | 'amountCents' | 'description' | 'outcomeId'>
 }
 
 export function isAgreementOutcome(agreement: Readonly<FundingRecord> | undefined, outcome: Readonly<FundingRecord> | undefined) {
@@ -113,7 +115,10 @@ export const fundingCatalogue = z.strictObject({ revision: catalogueRevision, re
 const catalogueView = fundingCatalogue.extend({ budgetedCategoryIds: z.array(catalogueId) })
 export type FundingCatalogueView = z.infer<typeof catalogueView>
 export const fundingCatalogueBrowse = catalogueView.extend({ configuredContextIds: z.array(catalogueId) })
-export const fundingCatalogueWrite = fundingCatalogue.omit({ revision: true }).extend({ expectedRevision: catalogueRevision })
+export const fundingCatalogueWrite = fundingCatalogue.omit({ revision: true }).extend({
+  expectedRevision: catalogueRevision,
+  expectedFiscalYears: agencyFiscalYears.min(1).refine(years => new Set(years.map(item => item.year)).size === years.length).optional(),
+})
 export type FundingCatalogueSnapshot = z.infer<typeof fundingCatalogue>
 
 export function parseFundingAmount(value: string): number | null {
