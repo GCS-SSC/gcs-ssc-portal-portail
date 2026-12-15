@@ -215,23 +215,25 @@ async function confirm() {
   </form>
   <dialog ref="reviewDialog" aria-labelledby="other-review-title" @cancel.prevent="dismiss">
     <template v-if="pending">
-      <h2 id="other-review-title" tabindex="-1" autofocus>{{ copy.title }}</h2>
-      <dl class="production-meta">
-        <dt>{{ t('forms') }}</dt>
-        <dd>{{ pending.title[locale] }} · {{ displayRecordId('form', pending.command.form.formId) }} · {{ common.revision }} {{ pending.command.form.revision }}</dd>
-        <dt>{{ copy.category }}</dt><dd>{{ pending.category?.[locale] ?? copy.noCategory }}</dd>
-        <dt>{{ copy.limit }}</dt><dd>{{ pending.command.maxRuns ?? copy.unlimited }}</dd>
-        <dt>{{ copy.publications }}</dt><dd>{{ pending.recipients.length }}</dd>
-      </dl>
-      <h3>{{ copy.recipients }}</h3>
-      <ul class="production-records">
-        <li v-for="item in pending.recipients" :key="item.recordId + '/' + item.organizationId">
-          <strong>{{ item.title[locale] }}</strong><br>
-          {{ copy.id }} · {{ displayRecordId('record', item.recordId) }}<br>
-          <template v-if="item.number">{{ common.agreementNumber }} · {{ item.number }}<br></template>
-          {{ item.organizationName }} · {{ displayRecordId('organization', item.organizationId) }}
-        </li>
-      </ul>
+      <div class="review-content">
+        <h2 id="other-review-title" tabindex="-1" autofocus>{{ copy.title }}</h2>
+        <dl class="production-meta">
+          <dt>{{ t('forms') }}</dt>
+          <dd>{{ pending.title[locale] }} · <span class="reference">{{ displayRecordId('form', pending.command.form.formId) }}</span> · <span class="reference">{{ common.revision }} {{ pending.command.form.revision }}</span></dd>
+          <dt>{{ copy.category }}</dt><dd>{{ pending.category?.[locale] ?? copy.noCategory }}</dd>
+          <dt>{{ copy.limit }}</dt><dd>{{ pending.command.maxRuns ?? copy.unlimited }}</dd>
+          <dt>{{ copy.publications }}</dt><dd>{{ pending.recipients.length }}</dd>
+        </dl>
+        <h3>{{ copy.recipients }}</h3>
+        <ul class="production-records">
+          <li v-for="item in pending.recipients" :key="item.recordId + '/' + item.organizationId">
+            <strong>{{ item.title[locale] }}</strong><br>
+            {{ copy.id }} · <span class="reference">{{ displayRecordId('record', item.recordId) }}</span><br>
+            <template v-if="item.number">{{ common.agreementNumber }} · {{ item.number }}<br></template>
+            {{ item.organizationName }} · <span class="reference">{{ displayRecordId('organization', item.organizationId) }}</span>
+          </li>
+        </ul>
+      </div>
       <p v-if="uncertain" ref="warning" role="alert" tabindex="-1">{{ copy.uncertain }}</p>
       <div class="dialog-actions">
         <gcds-button type="button" :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="dismiss">
@@ -244,3 +246,12 @@ async function confirm() {
     </template>
   </dialog>
 </template>
+
+<style scoped>
+.reference { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
+@media (min-height: 30rem) {
+  dialog[open] { display: flex; flex-direction: column; }
+  .review-content { overflow-y: auto; min-block-size: 0; }
+  .dialog-actions { flex-shrink: 0; }
+}
+</style>

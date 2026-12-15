@@ -163,6 +163,19 @@ test('drafts reserve capacity and staff status appears on the bilingual receipt'
     await expect(confirmer).toContainText('Rapport du T2')
     await expect(confirmer).toContainText('Entente d’accès communautaire')
     expect(await confirmer.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const actions = confirmer.locator('.dialog-actions')
+    const fitsDialog = () => actions.evaluate(element => {
+      const bounds = element.closest('dialog')?.getBoundingClientRect()
+      const position = element.getBoundingClientRect()
+      return !!bounds && position.bottom <= bounds.bottom && position.top >= bounds.top
+    })
+    await expect(confirmer.getByRole('heading', { level: 2 })).toBeFocused()
+    await expect.poll(fitsDialog).toBe(true)
+    await page.keyboard.press('End')
+    await expect(confirmer.getByText('Entente d’accès communautaire')).toBeInViewport()
+    expect(await fitsDialog()).toBe(true)
+    await page.keyboard.press('Tab')
+    await expect(confirmer.getByRole('button', { name: 'Annuler' })).toBeFocused()
     const cataloguePath = adminOrigin + '/v1/business/agencies/1301/catalogue'
     const catalogueState = z.object({
       revision: z.number(), records: z.array(z.looseObject({ id: z.string(), title: z.object({ en: z.string(), fr: z.string() }) })),
