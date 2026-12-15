@@ -14,8 +14,9 @@ export const reportCopy = {
     answers: 'Download all answers (CSV)', checks: 'Download application checks (CSV)', revision: 'Revision',
     applicationVersion: 'Application version', version: 'Opportunity version', downloadError: 'Download failed. Select the download again to retry.',
     record: 'Submitted application', view: 'View application', unavailable: 'Application activity could not be loaded.',
+    checksTitle: 'Application checks',
     eligible: 'Eligible', legalName: 'Legal name', organizationType: 'Organization type', registeredAddress: 'Registered address',
-    confirmed: 'Confirmed', amountCents: 'Amount (CAD cents)', spendingLocation: 'Spending location', yes: 'Yes', no: 'No',
+    confirmed: 'Confirmed', amountCents: 'Requested amount', spendingLocation: 'Spending location', yes: 'Yes', no: 'No',
   },
   fr: {
     title: 'Activité des demandes', list: 'Demandes soumises', scope: 'Tous les organismes et toutes les versions · dernière soumission par demande, y compris les retraits et les annulations',
@@ -32,7 +33,8 @@ export const reportCopy = {
     answers: 'Télécharger toutes les réponses (CSV)', checks: 'Télécharger les vérifications (CSV)', revision: 'Révision',
     applicationVersion: 'Version de la demande', version: 'Version de la possibilité', downloadError: 'Échec du téléchargement. Sélectionnez de nouveau le téléchargement pour réessayer.',
     record: 'Demande soumise', view: 'Voir la demande', unavailable: 'Impossible de charger l’activité des demandes.',
+    checksTitle: 'Vérifications de la demande',
     eligible: 'Admissible', legalName: 'Dénomination sociale', organizationType: 'Type d’organisme', registeredAddress: 'Adresse enregistrée',
-    confirmed: 'Confirmation', amountCents: 'Montant (cents canadiens)', spendingLocation: 'Lieu des dépenses', yes: 'Oui', no: 'Non',
+    confirmed: 'Confirmation', amountCents: 'Montant demandé', spendingLocation: 'Lieu des dépenses', yes: 'Oui', no: 'Non',
   },
 }

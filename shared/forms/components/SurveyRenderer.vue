@@ -18,7 +18,11 @@ import SurveyStructuredInput from './SurveyStructuredInput.vue'
 import SurveyMultiSelect from './SurveyMultiSelect.vue'
 import { projectEntryLayout } from '../entry-layout'
 import type { EntryNode, EntryOwner, EntryRenderNode, EntryRow, QuestionNode } from '../entry-layout'
-const props = defineProps<{ definition: SurveyDefinition; modelValue: SurveyAnswers; locale: 'en' | 'fr'; readonly?: boolean; claimEditor?: boolean; forecastEditor?: boolean; pageId?: string; currencyQuestionId?: string; showErrors?: boolean; errorContext?: () => EditorErrorContext | null }>()
+const props = defineProps<{
+  definition: SurveyDefinition; modelValue: SurveyAnswers; locale: 'en' | 'fr'
+  readonly?: boolean; showAttachmentTypes?: boolean; claimEditor?: boolean; forecastEditor?: boolean
+  pageId?: string; currencyQuestionId?: string; showErrors?: boolean; errorContext?: () => EditorErrorContext | null
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: SurveyAnswers] }>()
 const t = (en: string, fr: string) => props.locale === 'fr' ? fr : en
 const layout = computed(() => projectEntryLayout({ definition: props.definition, answers: props.modelValue }))
@@ -400,7 +404,9 @@ function prepareEntryFocus(input: { source: string; rowId: string | null; mode: 
                 <SurveyGrant v-else-if="question.type === 'budget' || question.type === 'activities'" :question="question" :field-id="id" :model-value="modelValue[id] ?? ''" :locale="locale" :readonly="readonly" :error="errorFor(id)" @update:model-value="update(id, $event)" />
                 <template v-else-if="question.type === 'upload'">
                   <h3 v-if="claimEditor || forecastEditor">{{ forecastEditor ? t('Attachments', 'Pièces jointes') : question.label[locale] }}</h3>
-                  <SurveyAttachments :financial-editor="claimEditor || forecastEditor" :field="question" :field-label="label(question, id)" :model-value="readUploadAnswer(modelValue[id] ?? '') ?? []" :locale="locale" :readonly="readonly" :error="errorFor(id)" @update:model-value="update(id, $event.length ? JSON.stringify($event) : '')" />
+                  <SurveyAttachments :financial-editor="claimEditor || forecastEditor" :field="question" :field-label="label(question, id)"
+                    :model-value="readUploadAnswer(modelValue[id] ?? '') ?? []" :locale="locale" :readonly="readonly"
+                    :show-types="showAttachmentTypes" :error="errorFor(id)" @update:model-value="update(id, $event.length ? JSON.stringify($event) : '')" />
                 </template>
                 <SurveyDateInput v-else-if="question.type === 'date'" :locale="locale" :name="id" :label="label(question, id)" :hint="question.hint?.[locale]" :value="modelValue[id] ?? ''" :required="question.required" :error="errorFor(id)" @change="update(id, $event)" />
                 <gcds-checkboxes v-else-if="question.type === 'attestation'" validate-on="other" :lang="locale" :name="id" :legend="label(question, id)" :hint="question.hint?.[locale]"

@@ -52,27 +52,13 @@ export async function newOpportunity(page: Page, applicant: Page) {
       bundles: [{ subject: 'application', forms }],
     })
   }
-  return { id, title, overview, workspace, setup, publicationId, allocate, publish, collection }
-}
-
-export async function publishedOpportunity(page: Page, applicant: Page) {
-  const { id, title, overview, workspace, setup, publicationId, allocate, publish, collection } = await newOpportunity(page, applicant)
-  const forms = [{ formId: '1308', revision: 1 }]
-  const selection = version.parse(await write(page, 'PUT', setup, {
-    forms, action: 'save', expectedRevision: 0, contextRevision: 1, acknowledged: false,
-  }))
-  await publish(forms, selection.revision)
-  async function reopen() {
-    const paused = version.parse(await (await page.request.get(setup)).json())
-    await publish(forms, paused.revision, await allocate())
-  }
   const endpoint = organization + '/opportunities/' + id
-  async function review(answer: string) {
+  async function reviewForms(forms: { formId: string; answers: Record<string, string> }[]) {
     const drafts = endpoint + '/drafts'
     const draft = identity.parse(await write(applicant, 'POST', drafts, {}))
     const path = drafts + '/' + draft.id
     const saved = version.parse(await write(applicant, 'PUT', path, {
-      expectedRevision: 0, publicationId, forms: [{ formId: '1308', answers: { update: answer } }],
+      expectedRevision: 0, publicationId, forms,
       applicationChecks: {
         eligible: true, legalName: 'Workshop Society ' + id, organizationType: 'Non-profit',
         registeredAddress: '12 Example Street, Ottawa', confirmed: true, amountCents: 250000, spendingLocation: 'Ottawa',
@@ -88,5 +74,20 @@ export async function publishedOpportunity(page: Page, applicant: Page) {
       submit: (status = 200) => write(applicant, 'POST', submit, { expectedRevision, reviewToken }, status),
     }
   }
+  return { id, title, overview, workspace, setup, publicationId, allocate, publish, collection, reviewForms, endpoint }
+}
+
+export async function publishedOpportunity(page: Page, applicant: Page) {
+  const { id, title, overview, workspace, setup, allocate, publish, collection, reviewForms, endpoint } = await newOpportunity(page, applicant)
+  const forms = [{ formId: '1308', revision: 1 }]
+  const selection = version.parse(await write(page, 'PUT', setup, {
+    forms, action: 'save', expectedRevision: 0, contextRevision: 1, acknowledged: false,
+  }))
+  await publish(forms, selection.revision)
+  async function reopen() {
+    const paused = version.parse(await (await page.request.get(setup)).json())
+    await publish(forms, paused.revision, await allocate())
+  }
+  const review = (answer: string) => reviewForms([{ formId: '1308', answers: { update: answer } }])
   return { id, title, overview, workspace, review, reopen, reports: collection + '/' + id + '/reports', endpoint }
 }

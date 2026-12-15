@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { baseQuestionId } from '@gcs-ssc-portal-portail/forms'
 import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
 import type { z } from 'zod'
 import { agencyBusinessPath } from '~/domain/production'
@@ -8,6 +7,7 @@ import type { ApplicationSetup } from '~/domain/applicationSetup'
 import { activity, completion, reportDetail, reportPage, reportSelection } from '~/domain/opportunityReports'
 import type { ExportKind, ReportDetail } from '~/domain/opportunityReports'
 import { reportCopy } from '~/locales/opportunityReports'
+import AdminApplicationEvidence from './AdminApplicationEvidence.vue'
 import AdminRequestError from './AdminRequestError.vue'
 
 const props = defineProps<{
@@ -200,22 +200,7 @@ onBeforeUnmount(() => { generation++ })
         <gcds-button v-if="!record" :id="'view-' + displayRecordId('submission', entry.id)"
           :lang="locale" @gcdsClick="showReceipt(entry.id)">{{ copy.view }} {{ displayRecordId('submission', entry.id) }}</gcds-button>
       </article>
-      <template v-if="record">
-        <dl v-if="record.applicationChecks">
-          <template v-for="(value, key) in record.applicationChecks" :key="key">
-            <dt>{{ copy[key] }}</dt><dd>{{ typeof value === 'boolean' ? value ? copy.yes : copy.no : value }}</dd>
-          </template>
-        </dl>
-        <template v-for="item in record.items" :key="item.formId">
-          <h4>{{ displayRecordId('form', item.formId) }} · {{ copy.revision }} {{ item.formRevision }}</h4>
-          <dl>
-            <template v-for="(answer, key) in item.answers" :key="key">
-              <dt>{{ item.definition.questions.find(field => field.id === baseQuestionId(key))?.label[locale] }} · {{ key }}</dt>
-              <dd>{{ answer }}</dd>
-            </template>
-          </dl>
-        </template>
-      </template>
+      <AdminApplicationEvidence v-if="record" :record="record" />
       <template v-if="results && (page > 1 || results.more)">
         <p>{{ copy.page }} {{ page }}</p>
         <gcds-button :lang="locale" :disabled="page === 1" @gcdsClick="showPage(page - 1)">{{ copy.previous }}</gcds-button>
@@ -238,9 +223,8 @@ onBeforeUnmount(() => { generation++ })
 .metrics dd.empty { font: var(--gcds-font-text); color: var(--gcds-text-secondary); }
 .other-metrics { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0 0 1rem; padding-block: 1.25rem; border-bottom: 1px solid #d5d9dd; }
 .other-metrics > div { display: flex; align-items: baseline; gap: .75rem; }
-.other-metrics dd, article dt { font-weight: 700; }
+.other-metrics dd { font-weight: 700; }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
-article dd { margin-bottom: 1rem; white-space: pre-wrap; }
 .report > gcds-button, article gcds-button { margin: .5rem .5rem .5rem 0; }
 @container (width < 50rem) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1.5rem; }

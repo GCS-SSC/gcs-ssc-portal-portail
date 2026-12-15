@@ -5,7 +5,7 @@ import { activity, reportDetail, reportEntry, reportPageNumber } from '../../app
 import { auditAdminAccess } from '../auth/accounts'
 import { agencyTransaction, portalPublicationReader } from '../database/portal'
 import { fail } from './http'
-import { reportCsv } from './report-csv'
+import { reportCsv, reportExport } from './report-csv'
 
 export const pageQuery = z.strictObject({ page: reportPageNumber })
 export const exportRequest = z.strictObject({ kind: z.enum(['answers', 'checks']) })
@@ -38,9 +38,9 @@ export function readReport(event: H3Event, agencyId: string, opportunityId: stri
     const { rows } = await portal.query(query.sql, [...query.parameters])
     if (request.kind === 'list') return { entries: reportEntry.array().parse(rows.slice(0, 20)), more: rows.length > 20 }
     if (!rows.length) fail(404, 'No submissions found')
-    const records = reportDetail.array().parse(rows.map(row => ({ ...row, applicationChecks: row.applicationChecks ?? undefined })))
-    if (request.kind === 'record') return records[0]
-    const csv = reportCsv(records, request.kind)
+    const records = rows.map(row => ({ ...row, applicationChecks: row.applicationChecks ?? undefined }))
+    if (request.kind === 'record') return reportDetail.parse(records[0])
+    const csv = reportCsv(reportExport.array().parse(records), request.kind)
     await auditAdminAccess(admin, {
       actorId: actor.userId, agencyId, targetId: opportunityId, action: 'application.export.' + request.kind,
     })

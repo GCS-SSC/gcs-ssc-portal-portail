@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
+import { communityAccess } from './fixtures/forms'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { auditRecordReferences } from '../app/domain/audit-record-references'
-import { completion, reportDetail, reportSelection } from '../app/domain/opportunityReports'
-import { reportCsv } from '../server/domain/report-csv'
+import { completion, reportCheckValue, reportDetail, reportSelection } from '../app/domain/opportunityReports'
+import { reportCsv, reportExport } from '../server/domain/report-csv'
 
-const record = reportDetail.parse({
+const record = reportExport.parse({
   id: '1261', organizationId: '1262', publicationId: '1263', revision: 2, contextRevision: 3, applicationRevision: 7,
   submittedAt: '2026-02-03T00:00:00.000Z', state: 'withdrawn', status: null,
   applicationChecks: { eligible: true, legalName: '  =1+2', amountCents: 0, confirmed: false },
@@ -57,4 +58,31 @@ test('report URLs use one canonical page and one typed receipt reference', () =>
   for (const value of ['1261', displayRecordId('form', '1261'), displayRecordId('submission', '..'), '', null, [submission, submission]]) {
     expect(reportSelection({ submission: value }).submissionId).toBe('')
   }
+})
+
+test('receipt detail retains pinned bilingual fields and per-answer upload metadata in submission order', () => {
+  const file = { id: 'attachment-1', name: 'East.pdf', type: 'application/pdf', size: 0 }
+  const items = ['1265', '1264'].map(formId => ({
+    formId, formRevision: 4, definition: communityAccess,
+    answers: { q_2: '0', q_11: 'north', 'q_10@r_a': JSON.stringify([file]) },
+    attachments: [{ ...file, answerId: 'q_10@r_a' }],
+  }))
+  const detail = reportDetail.parse({ ...record, items })
+  expect(detail.items.map(item => item.formId)).toEqual(['1265', '1264'])
+  expect(detail.items[0]?.definition).toEqual(communityAccess)
+  expect(detail.items[0]?.attachments).toEqual(items[0]?.attachments)
+  expect(detail.items[0]?.answers).toEqual(items[0]?.answers)
+  expect(detail.applicationChecks).toMatchObject({ confirmed: false, amountCents: 0 })
+  expect(reportDetail.safeParse({ ...record, items: [{ ...items[0], attachments: [{ ...file, answerId: 'q_10@r_a', size: -1 }] }] }).success).toBe(false)
+  const noUploads = { formId: '1266', formRevision: 1, definition: communityAccess, answers: {} }
+  expect(reportDetail.parse({ ...record, items: [noUploads] }).items).toEqual([noUploads])
+})
+
+test('application checks localize decisions and exact CAD amounts without changing applicant text', () => {
+  expect(reportCheckValue(false, 'fr')).toBe('Non')
+  expect(reportCheckValue(true, 'en')).toBe('Yes')
+  expect(reportCheckValue(0, 'en')).toBe('CAD 0.00')
+  expect(reportCheckValue(5, 'fr')).toBe('0,05 CAD')
+  expect(reportCheckValue(9007199254740991, 'en')).toBe('CAD 90,071,992,547,409.91')
+  expect(reportCheckValue('0', 'fr')).toBe('0')
 })

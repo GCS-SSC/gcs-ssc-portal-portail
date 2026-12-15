@@ -764,8 +764,11 @@ assert.deepEqual(JSON.parse(claimReceipt.items[0].answers.expenses).rows.map((ro
 const applicationPublicationId = publicationId + '-application'
 const supplementalForm = formId + '-supplemental'
 let supplementalDefinition = designerSurveySchema.parse(definition)
-for (const type of ['email', 'number', 'table', 'activities', 'budget', 'computed'] as const)
+for (const type of ['email', 'number', 'table', 'activities', 'budget', 'computed', 'upload'] as const)
   supplementalDefinition = addFormField({ definition: supplementalDefinition, type, nextQuestionSequence: 1 }).definition
+const uploadQuestion = supplementalDefinition.questions.find(question => question.type === 'upload')
+assert.ok(uploadQuestion)
+uploadQuestion.accept = ['.pdf']
 const summaryQuestion = supplementalDefinition.questions.find(question => question.type === 'computed')
 assert.ok(summaryQuestion)
 assert.deepEqual(summaryQuestion.sourceIds, ['q_2'])
@@ -953,7 +956,9 @@ const applicationId = (await applicant.request(applicationDrafts, { method: 'POS
 const applicationPath = applicationDrafts + '/' + applicationId
 const applicationSubmit = submissionPath(applicationId, { subject: 'application', contextId: opportunityId })
 const workshop = { en: 'Workshop', fr: 'Atelier' }
+const workshopFile = { id: 'attachment-1', name: 'Workshop.pdf', size: 321, type: 'application/pdf' }
 const supplementalAnswers = {
+  [uploadQuestion.id]: JSON.stringify([workshopFile]),
   update: 'A fictional supplemental application form.',
   q_1: 'workshop@example.org', q_2: '12',
   q_3: JSON.stringify([{ id: 'r_1', cells: { column_1: 'Room A' } }]),
@@ -1089,6 +1094,10 @@ const reportRecord = reportList + '/' + applicationReceipt.submissionId
 const reportDetail = await admin.request(reportRecord)
 assert.equal(reportDetail.applicationRevision, applicationReceipt.applicationRevision)
 assert.deepEqual(reportDetail.applicationChecks, checks)
+assert.deepEqual(reportDetail.items[1].attachments, [{ ...workshopFile, answerId: uploadQuestion.id }])
+assert.deepEqual(reportDetail.items.map((item: { definition: unknown }) => item.definition),
+  applicationReceipt.items.map((item: { definition: unknown }) => item.definition))
+assert.deepEqual(reportDetail.items.map((item: { formRevision: number }) => item.formRevision), [1, 1])
 assert.deepEqual(reportDetail.items.map(({ formId, answers }: typeof applicationAnswers[number]) => ({ formId, answers })), applicationAnswers)
 await admin.request(otherOpportunities + '/' + opportunityId + '/reports/submissions/' + applicationReceipt.submissionId, { status: 404 })
 const signedOut = new RuntimeClient(adminOrigin)
@@ -1334,6 +1343,7 @@ assert.deepEqual(firstPage.entries.map((entry: { id: string }) => entry.id), lat
 assert.equal(firstPage.entries[0].state, 'withdrawn')
 assert.equal(firstPage.entries[0].applicationRevision, revisedRelease.revision)
 const secondPage = await admin.request(reportList + '?page=2')
+assert.ok(!('items' in secondPage.entries[0]) && !('applicationChecks' in secondPage.entries[0]))
 assert.equal(secondPage.entries[0].applicationRevision, applicationReceipt.applicationRevision)
 assert.equal(secondPage.more, false)
 assert.deepEqual(await admin.request(reportList + '?page=3'), emptyPage)
@@ -1360,7 +1370,8 @@ for (const item of applicationAnswers) assert.ok(answersCsv.includes(item.answer
 assert.ok(answersCsv.includes('Later response 20') && answersCsv.includes('"withdrawn"'))
 assert.ok(checksCsv.includes('"Example, ""Community"" Association","Association","123 Fictional Street","true","25000","Ontario"'))
 assert.doesNotMatch(answersCsv, /Unfinished|Before correction|123 Fictional Street/)
-assert.doesNotMatch(checksCsv, /Unfinished|Later response|fictional funding application/)
+assert.ok(answersCsv.includes('Workshop.pdf'))
+assert.doesNotMatch(checksCsv, /Unfinished|Later response|fictional funding application|Workshop.pdf/)
 
 assert.deepEqual(revisedOpportunity.context.streams, editedOpportunity.context.streams)
 assert.deepEqual(await applicant.request(applicantApplication), applicationReceipt)

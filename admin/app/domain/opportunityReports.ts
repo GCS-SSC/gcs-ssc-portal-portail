@@ -1,7 +1,11 @@
+import { answersSchema, attachmentMetadataSchema, centsText, surveyV6Schema } from '@gcs-ssc-portal-portail/forms'
+import { formatMoney } from '@gcs-ssc-portal-portail/forms/money'
 import { readRouteId } from 'portal-portail-record-ids'
 import type { LocationQuery } from 'vue-router'
 import { z } from 'zod'
 import { applicationChecksSchema } from '../../../shared/applicationChecks'
+import type { Locale } from '../locales/common'
+import { reportCopy } from '../locales/opportunityReports'
 import { productionId } from './production'
 import { submissionStatus } from './submission-status'
 
@@ -28,13 +32,17 @@ export const reportEntry = z.object({
 export const reportPage = z.object({ entries: z.array(reportEntry), more: z.boolean() })
 export const reportDetail = reportEntry.extend({
   items: z.array(z.object({
-    formId: z.string(), formRevision: count,
-    definition: z.object({ questions: z.array(z.object({
-      id: z.string(), label: z.object({ en: z.string(), fr: z.string() }),
-    })) }),
-    answers: z.record(z.string(), z.json()),
+    formId: productionId, formRevision: count,
+    definition: surveyV6Schema, answers: answersSchema,
+    attachments: z.array(attachmentMetadataSchema.extend({ answerId: z.string().min(1) })).optional(),
   })),
   applicationChecks: applicationChecksSchema.optional(),
 })
 export type ReportDetail = z.infer<typeof reportDetail>
 export type ExportKind = 'answers' | 'checks'
+
+export function reportCheckValue(value: string | number | boolean, locale: Locale) {
+  if (typeof value === 'boolean') return value ? reportCopy[locale].yes : reportCopy[locale].no
+  if (typeof value === 'string') return value
+  return formatMoney(centsText(BigInt(value)), locale)
+}

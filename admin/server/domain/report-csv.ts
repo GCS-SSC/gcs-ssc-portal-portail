@@ -1,6 +1,20 @@
 import { displayRecordId } from 'portal-portail-record-ids'
 import { baseQuestionId } from '@gcs-ssc-portal-portail/forms'
-import type { ExportKind, ReportDetail } from '../../app/domain/opportunityReports'
+import { z } from 'zod'
+import { applicationChecksSchema } from '../../../shared/applicationChecks'
+import { reportEntry } from '../../app/domain/opportunityReports'
+import type { ExportKind } from '../../app/domain/opportunityReports'
+
+export const reportExport = reportEntry.extend({
+  items: z.array(z.object({
+    formId: z.string(), formRevision: reportEntry.shape.revision,
+    definition: z.object({ questions: z.array(z.object({
+      id: z.string(), label: z.object({ en: z.string(), fr: z.string() }),
+    })) }),
+    answers: z.record(z.string(), z.json()),
+  })),
+  applicationChecks: applicationChecksSchema.optional(),
+})
 
 function line(values: unknown[]) {
   return values.map(value => {
@@ -12,7 +26,7 @@ function line(values: unknown[]) {
 
 const checks = ['eligible', 'legalName', 'organizationType', 'registeredAddress', 'confirmed', 'amountCents', 'spendingLocation'] as const
 
-export function reportCsv(records: ReportDetail[], kind: ExportKind) {
+export function reportCsv(records: z.infer<typeof reportExport>[], kind: ExportKind) {
   const rows = [line(['application', 'revision', ...kind === 'checks' ? ['applicationRevision', ...checks] : [
     'organization', 'publication', 'contextRevision', 'applicationRevision', 'submittedAt', 'state', 'statusEn', 'statusFr',
     'form', 'formRevision', 'question', 'answerKey', 'labelEn', 'labelFr', 'answerJson',

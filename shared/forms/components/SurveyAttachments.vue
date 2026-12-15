@@ -2,7 +2,10 @@
 import { computed, nextTick, ref, useId } from 'vue'
 import { uploadDefaults, uploadFileAllowed } from '@gcs-ssc-portal-portail/forms'
 import type { AttachmentMetadata, SurveyQuestion } from '@gcs-ssc-portal-portail/forms'
-const props = defineProps<{ modelValue: AttachmentMetadata[]; locale: 'en' | 'fr'; readonly?: boolean; financialEditor?: boolean; maxFiles?: number; field?: Extract<SurveyQuestion, { type: 'upload' }>; fieldLabel?: string; error?: string }>()
+const props = defineProps<{
+  modelValue: AttachmentMetadata[]; locale: 'en' | 'fr'; readonly?: boolean; showTypes?: boolean
+  financialEditor?: boolean; maxFiles?: number; field?: Extract<SurveyQuestion, { type: 'upload' }>; fieldLabel?: string; error?: string
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: AttachmentMetadata[]] }>()
 const maximum = computed(() => props.maxFiles ?? (props.field ? props.field.maxFiles ?? uploadDefaults.maxFiles : undefined))
 const atLimit = computed(() => props.modelValue.length >= (maximum.value ?? Infinity))
@@ -61,7 +64,12 @@ async function remove(id: string) {
     <p v-if="field && !readonly && !financialEditor">{{ t('Maximum files:', 'Nombre maximal de fichiers :') }} {{ maximum }} · {{ t('Maximum bytes per file:', 'Nombre maximal d’octets par fichier :') }} {{ (field.maxBytes ?? uploadDefaults.maxBytes).toLocaleString(locale + '-CA') }}<template v-if="field.accept?.length"> · {{ field.accept.join(', ') }}</template></p>
     <p v-if="atLimit && !readonly" :id="`${hostId}-limit`" role="status" tabindex="-1">{{ t('Attachment limit reached.', 'Limite de pièces jointes atteinte.') }}</p>
     <p v-if="!modelValue.length" :class="{ 'claim-small': financialEditor }">{{ financialEditor ? t('No attachment metadata recorded.', 'Aucune métadonnée de pièce jointe enregistrée.') : t('No documents attached.', 'Aucun document joint.') }}<template v-if="financialEditor"><br>{{ t('Metadata only. File contents are never uploaded.', 'Métadonnées seulement. Le contenu des fichiers n’est jamais téléversé.') }}</template></p>
-    <ul v-else><li v-for="file in modelValue" :key="file.id"><span>{{ file.name }} · {{ file.size }} {{ t('bytes', 'octets') }}</span> <gcds-button v-if="!readonly" type="button" button-role="secondary" size="small" @click="remove(file.id)">{{ t('Remove', 'Retirer') }} {{ file.name }}</gcds-button></li></ul>
+    <ul v-else>
+      <li v-for="file in modelValue" :key="file.id">
+        <span>{{ file.name }} · {{ file.size }} {{ t('bytes', 'octets') }}<template v-if="readonly && showTypes"> · {{ file.type || t('Type not provided', 'Type non fourni') }}</template></span>
+        <gcds-button v-if="!readonly" type="button" button-role="secondary" size="small" @click="remove(file.id)">{{ t('Remove', 'Retirer') }} {{ file.name }}</gcds-button>
+      </li>
+    </ul>
     <p v-if="financialEditor && modelValue.length" class="claim-small">{{ t('Metadata only. File contents are never uploaded.', 'Métadonnées seulement. Le contenu des fichiers n’est jamais téléversé.') }}</p>
   </div>
 </template>
