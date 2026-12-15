@@ -51,7 +51,7 @@ const formName = computed(() => workingQuestionnaire.shape.definition.shape.titl
 const pending = shallowRef<ApplicationSetup['forms'][number]>()
 const savedRevision = ref<number>()
 const pins = computed(() => props.setup.forms)
-const recovery = computed(() => pending.value ?? (working.value && committedQuestionnaire(working.value, pins.value, props.records.forms)))
+const recovery = computed(() => pending.value ?? (working.value && committedQuestionnaire(working.value, pins.value, props.records.workingSuccessor)))
 function firstSection(index: number) {
   return 3 + resolved.value.slice(0, index < 0 ? pins.value.length : index).reduce((total, form) => total + (form?.definition.pages.length ?? 0), 0)
 }
@@ -233,6 +233,7 @@ function isChecked(event: Event) {
       </template>
     </template>
     <template v-else-if="recovery && editable">
+      <h3 v-if="working">{{ working.definition.title[locale] }} <span>· {{ displayRecordId('form', recovery.formId) }} · {{ p.revision }} {{ recovery.revision }}</span></h3>
       <gcds-button :lang="locale" @gcdsClick="attach">{{ c.retry }}</gcds-button>
     </template>
     <template v-else-if="panel === 'editor' && editor">

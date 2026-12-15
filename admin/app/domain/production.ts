@@ -117,6 +117,7 @@ export const agencyRecords = z.object({
   selectedContext: contextRevision.nullable(),
   forms: z.array(formRevision),
   pinnedForms: z.array(formRevision).optional(),
+  workingSuccessor: formRevision.optional(),
   organizations: z.array(portalOrganization),
   publications: z.array(publicationEntry),
 })

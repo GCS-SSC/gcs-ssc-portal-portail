@@ -4,7 +4,7 @@ import { defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { sql } from 'kysely'
-import { questionnaireReady } from '../../app/domain/applicationBuilder'
+import { questionnaireReady, questionnaireSuccessor } from '../../app/domain/applicationBuilder'
 import { getAuthDb } from '../auth/runtime'
 import { listingComplete } from '../../../shared/opportunitySetup'
 import { applicationHead } from './application-store'
@@ -344,15 +344,21 @@ const agencyBrowse = z.strictObject({
   browse: z.literal('none').optional(),
 })
 
-async function pinnedQuestionnaires(agencyId: string, opportunityId: string) {
+async function applicationQuestionnaires(agencyId: string, opportunityId: string) {
   const { setup } = await applicationHead(getAuthDb(), agencyId, opportunityId)
-  if (!setup.forms.length) return []
-  const result = await sql`
+  const successor = setup.workingDefinition && questionnaireSuccessor(setup.workingDefinition.formId, setup.forms)
+  const requested = successor ? [...setup.forms, successor] : setup.forms
+  if (!requested.length) return
+  const { rows } = await sql<{ formId: string; revision: number; definition: unknown }>`
     SELECT f.form_id AS "formId", f.revision, f.definition
-    FROM jsonb_to_recordset(${JSON.stringify(setup.forms)}::jsonb) AS pin("formId" text, revision integer)
-    JOIN business.forms f ON f.agency_id=${agencyId} AND f.form_id=pin."formId" AND f.revision=pin.revision
+    FROM jsonb_array_elements(${JSON.stringify(requested)}::jsonb) WITH ORDINALITY AS pin(value, position)
+    JOIN business.forms f ON f.agency_id=${agencyId}
+      AND f.form_id=pin.value->>'formId' AND f.revision=(pin.value->>'revision')::bigint
+    ORDER BY pin.position
   `.execute(portalPublicationReader())
-  return result.rows
+  const workingSuccessor = successor && rows.find(form => form.formId === successor.formId && form.revision === successor.revision)
+  const pinnedForms = rows.filter(form => form !== workingSuccessor)
+  return { ...(pinnedForms.length && { pinnedForms }), workingSuccessor }
 }
 
 export const readAgency = defineEventHandler(async event => {
@@ -361,7 +367,7 @@ export const readAgency = defineEventHandler(async event => {
   if (!parsed.success) fail(400, 'Invalid catalogue filters')
   const { q, kind, page, context: selectedId, browse } = parsed.data
   const db = portalPublisher()
-  const [contexts, forms, organizations, publications, pinnedForms] = await Promise.all([
+  const [contexts, forms, organizations, publications, questionnaires] = await Promise.all([
     fundingContextPage(portalPublicationReader(), { agencyId, q, kind, page, selectedId, browse }),
     db.query(`SELECT DISTINCT ON (form_id) form_id AS "formId",revision,definition
       FROM business.forms WHERE agency_id=$1 ORDER BY form_id,revision DESC`, [agencyId]),
@@ -378,8 +384,8 @@ export const readAgency = defineEventHandler(async event => {
       SELECT p.id AS "publicationId", p.sequence, p.payload, p.published_at AS "publishedAt"
       FROM business.resolved_publications p JOIN selected ON selected.id=p.id
       WHERE p.agency_id=${agencyId} ORDER BY p.sequence DESC`.execute(portalPublicationReader()),
-    selectedId ? pinnedQuestionnaires(agencyId, selectedId) : undefined,
+    selectedId ? applicationQuestionnaires(agencyId, selectedId) : undefined,
   ])
-  return { ...contexts, forms: forms.rows, ...(pinnedForms?.length && { pinnedForms }),
+  return { ...contexts, forms: forms.rows, ...questionnaires,
     publications: publications.rows, organizations: organizations?.rows ?? [] }
 })

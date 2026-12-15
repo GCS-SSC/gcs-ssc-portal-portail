@@ -60,14 +60,38 @@ test('unpublished setup pins survive library edits without changing library sele
   expect(records.forms.map(form => form.revision)).toEqual([2, 1])
 })
 
+test('recovery keeps the exact successor separate from the library head and the ordered selection', () => {
+  const draft = { formId: a.formId, definition }
+  const changed = { ...definition, title: { ...definition.title, fr: 'Autre titre' } }
+  for (const pins of [[], [a, b]]) {
+    const pin = pins.length ? revised : a
+    const workingSuccessor = { ...pin, definition }
+    const head = { ...pin, revision: pin.revision + 1, definition: changed }
+    const records = agencyRecords.parse({
+      contexts: [], selectedContext: null, hasMoreContexts: false, organizations: [], publications: [],
+      forms: [head], pinnedForms: pins.map(item => ({ ...item, definition: changed })), workingSuccessor,
+    })
+    expect(records.forms).toEqual([head])
+    expect(records.workingSuccessor).toEqual(workingSuccessor)
+    const recovered = committedQuestionnaire(draft, pins, records.workingSuccessor)
+    expect(recovered).toEqual(pin)
+    expect(recovered && selectQuestionnaire(pins, recovered)).toEqual(pins.length ? [revised, b] : [a])
+    expect(committedQuestionnaire(draft, pins, { ...workingSuccessor, definition: changed })).toBeUndefined()
+    expect(committedQuestionnaire(draft, pins, { ...head, definition })).toBeUndefined()
+  }
+})
+
 test('reload recovers only the exact successor of the working form', () => {
   const draft = { formId: a.formId, definition }
   const saved = { ...revised, definition }
-  expect(committedQuestionnaire(draft, [a], [saved])).toEqual(revised)
-  expect(committedQuestionnaire(draft, [], [{ ...a, definition }])).toEqual(a)
-  for (const other of [{ ...b, definition }, { ...a, definition }, { ...saved, revision: 3 },
+  expect(committedQuestionnaire(draft, [a], saved)).toEqual(revised)
+  expect(committedQuestionnaire(draft, [], { ...a, definition })).toEqual(a)
+  const incomplete = createFormDefinition()
+  expect(committedQuestionnaire({ ...draft, definition: incomplete }, [a], { ...saved, definition: incomplete })).toBeUndefined()
+  const changed = { ...definition, questions: definition.questions.map(question => ({ ...question, required: !question.required })) }
+  for (const other of [undefined, { ...saved, definition: changed }, { ...b, definition }, { ...a, definition }, { ...saved, revision: 3 },
     { ...saved, definition: { ...definition, title: { en: 'Other', fr: 'Autre' } } }])
-    expect(committedQuestionnaire(draft, [a], [other])).toBeUndefined()
+    expect(committedQuestionnaire(draft, [a], other)).toBeUndefined()
 })
 
 test('a working setup requires a stable form ID before a library write', () => {

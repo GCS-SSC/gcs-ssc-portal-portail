@@ -48,13 +48,16 @@ export function applicationIntake(records: Pick<AgencyRecords, 'publications'>, 
   return { publications, status } as const
 }
 
-export function committedQuestionnaire(draft: NonNullable<ApplicationSetup['workingDefinition']>, pins: ApplicationSetup['forms'], forms: FormRevision[]) {
-  const expected = pins.find(pin => pin.formId === draft.formId)?.revision ?? 0
-  const saved = forms.find(form => form.formId === draft.formId && form.revision === expected + 1)
-  if (!saved) return
-  const validated = validateDefinition(draft.definition)
-  if (validated.kind === 'valid' && JSON.stringify(designerSurveySchema.parse(saved.definition)) === JSON.stringify(designerSurveySchema.parse(validated.definition)))
-    return { formId: saved.formId, revision: saved.revision }
+export function questionnaireSuccessor(formId: string, pins: ApplicationSetup['forms']) {
+  const current = pins.find(pin => pin.formId === formId)?.revision ?? 0
+  return { formId, revision: current + 1 }
+}
+
+export function committedQuestionnaire(draft: NonNullable<ApplicationSetup['workingDefinition']>, pins: ApplicationSetup['forms'], saved: FormRevision | undefined) {
+  const expected = questionnaireSuccessor(draft.formId, pins)
+  if (saved?.formId !== expected.formId || saved.revision !== expected.revision || !questionnaireReady(draft.definition)) return
+  if (JSON.stringify(designerSurveySchema.parse(saved.definition)) === JSON.stringify(designerSurveySchema.parse(draft.definition)))
+    return expected
 }
 
 export function applicationDirty(state: { selected: string; creating: boolean; title: { en: string; fr: string }; newForm: boolean; sections: boolean; checksChanged: boolean }) {

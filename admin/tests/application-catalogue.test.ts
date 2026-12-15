@@ -35,7 +35,7 @@ test('application drafts, saved revisions and previews retain rules, repeats, gr
   expect(questionnaireReady(definition)).toBe(true)
   const pin = { formId: '1', revision: 1 }
   const saved = formRevision.parse({ ...pin, definition })
-  expect(committedQuestionnaire(draft, [], [saved])).toEqual(pin)
+  expect(committedQuestionnaire(draft, [], saved)).toEqual(pin)
   const forms = resolveQuestionnaires([pin], {
     forms: [{ ...saved, revision: 2, definition: createFormDefinition() }], pinnedForms: [saved], publications: [],
   })
@@ -84,7 +84,7 @@ test('the extended catalogue survives opportunity draft, revision and preview bo
   const pin = { formId: '1', revision: 1 }
   const saved = formRevision.parse(JSON.parse(JSON.stringify({ ...pin, definition })))
   expect(saved.definition).toEqual(definition)
-  expect(committedQuestionnaire(draft, [], [saved])).toEqual(pin)
+  expect(committedQuestionnaire(draft, [], saved)).toEqual(pin)
   expect(previewAvailable({ forms: [pin] }, [saved])).toBe(true)
 })
 
