@@ -253,3 +253,39 @@ for (const endpoint of ['auth/get-session', 'access/me']) {
     await expect(page.locator('main').getByRole('button', { name: 'Sign out' })).toHaveCount(0)
   })
 }
+
+for (const task of ['stream', 'form']) {
+  test('language change keeps discard protection for the ' + task + ' editor', async ({ page }) => {
+    const isForm = task === 'form'
+    const path = isForm
+      ? '/forms/' + routeRecordId('form', '1308') + '?agency=' + agency + '&context=' + routeRecordId('context', '1304')
+      : '/funding?agency=' + agency + '&record=' + routeRecordId('record', '1307')
+    const changes: string[] = []
+    page.on('request', request => {
+      if (request.method() !== 'GET') changes.push(request.method() + ' ' + request.url())
+    })
+    await page.goto(origin + '/en' + path)
+    const title = page.locator(isForm ? 'input#forms-title-en' : 'input#funding-title-en')
+    await expect(title).toBeVisible()
+    const original = await title.inputValue()
+    await title.fill('Draft after translation')
+    await toggle(page).press('Enter')
+    await expect(page).toHaveURL(/\/fr\//)
+    await expect(title).toHaveValue('Draft after translation')
+    const exit = isForm ? page.locator('gcds-breadcrumbs').getByRole('link', { name: 'Formulaires', exact: true })
+      : page.getByRole('link', { name: 'Ententes', exact: true })
+    await exit.press('Enter')
+    const prompt = page.getByRole('dialog')
+    await expect(prompt).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(exit).toBeFocused()
+    await expect(title).toHaveValue('Draft after translation')
+    await exit.press('Enter')
+    await prompt.getByRole('button', { name: 'Abandonner les modifications' }).press('Enter')
+    await expect(title).toHaveCount(0)
+    await page.goBack()
+    await expect(title).toHaveValue(original)
+    expect(changes).toEqual([])
+    expect(await page.pageErrors()).toEqual([])
+  })
+}

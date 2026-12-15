@@ -6,7 +6,6 @@ import AgreementBudget from './AgreementBudget.vue'
 import BudgetYearStatus from './BudgetYearStatus.vue'
 import StreamCostCategories from './StreamCostCategories.vue'
 import FundingResults from './FundingResults.vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { catalogueKinds, hasFundingPage, isAgreementOutcome, parseFundingAmount } from '~/domain/agencyFunding'
 import type { FundingKind, FundingRecord } from '~/domain/agencyFunding'
 import { fundingSave } from '~/domain/fundingSave'
@@ -474,7 +473,10 @@ async function submit() {
   if (kind === 'program' && id === null) await navigateTo(recordPath(savedId))
 }
 
-onBeforeRouteUpdate(async (to, from) => {
+const unregister = router.beforeEach(async (to, from) => {
+  if (canonicalPagePath(to.path) !== canonicalPagePath(from.path))
+    return pending.value && deleteTarget.value ? false : confirmDiscard()
+  if (JSON.stringify(to.query) === JSON.stringify(from.query)) return true
   if (deleteTarget.value) {
     if (pending.value) return false
     cancelDelete()
@@ -486,9 +488,10 @@ onBeforeRouteUpdate(async (to, from) => {
   closeEditor(false)
   return true
 })
-onBeforeRouteLeave((to, from) => pending.value && deleteTarget.value ? false : canonicalPagePath(to.path) === canonicalPagePath(from.path)
-  && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : confirmDiscard())
-onBeforeUnmount(() => finishDiscard(false))
+onBeforeUnmount(() => {
+  unregister()
+  finishDiscard(false)
+})
 const listKey = computed(() => typeof recordId.value === 'string' ? JSON.stringify([recordId.value, selectedPage.value.section]) : undefined)
 watch(listKey, (selected, previous) => {
   if (previous) visitedLists.set(previous, { search: appliedChildSearch.value, pages: { ...childPages.value } })

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { canonicalPagePath } from '../../../../shared/page-locales'
 import AdminFormBuilder from './AdminFormBuilder.vue'
 import { displayRecordId } from 'portal-portail-record-ids'
 import AdminRequestError from './AdminRequestError.vue'
@@ -32,36 +31,8 @@ const year = ref(years.value[0]?.fiscalYearId ?? '')
 const financial = computed(() => years.value.find(item => item.fiscalYearId === year.value)?.balance)
 const savedDefinition = ref(JSON.stringify(definition.value))
 const dirty = computed(() => !!editor.value?.dirty || JSON.stringify(definition.value) !== savedDefinition.value)
-const discardDialog = useTemplateRef<HTMLDialogElement>('discardDialog')
-let decide: ((accepted: boolean) => void) | undefined
-
-function guardDiscard(changed = dirty.value) {
-  if (!changed && !busy.value) return true
-  if (busy.value || decide) return false
-  return new Promise<boolean>(resolve => {
-    decide = resolve
-    discardDialog.value?.showModal()
-  })
-}
-onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
-  && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : guardDiscard())
-onBeforeRouteUpdate((to, from) => to.path === from.path
-  && to.query.agency === from.query.agency && to.query.context === from.query.context
-  ? true : guardDiscard())
-function resolveDiscard(accepted: boolean) {
-  discardDialog.value?.close()
-  decide?.(accepted)
-  decide = undefined
-}
-function beforeUnload(event: BeforeUnloadEvent) {
-  if (!dirty.value && !busy.value) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => {
-  window.removeEventListener('beforeunload', beforeUnload)
-  decide?.(false)
+const { guard: guardDiscard, resolveDiscard } = useApplicationDiscard(dirty, busy, {
+  sameDraft: (to, from) => to.agency === from.agency && to.context === from.context,
 })
 
 async function validated() {

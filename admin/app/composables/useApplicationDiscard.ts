@@ -2,7 +2,8 @@ import { canonicalPagePath } from '../../../shared/page-locales'
 import type { LocationQuery } from 'vue-router'
 
 export function useApplicationDiscard(dirty: Ref<boolean>, busy: Ref<boolean>, options?: {
-  sameDraft: (to: LocationQuery, from: LocationQuery) => boolean
+  sameDraft?: (to: LocationQuery, from: LocationQuery) => boolean
+  onLeave?: () => void
 }) {
   const dialog = useTemplateRef<HTMLDialogElement>('discardDialog')
   let decide: ((answer: boolean) => void) | undefined
@@ -27,10 +28,14 @@ export function useApplicationDiscard(dirty: Ref<boolean>, busy: Ref<boolean>, o
     }
   }
   function sameDraft(to: LocationQuery, from: LocationQuery) {
-    return options ? options.sameDraft(to, from) : JSON.stringify(to) === JSON.stringify(from)
+    return options?.sameDraft?.(to, from) ?? (JSON.stringify(to) === JSON.stringify(from))
   }
-  const unregister = useRouter().beforeEach((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
-    && sameDraft(to.query, from.query) ? true : guard())
+  const unregister = useRouter().beforeEach(async (to, from) => {
+    if (canonicalPagePath(to.path) === canonicalPagePath(from.path) && sameDraft(to.query, from.query)) return true
+    if (!await guard()) return false
+    options?.onLeave?.()
+    return true
+  })
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onBeforeUnmount(() => {
     unregister()

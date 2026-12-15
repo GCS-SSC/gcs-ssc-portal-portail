@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { canonicalPagePath } from '../../../../shared/page-locales'
 import { agencyBusinessPath, sharedOpportunities, sharedOpportunity } from '~/domain/production'
 import { blankText, dates, languages, listingCommand, listingDraft, listingErrors, mergeListing } from '~/domain/opportunityListing'
 import type { ListingChoices, ListingDraft, ListingField, ListingOpportunity, ListingPart } from '~/domain/opportunityListing'
@@ -36,40 +35,14 @@ const blocked = computed(() => busy.value || recovery.value?.stage === 'reload' 
 const attempted = ref(false)
 const errors = computed(() => attempted.value ? listingErrors(props.field, draft, base.value) : new Map<string, never>())
 const summary = useTemplateRef('summary')
-const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const repeat = ['regions', 'applicants', 'objectives'].includes(props.field)
 const limit = ['regions', 'applicants'].includes(props.field) ? 120 : ['objectives', 'summary'].includes(props.field) ? 255 : 5000
-let decide: ((answer: boolean) => void) | undefined
-let active = true
-async function guard() {
-  if (busy.value || decide) return false
-  const leave = !dirty.value || await new Promise<boolean>(resolve => {
-    decide = resolve
-    dialog.value?.showModal()
-  })
-  if (leave && recovery.value) emit('refresh')
-  return leave
-}
-function resolveDiscard(answer: boolean) {
-  dialog.value?.close()
-  decide?.(answer)
-  decide = undefined
-}
-function beforeUnload(event: BeforeUnloadEvent) {
-  if (dirty.value || busy.value) {
-    event.preventDefault()
-    event.returnValue = ''
-  }
-}
-onBeforeRouteLeave((to, from) => canonicalPagePath(to.path) === canonicalPagePath(from.path)
-  && JSON.stringify(to.query) === JSON.stringify(from.query) ? true : guard())
-onBeforeRouteUpdate((to, from) => JSON.stringify(to.query) === JSON.stringify(from.query) ? true : guard())
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => {
-  active = false
-  window.removeEventListener('beforeunload', beforeUnload)
-  decide?.(false)
+const { resolveDiscard } = useApplicationDiscard(dirty, busy, {
+  onLeave: () => { if (recovery.value) emit('refresh') },
 })
+let active = true
+onBeforeUnmount(() => { active = false })
+
 function documentLabel(id: string) {
   if (id === 'opensAt' || id === 'closesAt') return copy.value[id]
   if (id === 'amount' || id === 'funder') return copy.value[props.field]
@@ -242,7 +215,7 @@ async function save(skip = skipping.value) {
       <gcds-button type="button" :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="emit('cancel')">{{ copy.cancel }}</gcds-button>
     </div>
   </form>
-  <dialog ref="dialog" aria-labelledby="listing-warning" @cancel.prevent="resolveDiscard(false)">
+  <dialog ref="discardDialog" aria-labelledby="listing-warning" @cancel.prevent="resolveDiscard(false)">
     <h2 id="listing-warning">{{ copy.warning }}</h2>
     <div class="dialog-actions">
       <gcds-button :lang="locale" button-role="secondary" @gcdsClick="resolveDiscard(false)">{{ copy.stay }}</gcds-button>
