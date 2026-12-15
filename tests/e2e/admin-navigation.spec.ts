@@ -287,6 +287,9 @@ for (const task of ['stream', 'form']) {
     await expect(title).toHaveValue('Draft after translation')
     await exit.press('Enter')
     await prompt.getByRole('button', { name: 'Abandonner les modifications' }).press('Enter')
+    await expect(page).toHaveURL(url => isForm
+      ? url.pathname === '/fr/formulaires' && url.searchParams.get('view') === 'publish'
+      : url.searchParams.get('section') === 'agreements')
     await expect(title).toHaveCount(0)
     await page.goBack()
     await expect(title).toHaveValue(original)
