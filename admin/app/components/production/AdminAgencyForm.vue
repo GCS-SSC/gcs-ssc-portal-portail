@@ -24,7 +24,15 @@ const fields = [
 ] as const
 const dirty = computed(() => draft.source !== original.source || fields.some(({ key }) => draft[key] !== original[key]))
 const { resolveDiscard } = useApplicationDiscard(dirty, busy)
-const invalid = ref<string[]>([])
+const showValidation = ref(false)
+const validation = computed(() => agencyInputSchema.safeParse({
+  acronym: draft.acronym, name: { en: draft.en, fr: draft.fr }, source: draft.source,
+}))
+const invalid = computed(() => {
+  if (!showValidation.value || validation.value.success) return []
+  return validation.value.error.issues.map(issue => String(issue.path.at(-1)))
+})
+const feedback = computed(() => invalid.value.length ? 'invalid' : failure.value)
 const form = useTemplateRef<HTMLFormElement>('form')
 const error = useTemplateRef<HTMLElement>('error')
 
@@ -38,13 +46,10 @@ defineExpose({ cancel })
 
 async function save() {
   if (busy.value) return
-  const parsed = agencyInputSchema.safeParse({
-    acronym: draft.acronym, name: { en: draft.en, fr: draft.fr }, source: draft.source,
-  })
-  invalid.value = []
+  const parsed = validation.value
+  showValidation.value = !parsed.success
   if (!parsed.success) {
-    failure.value = 'invalid'
-    invalid.value = parsed.error.issues.map(issue => String(issue.path.at(-1)))
+    failure.value = undefined
     await nextTick()
     form.value?.querySelector('[input-id="access-agency-' + invalid.value[0] + '"]')?.shadowRoot?.querySelector('input')?.focus()
     return
@@ -69,7 +74,7 @@ async function save() {
 
 <template>
   <form ref="form" class="production-form" novalidate @submit.prevent.stop="save" @keydown.esc.prevent="cancel">
-    <div v-if="failure" ref="error" tabindex="-1" role="alert"><AdminRequestError :code="failure" /></div>
+    <div v-if="feedback" ref="error" tabindex="-1" role="alert"><AdminRequestError :code="feedback" /></div>
     <p v-if="agency">{{ copy.agencyType }} · {{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
     <gcds-input v-for="field in fields" :key="field.key" :input-id="'access-agency-' + field.key" :name="field.name"
       :label="copy[field.label]" :lang="locale" required :maxlength="field.limit" :readonly="busy" validate-on="other"

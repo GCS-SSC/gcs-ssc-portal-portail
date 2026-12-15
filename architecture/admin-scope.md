@@ -76,6 +76,12 @@ The user requires the existing source selector and a visible source tag for each
 - Save updates only those fields in Admin, records `agency.rename`, refreshes the profile and returns to the named row with confirmation and focus on Edit. Preserve that focus when the refreshed sort order moves the row, unless the user has moved elsewhere. Retry a failed profile read separately. Check Home and the Workspace header, both languages and narrow keyboard use. Identity, source, grants, other agencies and published snapshots stay unchanged.
 - Cancel or Escape returns focus to Edit without saving. Other navigation away from a dirty form prompts to discard. Stay or Escape in the dialog keeps the draft. Confirm continues to the chosen destination. A dirty reload uses the browser warning.
 
+### Correct agency validation errors
+
+- Under the [forms and feedback conventions](ui-conventions.md#forms-and-feedback), root opens Create or Edit from Agencies or enters either form directly. Leave untouched fields quiet until submission. An invalid submission writes nothing and focuses the first invalid field.
+- While correcting the draft, remove each inline error and the field’s invalid state as soon as its trimmed value is valid. Keep errors for remaining invalid fields, including whitespace-only entries. Clear the validation alert after the last correction without moving focus or resubmitting. Translate outstanding feedback in place.
+- Check both forms at narrow widths in English and French. Save persists the corrected agency only after explicit submission. Cancel or Escape leaves the directory unchanged. Preserve separate request failures and [recovery after a successful write](#recover-after-an-access-change).
+
 ## Production agency selection
 
 After sign-in, staff land on Home and see cards for their authorized funding agencies. Opening a card takes them to that agency’s Workspace and sets its reference in the URL. The Workspace Funding task opens the catalogue. [Opportunities](admin-funding.md#workspace-opportunities) is a separate agency task. A user with no agencies sees an empty state. Root administration stays available from the Administration menu.

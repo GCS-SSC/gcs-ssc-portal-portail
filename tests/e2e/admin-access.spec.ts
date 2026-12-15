@@ -158,6 +158,56 @@ test('root corrects only the named agency and can discard, recover and retry in 
     .toEqual([{ target_id: agencyId }, { target_id: agencyId }])
 })
 
+for (const mode of ['create', 'edit'] as const) {
+  test('agency ' + mode + ' clears corrected errors as root types', async ({ page }) => {
+    await login(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    const editing = mode === 'edit'
+    const agencyId = editing ? await newAgency(page) : undefined
+    const writes = monitorWrites(page)
+    await page.goto(agencyId ? origin + '/fr/acces?view=edit-agency&agency=' + routeRecordId('agency', agencyId)
+      : access + '?view=new-agency')
+    const acronym = input(page, 'agency-acronym')
+    const english = input(page, 'agency-en')
+    const french = input(page, 'agency-fr')
+    const alert = page.locator('form [role="alert"][tabindex]')
+    for (const field of [acronym, english, french]) await field.fill(' ')
+    await expect(page.locator('form gcds-error-message')).toHaveCount(0)
+    await button(page, editing ? 'Enregistrer les modifications' : 'Create funding agency').press('Enter')
+    await expect(acronym).toBeFocused()
+    await expect(acronym).toHaveAccessibleDescription(editing ? /Saisissez un sigle/ : /Enter an acronym/)
+    await expect(alert).toBeVisible()
+    await acronym.fill('  ')
+    await expect(acronym).toHaveAttribute('aria-invalid', 'true')
+    await acronym.fill(' RFA ')
+    await expect(acronym).toHaveAttribute('aria-invalid', 'false')
+    await expect(acronym).toBeFocused()
+    await expect(english).toHaveAttribute('aria-invalid', 'true')
+    await english.fill('River Funding Agency')
+    await expect(english).toHaveAttribute('aria-invalid', 'false')
+    await expect(french).toHaveAttribute('aria-invalid', 'true')
+    await page.locator('gcds-lang-toggle a').press('Enter')
+    await expect(french).toHaveAccessibleDescription(editing ? /Enter a name/ : /Saisissez un nom/)
+    await expect(alert).toBeVisible()
+    await french.fill('Agence de financement des rivières')
+    await expect(french).toHaveAttribute('aria-invalid', 'false')
+    await expect(french).toBeFocused()
+    await expect(alert).toHaveCount(0)
+    await expect(page.locator('form gcds-error-message')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+    expect(writes).toEqual([])
+    if (agencyId) {
+      await french.press('Escape')
+      await expect(page.locator('#edit-' + routeRecordId('agency', agencyId))).toBeFocused()
+      expect(writes).toEqual([])
+    } else {
+      await button(page, 'Créer un organisme de financement').press('Enter')
+      await expect(link(page, 'Modifier · Agence de financement des rivières')).toBeVisible()
+      expect(writes).toEqual(['POST ' + origin + '/v1/access/agencies'])
+    }
+  })
+}
+
 test('the Edit link keeps focus when the refreshed agency list reorders', async ({ page }) => {
   await login(page)
   const create = await write(page, 'access/agencies', 'POST', {
