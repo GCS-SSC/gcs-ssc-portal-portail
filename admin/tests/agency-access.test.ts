@@ -1,0 +1,43 @@
+import { expect, test } from 'bun:test'
+import { routeRecordId } from 'portal-portail-record-ids'
+import { agencyGrants, delegationPath, grantCommand } from '../app/domain/agencyAccess'
+import { adminAccess } from '../app/domain/production'
+import { localePathFor } from '../app/locales/common'
+
+const access = adminAccess.parse({
+  accounts: [
+    { id: '10', name: 'Root', email: 'root@example.test', isRoot: true },
+    { id: '11', name: 'Officer', email: 'officer@example.test', isRoot: false },
+    { id: '12', name: 'Reader', email: 'reader@example.test', isRoot: false },
+  ],
+  grants: [
+    { userId: '11', agencyId: '80', role: 'editor' },
+    { userId: '11', agencyId: '81', role: 'viewer' },
+    { userId: '12', agencyId: '80', role: 'administrator' },
+  ],
+  keys: [],
+})
+
+test('accounts and roles retain the owning agency and allow an unscoped entry', () => {
+  for (const view of ['accounts', 'roles'] as const) {
+    expect(localePathFor(delegationPath(view, '80'), 'fr')).toBe('/fr/acces?view=' + view + '&agency=' + routeRecordId('agency', '80'))
+    expect(localePathFor(delegationPath(view), 'en')).toBe('/en/access?view=' + view)
+  }
+})
+
+test('agency grant review returns the named staff with grants for that agency only', () => {
+  expect(agencyGrants(access, '81')).toEqual([{ ...access.accounts[1], role: 'viewer' }])
+  expect(agencyGrants(access, '80').map(row => row.role)).toEqual(['editor', 'administrator'])
+  expect(agencyGrants(access, '82')).toEqual([])
+})
+
+test('only a valid choice for the selected staff and agency produces a command', () => {
+  const draft = { userId: '11', agencyId: '80', role: 'viewer' }
+  const target = { access, agencyIds: ['80'] }
+  expect(grantCommand(target, draft)).toEqual(draft)
+  expect(grantCommand(target, { ...draft, role: 'remove' })).toEqual({ ...draft, role: null })
+  for (const change of [
+    { userId: '10' }, { userId: '99' }, { agencyId: '81' }, { agencyId: '' }, { role: '' }, { role: 'root' },
+  ]) expect(grantCommand(target, { ...draft, ...change })).toBeUndefined()
+  expect(grantCommand({ access, agencyIds: ['81'] }, { userId: '12', agencyId: '81', role: 'remove' })).toBeUndefined()
+})

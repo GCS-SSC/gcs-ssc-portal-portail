@@ -1,0 +1,30 @@
+import { routeRecordId } from 'portal-portail-record-ids'
+import { agencyRole } from './production'
+import type { StaffAccess } from './production'
+
+export function delegationPath(view: 'accounts' | 'roles', agencyId?: string) {
+  const query = new URLSearchParams({ view })
+  if (agencyId) query.set('agency', routeRecordId('agency', agencyId))
+  return '/access?' + query
+}
+
+export function agencyGrants(access: StaffAccess, agencyId: string) {
+  const roles = new Map(access.grants.filter(grant => grant.agencyId === agencyId).map(grant => [grant.userId, grant.role]))
+  return access.accounts.flatMap(account => {
+    const role = roles.get(account.id)
+    return role && !account.isRoot ? [{ ...account, role }] : []
+  })
+}
+
+export function grantCommand(
+  { access, agencyIds }: { access: StaffAccess; agencyIds: string[] },
+  { agencyId, userId, role }: { agencyId: string; userId: string; role: string },
+) {
+  if (!agencyIds.includes(agencyId) || !access.accounts.some(account => account.id === userId && !account.isRoot)) return
+  if (role === 'remove') {
+    if (!access.grants.some(grant => grant.agencyId === agencyId && grant.userId === userId)) return
+    return { agencyId, userId, role: null }
+  }
+  const parsed = agencyRole.safeParse(role)
+  if (parsed.success) return { agencyId, userId, role: parsed.data }
+}

@@ -25,7 +25,7 @@ async function login(page: Page, email = 'demo-admin@example.test') {
 }
 
 async function staffAccount(page: Page) {
-  const email = 'access-' + nanoid(8) + '@example.test'
+  const email = 'access-' + nanoid(8).toLowerCase() + '@example.test'
   const response = await write(page, 'access/accounts', 'POST', { name: 'Fictional Officer', email, password }, 201)
   return { email, userId: id.parse(await response.json()).id }
 }
@@ -185,4 +185,24 @@ test('invalid agency correction links stay unavailable on language change', asyn
     await page.locator('.access-content').getByRole('link', { name: 'Organismes de financement' }).press('Enter')
     await expect(page).toHaveURL(origin + '/fr/acces')
   }
+})
+
+test('confirming discard on a same-agency link cancels a proposed removal', async ({ page }) => {
+  await login(page)
+  const { userId, email } = await staffAccount(page)
+  const agencyId = await newAgency(page)
+  await write(page, 'access/grants', 'PUT', { agencyId, userId, role: 'editor' })
+  const roles = access + '?view=roles&agency=' + routeRecordId('agency', agencyId)
+  await page.goto(roles + '&from=workspace')
+  await page.locator('#access-role-user').selectOption(userId)
+  const role = page.locator('select#access-role')
+  await expect(role).toHaveValue('editor')
+  await role.selectOption('remove')
+  await link(page, 'Agency roles').press('Enter')
+  await button(page, 'Discard changes').press('Enter')
+  await expect(page).toHaveURL(roles)
+  await expect(role).toHaveValue('editor')
+  await expect(page.getByRole('list', { name: 'Current agency roles' })).toContainText(email)
+  expect((await db.query('SELECT role FROM admin_agency_grant WHERE user_id = $1 AND agency_id = $2', [userId, agencyId])).rows)
+    .toEqual([{ role: 'editor' }])
 })

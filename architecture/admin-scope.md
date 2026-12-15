@@ -29,6 +29,16 @@ The request to combine current Portal conventions with the old back office estab
 - Accounts, role changes, and key issuance and revocation retain their existing inputs, persistence, feedback, and authorization. An agency’s key link opens its named workspace and preselects that agency for issuance. An invalid, raw, wrong-kind, or unavailable agency reference shows an error and a return link. A staff account created in this visit is preselected when moving to Agency roles. Non-root sessions cannot enter the workspace.
 - Audit and Access Log expose local links to both existing views using the same navigation component. Existing server journeys cover persistence and authorization. Browser coverage exercises section links, direct entry, cancellation, and return from successful creation.
 
+### Delegate access for an agency
+
+[Admin workflow A2](admin-workflow-audit.md) extends [OP-3](funding-opportunity-setup.md#1-open-and-manage-an-opportunity). A signed-in root administrator manages roles for the entire owning agency.
+
+- Enter from Workspace → Access, the agency’s roles link in Agencies or the opportunity summary. The latter two open `/en/access` or `/fr/acces` with `?view=roles&agency=<G-Sqid>`. Browser Back returns to the originating page. Carry this agency through Staff accounts and Agency roles, including direct entry, reload and language changes. Show the fixed agency and its existing grants or an empty message. Global Access without an agency still lets root choose one. GCDS Select 1.7.0 re-enables required selects, so the fixed agency is disabled and the global agency choice is required.
+- Staff accounts are global. Creation alone grants no access. Select the new account on moving to Agency roles in the same visit. Reload requires choosing a person again. Show the stored role for the selected pair or a blank choice. Changing the pair resets feedback and the proposed role. Leave without saving via navigation or cancel a proposed change. Confirm before discarding unsaved changes.
+- Show the selected staff name and email and the localized agency name as Select hints so long choices remain identifiable on narrow screens. A confirmed discard resets the proposed role even if the destination keeps the same agency and section.
+- Save the selected grant, change it or explicitly remove it using `PUT /v1/access/grants`. Verify the list and stored pair after each change. Leave other users and agencies untouched. Retain failed choices for retry. Missing selections cannot save. Check keyboard focus and narrow English and French screens.
+- Raw, repeated, empty, wrong-kind or unavailable agency references on Accounts or Roles offer a return to Agencies without a writable form or substitute agency. Deny staff the management link, direct Access pages and grant writes.
+
 ### Agency source at creation
 
 The user requires the existing source selector and a visible source tag for each agency. Source is descriptive metadata only. Staff manage funding manually for both values under the same permissions. Root can issue and revoke [API keys](admin-state.md#api-keys) for either source. Keys allow only the connection check. Neither selection enables business data exchange or synchronization.

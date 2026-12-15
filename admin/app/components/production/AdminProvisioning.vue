@@ -6,11 +6,17 @@ import { z } from 'zod'
 import { adminAccess, agencyRole, integrationOperation, issuedKey, productionId, staffAccount } from '~/domain/production'
 import type { AgencyEntry, StaffAccess } from '~/domain/production'
 import { productionCopy } from '~/locales/production'
+import { agencyGrants, delegationPath, grantCommand } from '~/domain/agencyAccess'
 
 const { locale, localePath, t } = useLocale()
 const { profile, refreshProfile } = useAdminProduction()
 const copy = computed(() => productionCopy[locale.value])
+const props = defineProps<{ agencyId?: string }>()
 const route = useRoute()
+const invalidScope = computed(() => route.query.agency !== undefined && !props.agencyId)
+function delegationLink(destination: 'accounts' | 'roles') {
+  return invalidScope.value ? undefined : localePath(delegationPath(destination, props.agencyId))
+}
 const router = useRouter()
 const accessViews = z.enum(['agencies', 'accounts', 'roles', 'keys', 'new-agency', 'edit-agency'])
 const task = computed(() => accessViews.safeParse(route.query.view).data ?? 'agencies')
@@ -20,8 +26,8 @@ watch(heading, element => { if (task.value === 'edit-agency') element?.focus() }
 const agencyForm = useTemplateRef<InstanceType<typeof AdminAgencyForm>>('agencyForm')
 const viewLinks = computed(() => [
   { label: copy.value.agencies, current: view.value === 'agencies' || view.value === 'new-agency', to: localePath('/access') },
-  { label: copy.value.accounts, current: view.value === 'accounts', to: localePath('/access?view=accounts') },
-  { label: copy.value.roles, current: view.value === 'roles', to: localePath('/access?view=roles') },
+  { label: copy.value.accounts, current: view.value === 'accounts', to: delegationLink('accounts') },
+  { label: copy.value.roles, current: view.value === 'roles', to: delegationLink('roles') },
   { label: copy.value.keys, current: view.value === 'keys', to: localePath('/access?view=keys') },
 ])
 
@@ -32,7 +38,8 @@ const section = ref<'agency' | 'account' | 'role' | 'key'>()
 const agencySaved = computed(() => status.value === 'agencySaved' || status.value === 'agencyUpdated')
 const selectedAgency = useFundingAgency()
 const accountDraft = reactive({ name: '', email: '', password: '' })
-const roleDraft = reactive({ userId: '', agencyId: '', role: '' })
+const roleDraft = reactive({ userId: '', agencyId: props.agencyId ?? '', role: '' })
+const roleForm = useTemplateRef<HTMLFormElement>('roleForm')
 const keyDraft = reactive({ agencyId: '', connectionId: '', operations: integrationOperation.options.slice() })
 const secret = ref('')
 const keyDialog = useTemplateRef<HTMLDialogElement>('keyDialog')
@@ -58,7 +65,26 @@ watch([scopedKeys, keyAgency], () => {
   Object.assign(keyDraft, { agencyId: keyAgency.value?.id ?? '', connectionId: '', operations: integrationOperation.options.slice() })
 }, { immediate: true })
 
-const people = computed(() => access.value?.accounts.filter(account => !account.isRoot) ?? [])
+const people = computed(() => access.value?.accounts.filter(account => !account.isRoot)
+  .map(account => ({ id: account.id, label: account.name + ' · ' + account.email })) ?? [])
+const selectedPerson = computed(() => people.value.find(person => person.id === roleDraft.userId))
+
+const roleAgencies = computed(() => route.query.agency === undefined ? agencies.value : agencies.value.filter(agency => agency.id === props.agencyId))
+const roleAgency = computed(() => roleAgencies.value.find(item => item.id === roleDraft.agencyId))
+const grants = computed(() => access.value && roleAgency.value ? agencyGrants(access.value, roleAgency.value.id) : [])
+const currentRole = computed(() => grants.value.find(item => item.id === roleDraft.userId)?.role ?? '')
+const roleDirty = computed(() => view.value === 'roles' && roleDraft.role !== currentRole.value)
+const savingRole = computed(() => view.value === 'roles' && busy.value && section.value === 'role')
+const { guard, resolveDiscard } = useApplicationDiscard(roleDirty, savingRole)
+
+watch([view, () => props.agencyId], ([next, agencyId], [previous, previousId]) => {
+  if (agencyId !== previousId) Object.assign(roleDraft, { agencyId: agencyId ?? '', userId: '', role: '' })
+  if (next === 'roles' || previous === 'roles') resetRole()
+})
+
+watch(heading, element => {
+  if (view.value === 'accounts' || view.value === 'roles') element?.focus()
+})
 
 async function readAccess() {
   access.value = await adminRequest('/v1/access', adminAccess)
@@ -105,26 +131,46 @@ async function createAccount() {
     const created = await adminRequest('/v1/access/accounts', staffAccount, { method: 'POST', body: parsed.data })
     Object.assign(accountDraft, { name: '', email: '', password: '' })
     roleDraft.userId = created.id
-    updateRole()
+    roleDraft.role = currentRole.value
     status.value = 'accountSaved'
     await readAccess()
   })
 }
-function updateRole() {
-  const grant = access.value?.grants.find(item => item.userId === roleDraft.userId && item.agencyId === roleDraft.agencyId)
-  roleDraft.role = grant?.role ?? ''
+function resetRole() {
+  start('role')
+  roleDraft.role = currentRole.value
+}
+function discardRole() {
+  resetRole()
+  resolveDiscard(true)
+}
+async function choosePair(field: 'userId' | 'agencyId', event: Event) {
+  const control = event.currentTarget
+  const next = adminInput(event)
+  if (roleDraft[field] === next) return
+  if (!await guard()) {
+    if (control && 'value' in control) control.value = roleDraft[field]
+    return
+  }
+  roleDraft[field] = next
+  resetRole()
 }
 async function saveRole() {
+  if (busy.value || !access.value) return
   start('role')
-  const parsed = agencyRole.nullable().safeParse(roleDraft.role === 'remove' ? null : roleDraft.role)
-  if (!parsed.success || !roleDraft.userId || !roleDraft.agencyId) { failure.value = 'invalid'; return }
+  const body = grantCommand({ access: access.value, agencyIds: roleAgencies.value.map(item => item.id) }, roleDraft)
+  if (!body) {
+    failure.value = 'invalid'
+    const field = !roleDraft.userId ? 'user' : !roleDraft.agencyId ? 'agency' : 'role'
+    await nextTick()
+    roleForm.value?.querySelector('[name="' + field + '"]')?.shadowRoot?.querySelector('select')?.focus()
+    return
+  }
   await run(async () => {
-    await adminRequest('/v1/access/grants', z.unknown(), {
-      method: 'PUT', body: { userId: roleDraft.userId, agencyId: roleDraft.agencyId, role: parsed.data },
-    })
+    await adminRequest('/v1/access/grants', z.unknown(), { method: 'PUT', body })
     status.value = 'roleSaved'
     await readAccess()
-    updateRole()
+    roleDraft.role = currentRole.value
   })
 }
 async function issueKey() {
@@ -162,6 +208,10 @@ async function revokeKey() {
     <AdminRequestError :code="failure" />
     <gcds-button :lang="locale" @gcdsClick="retry">{{ copy.retry }}</gcds-button>
   </template>
+  <div v-else-if="invalidScope && (view === 'agencies' || view === 'accounts' || view === 'roles')" class="access-content">
+    <AdminRequestError code="missing" />
+    <NuxtLink :to="localePath('/access')">{{ copy.agencies }}</NuxtLink>
+  </div>
   <template v-else>
     <div class="access-workspace">
       <WorkspaceSectionNav :label="t('access')" :items="viewLinks" />
@@ -184,6 +234,9 @@ async function revokeKey() {
               </NuxtLink>
               <NuxtLink :to="localePath('/access?view=keys&agency=' + agency.id)">
                 {{ copy.keys }} · {{ agency.name[locale] }}
+              </NuxtLink>
+              <NuxtLink :to="localePath(delegationPath('roles', agency.id))">
+                {{ copy.roles }} · {{ agency.name[locale] }}
               </NuxtLink>
             </li>
           </ul>
@@ -211,27 +264,39 @@ async function revokeKey() {
           </form>
         </template>
         <template v-else-if="view === 'roles'">
+          <template v-if="roleAgency">
+            <h3>{{ copy.currentRoles }} · {{ roleAgency.name[locale] }}</h3>
+            <ul v-if="grants.length" class="access-records" :aria-label="copy.currentRoles">
+              <li v-for="grant in grants" :key="grant.id">{{ grant.name }} · {{ grant.email }} · {{ copy[grant.role] }}</li>
+            </ul>
+            <p v-else>{{ copy.noRoles }}</p>
+          </template>
           <p v-if="!people.length || !agencies.length">{{ copy.rolePrerequisites }}</p>
-          <form v-else class="production-form" novalidate @submit.prevent.stop="saveRole">
+          <form v-else ref="roleForm" class="production-form" novalidate @submit.prevent.stop="saveRole">
             <AdminRequestError v-if="section === 'role'" :code="failure" />
             <p v-if="status === 'roleSaved'" role="status">{{ copy.roleSaved }}</p>
             <gcds-select select-id="access-role-user" name="user" :label="copy.staffAccount" :lang="locale" :value="roleDraft.userId"
-              required validate-on="other" @gcdsChange="roleDraft.userId = adminInput($event); updateRole()">
+              :hint="selectedPerson?.label" :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="choosePair('userId', $event)">
               <option value="">{{ copy.choose }}</option>
-              <option v-for="account in people" :key="account.id" :value="account.id">{{ account.name }} · {{ account.email }}</option>
+              <option v-for="account in people" :key="account.id" :value="account.id">{{ account.label }}</option>
             </gcds-select>
             <gcds-select select-id="access-role-agency" name="agency" :label="copy.agency" :lang="locale" :value="roleDraft.agencyId"
-              required validate-on="other" @gcdsChange="roleDraft.agencyId = adminInput($event); updateRole()">
+              :hint="roleAgency?.name[locale]" :required="!props.agencyId && !busy" :disabled="!!props.agencyId || busy"
+              validate-on="other" @gcdsChange="choosePair('agencyId', $event)">
               <option value="">{{ copy.choose }}</option>
-              <option v-for="agency in agencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
+              <option v-for="agency in roleAgencies" :key="agency.id" :value="agency.id">{{ agency.name[locale] }}</option>
             </gcds-select>
-            <gcds-select select-id="access-role" name="role" :label="copy.role" :lang="locale" :value="roleDraft.role"
-              required validate-on="other" @gcdsChange="roleDraft.role = adminInput($event)">
+            <gcds-select :key="JSON.stringify([roleDraft.userId, roleDraft.agencyId, currentRole])"
+              select-id="access-role" name="role" :label="copy.role" :lang="locale" :value="roleDraft.role"
+              :required="!busy" :disabled="busy" validate-on="other" @gcdsChange="start('role'); roleDraft.role = adminInput($event)">
               <option value="">{{ copy.choose }}</option>
               <option v-for="role in agencyRole.options" :key="role" :value="role">{{ copy[role] }}</option>
-              <option value="remove">{{ copy.removeRole }}</option>
+              <option v-if="currentRole" value="remove">{{ copy.removeRole }}</option>
             </gcds-select>
-            <div><gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.saveRole }}</gcds-button></div>
+            <div class="production-actions">
+              <gcds-button type="submit" :lang="locale" :disabled="busy">{{ copy.saveRole }}</gcds-button>
+              <gcds-button type="button" :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="resetRole">{{ t('cancel') }}</gcds-button>
+            </div>
           </form>
         </template>
         <template v-else-if="view === 'keys'">
@@ -270,6 +335,14 @@ async function revokeKey() {
       </section>
     </div>
   </template>
+  <dialog ref="discardDialog" aria-labelledby="grant-discard-title" @cancel.prevent="resolveDiscard(false)">
+    <h2 id="grant-discard-title">{{ t('discardTitle') }}</h2>
+    <p>{{ t('discardDescription') }}</p>
+    <div class="dialog-actions">
+      <gcds-button autofocus :lang="locale" button-role="secondary" @gcdsClick="resolveDiscard(false)">{{ t('cancel') }}</gcds-button>
+      <gcds-button :lang="locale" button-role="danger" @gcdsClick="discardRole">{{ t('discardConfirm') }}</gcds-button>
+    </div>
+  </dialog>
   <dialog ref="keyDialog" aria-labelledby="issued-key-title" @close="secret = ''">
     <h2 id="issued-key-title">{{ copy.issuedKey }}</h2>
     <p>{{ copy.oneTime }}</p>
@@ -291,7 +364,7 @@ async function revokeKey() {
 
 <style scoped>
 .access-workspace { display: grid; gap: var(--gcds-spacing-400); }
-.access-content { min-inline-size: 0; }
+.access-content { min-inline-size: 0; overflow-wrap: anywhere; }
 .access-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--gcds-spacing-200); }
 .access-heading h2 { margin-block: 0; }
 .access-heading a, .access-records a { display: inline-flex; align-items: center; min-block-size: 44px; }

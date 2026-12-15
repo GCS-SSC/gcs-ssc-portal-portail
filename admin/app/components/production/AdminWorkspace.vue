@@ -80,7 +80,7 @@ const fundingView = computed(() => props.section === 'funding' ? fundingPage(rou
     <template v-else><DemoPageHeading :title="t(section === 'audit' ? 'audit' : 'accessLog')" /><AdminRequestError code="forbidden" /></template>
   </template>
   <template v-else-if="section === 'access'">
-    <AdminProvisioning v-if="profile?.isRoot" />
+    <AdminProvisioning v-if="profile?.isRoot" :agency-id="agency?.id" />
     <template v-else><DemoPageHeading :title="t('access')" /><AdminRequestError code="forbidden" /></template>
   </template>
   <template v-else-if="section === 'unavailable'">

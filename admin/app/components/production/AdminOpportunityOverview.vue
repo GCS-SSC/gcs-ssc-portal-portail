@@ -4,6 +4,7 @@ import { displayRecordId } from 'portal-portail-record-ids'
 import type { AgencyRecords, sharedOpportunity } from '~/domain/production'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
 import type { OpportunitySection, OpportunityTab } from '~/domain/opportunityNavigation'
+import { delegationPath } from '~/domain/agencyAccess'
 import { currentPublications } from '~/domain/production'
 import { listingTasks } from '../../../../shared/opportunitySetup'
 import { opportunityOverview } from '~/locales/opportunityOverview'
@@ -74,7 +75,7 @@ function date(value: string) {
       </div>
     </dl>
     <p>{{ copy.roles }}</p>
-    <NuxtLink v-if="profile?.isRoot" :to="localePath('/access?view=roles')">{{ copy.access }}</NuxtLink>
+    <NuxtLink v-if="profile?.isRoot" :to="localePath(delegationPath('roles', agencyId))">{{ copy.access }}</NuxtLink>
   </section>
   <FundingTabs :label="listing.info" :items="tabs" :current="tab">
     <template v-if="tab === 'listing'">
