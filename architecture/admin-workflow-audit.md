@@ -2,6 +2,8 @@
 
 The December 2026 Admin workflow request covers missing functionality and new staff stories while preserving the designed screens. The audit compares the app at `2cb5e7e` with [Admin scope](admin-scope.md), [funding](admin-funding.md), [forms](admin-forms.md), [audit](audit.md) and the [production plan](implementation-plan.md). The tables record the starting gaps and planned outcomes. Each delivered change owns its detailed acceptance cases in the linked contract. New stories are design choices made for this request.
 
+All 19 stories are implemented on `feat/admin-workflows`. The [delivery and rollback map](#delivery-and-rollback-map) groups the original changes with the fixes found during integration. The [first-agency journey](verification.md#first-agency-through-receipt-review) exercises the path from an empty agency through publication, Portal submission and staff review.
+
 ## How work moves through Admin
 
 - Root creates agencies, staff accounts and grants. Staff sign in through Better Auth and choose an authorized agency on Home. The agency in the URL scopes each task. Viewers inspect records and totals. Editors, administrators and root can write. Only root manages access and reads logs.
@@ -45,6 +47,51 @@ The December 2026 Admin workflow request covers missing functionality and new st
 - Keep the [Admin composition](ui-conventions.md) and [record references](adr-0004-record-identifiers.md). Use existing links, section actions, GCDS controls, labelled dialogs and localized feedback. Preserve the header, menus, spacing, layout, approved sign-in and Portal UI.
 - Resolve audiences on the server. The current agreement Profile identifies a target. Each locked publication supplies the terms to retain. Compare the reviewed identities and revisions on confirmation, including a recipient replacement at the same count. Reuse existing revisions and command replay. A client-only review could miss a newly eligible recipient. Stored review sessions would need additional expiry and cleanup.
 - Keep each change independently reviewable with its cases, callers and tests. Check denial, stale or lost writes, retry, cancellation, direct links, reload, keyboard focus, English and French on narrow and wide screens. Compare the assembled UI against the same fictional baseline. Run [verification](verification.md#automated-journey-gates) with disposable PostgreSQL and the configured roles.
+
+## Delivery and rollback map
+
+The code and test snapshot is `98324d8`. The earlier package fix `164fffe` and its parent pin `2cb5e7e` form the baseline. Keep them outside an Admin feature rollback.
+
+Read a row from newest to oldest. Each hash identifies a separate commit. A trial three-way reversal in an isolated Git object store checked every group against that snapshot. **Applied** means Git could reverse the group without textual conflicts. **Overlap** means a later change touched the same lines or files. Neither result verifies the behavior of a partial rollback. Reversing the full sequence in order reproduced the baseline Git tree exactly.
+
+| Story | Commits in undo order | Trial | What to check |
+| --- | --- | --- | --- |
+| P1 · Retain the issued agreement terms | `5e6e79b` | Overlap | The distributor shares the publication path with P2 and the audit repair. |
+| P2 · Review exact recipients and distribute Other forms | `98324d8`, `540707f`, `f12528b`, `dc5c37f`, `3389f86` | Overlap | Keep P1’s protection of issued terms. Review the audience endpoint, callers, disclosure and retry tests together. |
+| P3 · Restore pins and confirm changes for each recipient | `2b88dc2`, `7037233`, `b9fec81`, `327c582` | Overlap | Keep explicit head checks and the corresponding command fixtures in sync. F2 and N1 also use this screen. |
+| P4 · Check the live budget and currency | `28bd63e`, `b25f73b` | Overlap | Keep the context API, Profile, selected budget and budget fixtures in sync. |
+| P5 · Recover a pause and bound the confirmation | `0475f62`, `89b0657` | Overlap | The UI and server enforce the same release policy. Keep the corresponding replay tests. |
+| P6 · Reattach the exact questionnaire revision | `631abaa` | Overlap | Check the shared agency readback. Other publication changes also edit the authoring service. |
+| P7 · Merge listing edits and protect pending fields | `5eb6732`, `b1906b5` | Overlap | Listing recovery and the language guard share the editor. Keep both writers’ tests. |
+| A1 · Correct agency names, validation and wrapping | `bc39447`, `a237c6d`, `8794492` | Overlap | Agency correction uses the Access workspace and the expected prior names. Retain other Access actions. |
+| A2 · Keep the agency through delegation | `172e54a` | Overlap | Check links from Workspace and Opportunities, account creation and role changes. |
+| A3 · Retry Access reads and protect unfinished entries | `4948455`, `b444dfd`, `0532876` | Overlap | Account and key drafts share the guard with role proposals. R2 also checks the current profile. |
+| F1 · Guide budget setup and verify assigned years | `8e9fd85`, `f59e19e`, `3643cc4`, `054f0e6`, `0d9a1d2`, `e09bacd` | Applied | Check the budget URL, setup links, catalogue command and assignment tests together. |
+| F2 · Reopen financial questionnaires | `0f6b9fe` | Overlap | Keep the distinction between editing a financial field and publishing generated amounts. |
+| F3 · Correct outcomes and activities | `d987443` | Overlap | Keep the existing parent lists and retired record routes. F4 also changes the save handler. |
+| F4 · Repeat catalogue creates safely and detect deleted rows | `11a30f2`, `07629d0` | Overlap | F1 reuses the prepared catalogue command. Check assigned years and retry IDs together. |
+| R1 · Read complete receipts and check status changes | `d805eab`, `3f69b95` | Overlap | Status commands and review detail must agree on the revision, sequence and previous status. |
+| R2 · Resume report navigation and inspect submitted evidence | `fb7b11a`, `790d1b0`, `beae3b2`, `f6d611c` | Overlap | Check reader totals, denied writes, native report links and the evidence renderer also used by R1. |
+| R3 · Audit fiscal years and label staff targets | `24c2fe3`, `6b1ad88` | Overlap | Leave migration 010 applied. Audit evidence and staff reference formatting can be considered separately. |
+| P2/P3 · Recover publication audit actions | `65bb964`, `cee979b` | Overlap | Also covers opportunity publication. Leave migration 011 applied. Check exact retries with original and different writers. |
+| N1a · Preserve references, mobile navigation, focus and sign-out | `36df93c`, `2417389`, `703a1f1`, `6fb4db8` | Overlap | Sign-out, menu closure, reference handling and focus are separate changes in this group. |
+| N1b · Protect agreement, opportunity and translated drafts | `37fbc46`, `c6e9ac2`, `35d1dd0` | Overlap | Access, listing, application and form editing share discard handling. |
+| N1c · Separate recipient, stream and Audit search actions | `7fff86b`, `538a3d5`, `9ccb695`, `e453fb2` | Overlap | Preserve the form boundaries around searches, keyboard validation and input method composition. |
+| N1d · Restore nested preview exits | `b0134ee` | Overlap | Retain report query cleanup and the selected catalogue filters. |
+| N1e · Translate and clear reorder feedback | `7d9509b` | Applied | No change to questionnaire definitions, answers or persistence. |
+| N2 · Search by business reference | `e567157` | Applied | Only the Admin opportunity list supplies the business reference to search. |
+| Tests · First agency, navigation and compact fixtures | `ad9aa83`, `9a64858`, `0f6ce22` | Applied | Keep behavioral coverage aligned with any retained changes. |
+| Plan · Audit and story definitions | `2ad8f8e` | Overlap | The starting plan and index entry predate implementation. |
+
+For a single change, start from a clean review branch. For example, to remove the business-reference lookup, run `git revert --no-commit e567157` and review `git diff --cached`. For a multi-commit change, select the related commits in the order shown. Preserve unrelated changes when resolving overlaps. Check the affected acceptance cases and the [repository gates](verification.md#automated-journey-gates) before committing a reversal. A code reversal does not retract issued publications, undo staff decisions or change submitted receipts.
+
+### Release checks and limits
+
+- Apply [Admin migration 010](../admin/server/database/migrations/010_agency_fiscal_year_audit.sql) and [011](../admin/server/database/migrations/011_publication_audit.sql) with `bun run migrate:admin` before deploying the application. Check for duplicate staff publication action keys first. Fiscal change history starts with installation. There is no backfill.
+- [Publication audit recovery](audit.md#publication-evidence-and-limits) needs an authorized exact retry and matching Portal audit evidence. Missing provenance needs operator review. Refreshing the page loses an unconfirmed client command. Use fresh disposable fixtures for the upgrade.
+- A draft that differs from an updated ordered list needs a whole-list choice because rows have no stable editing identity. The budget setup return uses same-tab history. New tabs still offer the normal workspace exits.
+- Receipt status updates check the current revision, lifecycle sequence and prior status. A status changed and then restored to its prior value without a sequence change is indistinguishable from an unchanged status.
+- The assembled UI comparison used 48 pairs at 1366 pixels in English and 375 pixels in French. Half were identical. The observed differences were 12 focus outlines, four timestamps, two negligible rendering differences and six intentional content changes. Separate checks at 320 and 375 pixels covered the populated roles, discard prompts, full recipient identity and both publication confirmations. Browser tests checked keyboard operation and live-region text. They did not evaluate screen-reader speech.
 
 ## Decisions still needed
 
