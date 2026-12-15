@@ -41,6 +41,33 @@ test('Admin chooses an agency and returns to the picker', async ({ page }) => {
   await expect(switchAgency).toHaveCount(0)
 })
 
+test('both agreement confirmation actions fit on a narrow French screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await signIn(page, adminOrigin, 'demo-admin@example.test', 'fr', password)
+  await expect(page).toHaveURL(/accueil/)
+  await page.goto(pageUrl(adminOrigin + '/forms?' + new URLSearchParams({
+    agency: routeRecordId('agency', '1301'), context: routeRecordId('context', '1304'),
+  }), 'fr'))
+  await page.locator('select#publication-organization').selectOption('1305')
+  const action = page.getByRole('button', { name: 'Publier l’ensemble', exact: true })
+  await expect(action).toBeEnabled()
+  await action.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Community Access Society')
+  const cancel = dialog.getByRole('button', { name: 'Annuler', exact: true })
+  const confirm = dialog.getByRole('button', { name: 'Publier l’ensemble', exact: true })
+  await page.evaluate(() => document.fonts.ready)
+  await expect.poll(() => dialog.evaluate(element => {
+    const actions = element.querySelector('.dialog-actions')
+    return actions && actions.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom
+  })).toBe(true)
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(action).toBeFocused()
+  expect(await page.pageErrors()).toEqual([])
+})
+
 test('Admin cancels and confirms publication of an exact revision', async ({ page, browser }) => {
   await signIn(page, adminOrigin, 'demo-admin@example.test', 'en', password)
   await expect(page).toHaveURL(/home/)

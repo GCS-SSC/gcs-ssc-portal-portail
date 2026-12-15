@@ -270,51 +270,53 @@ watch(() => props.publications, () => {
     </div>
   </div>
   <dialog ref="publishDialog" aria-labelledby="publication-title">
-    <h2 id="publication-title">{{ confirmationTitle }}</h2>
-    <p>{{ copy.publishHint }}</p>
-    <p>{{ record.context.title[locale] }} · {{ copy.revision }} {{ record.revision }}</p>
-    <p v-if="recipient">{{ recipient.name }} · {{ displayRecordId('organization', recipient.id) }}</p>
-    <ul v-if="financialWorkflows.length">
-      <li v-for="workflow in financialWorkflows" :key="workflow.subject">
-        {{ copy[workflow.subject] }} · {{ fiscalYears.find(year => year.fiscalYearId === workflow.fiscalYearId)?.balance.periodStart }}
-        · {{ displayRecordId('fiscalYear', workflow.fiscalYearId) }}
-        <span v-if="workflow.subject === 'forecast'"> · {{ forecastCadence === 'monthly' ? copy.monthlyCadence : copy.quarterlyCadence }}</span>
-      </li>
-    </ul>
-    <template v-for="item in subjects" :key="item">
-      <template v-if="pins[item].length && (item === 'agreement' || selectedYears[item])">
-        <h3>{{ copy[item] }}</h3>
-        <ol>
-          <li v-for="form in pins[item]" :key="form.formId">
-            {{ form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ form.revision }}</span>
-            · <span class="reference">{{ displayRecordId('form', form.formId) }}</span>
-            <span v-if="item === 'claim' || item === 'forecast'"> · {{ form.beforeAmounts ? copy.beforeAmounts : copy.afterAmounts }}</span>
-          </li>
-        </ol>
+    <div class="review-content">
+      <h2 id="publication-title">{{ confirmationTitle }}</h2>
+      <p>{{ copy.publishHint }}</p>
+      <p>{{ record.context.title[locale] }} · {{ copy.revision }} {{ record.revision }}</p>
+      <p v-if="recipient">{{ recipient.name }} · {{ displayRecordId('organization', recipient.id) }}</p>
+      <ul v-if="financialWorkflows.length">
+        <li v-for="workflow in financialWorkflows" :key="workflow.subject">
+          {{ copy[workflow.subject] }} · {{ fiscalYears.find(year => year.fiscalYearId === workflow.fiscalYearId)?.balance.periodStart }}
+          · {{ displayRecordId('fiscalYear', workflow.fiscalYearId) }}
+          <span v-if="workflow.subject === 'forecast'"> · {{ forecastCadence === 'monthly' ? copy.monthlyCadence : copy.quarterlyCadence }}</span>
+        </li>
+      </ul>
+      <template v-for="item in subjects" :key="item">
+        <template v-if="pins[item].length && (item === 'agreement' || selectedYears[item])">
+          <h3>{{ copy[item] }}</h3>
+          <ol>
+            <li v-for="form in pins[item]" :key="form.formId">
+              {{ form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ form.revision }}</span>
+              · <span class="reference">{{ displayRecordId('form', form.formId) }}</span>
+              <span v-if="item === 'claim' || item === 'forecast'"> · {{ form.beforeAmounts ? copy.beforeAmounts : copy.afterAmounts }}</span>
+            </li>
+          </ol>
+        </template>
       </template>
-    </template>
-    <p v-for="item in unresolved" :key="item">{{ copy[item] }} · {{ unavailableYear(item) }} · {{ copy.resolveYear }}</p>
-    <template v-if="reviewed.distributed.length">
-      <h3>{{ copy.retainedForms }}</h3>
-      <ul>
-        <li v-for="item in reviewed.distributed" :key="item.formId">
-          {{ item.definition.title[locale] }} · {{ copy.revision }} {{ item.revision }} · {{ displayRecordId('form', item.formId) }}
-        </li>
-      </ul>
-    </template>
-    <template v-if="removals.length">
-      <h3>{{ copy.removedSelections }}</h3>
-      <ul>
-        <li v-for="entry in removals" :key="entry.subject + '-' + entry.form?.formId">
-          {{ copy[entry.subject] }}<span v-if="entry.form">
-            · {{ entry.form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ entry.form.revision }}</span>
-            · <span class="reference">{{ displayRecordId('form', entry.form.formId) }}</span>
-          </span>
-          <span v-else-if="entry.period"> · {{ entry.period }}</span>
-          <span v-if="entry.fiscalYearId"> · {{ displayRecordId('fiscalYear', entry.fiscalYearId) }}</span>
-        </li>
-      </ul>
-    </template>
+      <p v-for="item in unresolved" :key="item">{{ copy[item] }} · {{ unavailableYear(item) }} · {{ copy.resolveYear }}</p>
+      <template v-if="reviewed.distributed.length">
+        <h3>{{ copy.retainedForms }}</h3>
+        <ul>
+          <li v-for="item in reviewed.distributed" :key="item.formId">
+            {{ item.definition.title[locale] }} · {{ copy.revision }} {{ item.revision }} · {{ displayRecordId('form', item.formId) }}
+          </li>
+        </ul>
+      </template>
+      <template v-if="removals.length">
+        <h3>{{ copy.removedSelections }}</h3>
+        <ul>
+          <li v-for="entry in removals" :key="entry.subject + '-' + entry.form?.formId">
+            {{ copy[entry.subject] }}<span v-if="entry.form">
+              · {{ entry.form.definition.title[locale] }} · <span class="reference">{{ copy.revision }} {{ entry.form.revision }}</span>
+              · <span class="reference">{{ displayRecordId('form', entry.form.formId) }}</span>
+            </span>
+            <span v-else-if="entry.period"> · {{ entry.period }}</span>
+            <span v-if="entry.fiscalYearId"> · {{ displayRecordId('fiscalYear', entry.fiscalYearId) }}</span>
+          </li>
+        </ul>
+      </template>
+    </div>
     <div class="dialog-actions">
       <gcds-button autofocus :lang="locale" button-role="secondary" @gcdsClick="publishDialog?.close()">{{ t('cancel') }}</gcds-button>
       <gcds-button :lang="locale" :disabled="!canPublish" @gcdsClick="publish">{{ publishLabel }}</gcds-button>
@@ -326,4 +328,14 @@ watch(() => props.publications, () => {
 .reference { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
 form { display: grid; grid-template-columns: inherit; gap: inherit; }
 gcds-details { display: block; margin-block-start: var(--gcds-spacing-200); }
+@media (width < 36rem) {
+  .review-content > p { margin-block: var(--gcds-spacing-100); }
+  .review-content h3, .dialog-actions { margin-block-start: var(--gcds-spacing-200); }
+}
+@media (min-height: 30rem) {
+  dialog[open] { display: flex; flex-direction: column; }
+  .review-content { overflow-y: auto; min-block-size: 0; }
+  .review-content > :last-child { margin-block-end: 0; }
+  .dialog-actions { flex-shrink: 0; }
+}
 </style>
