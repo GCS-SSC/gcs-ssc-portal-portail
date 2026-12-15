@@ -75,7 +75,7 @@ async function save() {
 <template>
   <form ref="form" class="production-form" novalidate @submit.prevent.stop="save" @keydown.esc.prevent="cancel">
     <div v-if="feedback" ref="error" tabindex="-1" role="alert"><AdminRequestError :code="feedback" /></div>
-    <p v-if="agency">{{ copy.agencyType }} · {{ copy[agency.source] }} · {{ displayRecordId('agency', agency.id) }}</p>
+    <p v-if="agency">{{ copy.agencyType }} · {{ copy[agency.source] }} · <span class="reference">{{ displayRecordId('agency', agency.id) }}</span></p>
     <gcds-input v-for="field in fields" :key="field.key" :input-id="'access-agency-' + field.key" :name="field.name"
       :label="copy[field.label]" :lang="locale" required :maxlength="field.limit" :readonly="busy" validate-on="other"
       :error-message="invalid.includes(field.key) ? (field.key === 'acronym' ? copy.agencyAcronymError : copy.agencyNameError) : ''"
@@ -101,6 +101,7 @@ async function save() {
 </template>
 
 <style scoped>
+.reference { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
 .agency-actions { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--gcds-spacing-200); }
 .agency-actions a { display: inline-flex; align-items: center; min-block-size: 44px; }
 </style>

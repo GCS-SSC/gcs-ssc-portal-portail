@@ -100,6 +100,8 @@ Before feature implementation/review, record in task notes or the feature archit
 
 ## Language and finance
 
+- Keep short record references together when the text around them wraps, including the agency type in Access and the identifiers and revision labels in Other forms review. Longer values can wrap within the available width.
+
 - [Admin language navigation](admin-workflow-audit.md#complete-staff-tasks-in-the-existing-screens) keeps a writer’s draft on the same record, including after switching language. From the stream Profile, an agreement form editor or an opportunity listing task, edit a title or field, switch language, then leave by section navigation, breadcrumb or Cancel. The localized discard dialog must still protect the edited record. Escape retains the draft and returns focus. Confirmed discard leaves without a write. Reopen to see the saved value. Check [stream and form navigation](../tests/e2e/admin-navigation.spec.ts) and [listing edits](../tests/e2e/listing-conflicts.spec.ts).
 
 - In Portal's installed GCDS 1.7.0 Input, the native validation title and cached internals message can retain the previous language after a locale-only change until genuine input refreshes them; visible labels and app-owned errors translate. No supported declarative refresh is available under the current contract. Preserve drafts and focus rather than remounting, calling private SDK methods, or forcing input or validation.

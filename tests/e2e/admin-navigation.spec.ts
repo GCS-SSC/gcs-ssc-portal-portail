@@ -297,3 +297,24 @@ for (const task of ['stream', 'form']) {
     expect(await page.pageErrors()).toEqual([])
   })
 }
+
+test('the agency reference stays on one line when the French type wraps', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto(origin + '/fr/acces?view=edit-agency&agency=' + agency)
+  const label = page.locator('form.production-form p').filter({ hasText: agency })
+  await expect(label).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const lines = await label.evaluate((element, value) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const offset = text.textContent?.indexOf(value) ?? -1
+      if (offset < 0) continue
+      const range = document.createRange()
+      range.setStart(text, offset)
+      range.setEnd(text, offset + value.length)
+      return range.getClientRects().length
+    }
+    return 0
+  }, agency)
+  expect(lines).toBe(1)
+})
