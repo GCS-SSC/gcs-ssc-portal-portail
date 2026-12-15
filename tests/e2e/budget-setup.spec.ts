@@ -146,7 +146,23 @@ for (const locale of ['en', 'fr'] as const) {
     await yearButton.press('Enter')
     await input('fiscal-year-label').fill('2028–29')
     await input('fiscal-year-start').fill('2028-04')
+    const release = Promise.withResolvers<void>()
+    await page.route(api + '/fiscal-years', async route => {
+      await release.promise
+      await route.continue()
+    }, { times: 1 })
+    const submitted = page.waitForRequest(api + '/fiscal-years')
     await dialog.getByRole('button', { name: fr ? 'Ajouter un exercice financier' : 'Add fiscal year' }).press('Enter')
+    try {
+      expect((await submitted).postDataJSON()).toEqual({ year: 2028, label: '2028–29', periodStart: '2028-04' })
+      await input('fiscal-year-start').focus()
+      await expect.soft(input('fiscal-year-start')).not.toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await expect(input('fiscal-year-label')).toHaveValue('2028–29')
+    } finally {
+      release.resolve()
+    }
     await expect(dialog).toBeHidden()
     await page.reload()
     await expect(page.getByRole('table').getByText('2028–29')).toBeVisible()

@@ -92,7 +92,7 @@ async function save() {
   <p><NuxtLink :to="fundingLink">{{ copy.backFromFiscalYears }}</NuxtLink></p>
   <dialog v-if="writable" ref="dialog" aria-labelledby="fiscal-year-title" @cancel="busy && $event.preventDefault()">
     <h2 id="fiscal-year-title">{{ selected ? copy.removeFiscalYear : copy.addFiscalYear }}</h2>
-    <form class="production-form" :aria-busy="busy" @submit.prevent="save">
+    <form class="production-form" :inert="busy" :aria-busy="busy" @submit.prevent="save">
       <p v-if="failure === 'conflict'" role="alert">{{ selected ? copy.fiscalRemovalConflict : copy.fiscalYearConflict }}</p>
       <AdminRequestError v-else :code="failure" />
       <p v-if="selected">{{ selected.label }} · {{ fiscalRange(selected.periodStart) }}</p>
