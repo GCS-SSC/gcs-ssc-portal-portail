@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { usePreviewLanguage } from '~/domain/opportunityWorkspace'
 import SurveyRenderer from '../../../../shared/forms/components/SurveyRenderer.vue'
+import type { ApplicationPreviewOrigin } from '~/domain/opportunityNavigation'
 import type { ApplicationPreviewSource } from '~/domain/applicationPreview'
 import { applicationPreviewCopy } from '~/locales/applicationPreview'
 import { awardHint, fields, previewRevisions, useApplicationRehearsal } from '~/domain/applicationPreview'
 
-const props = defineProps<ApplicationPreviewSource & { fromOverview?: boolean }>()
+const props = defineProps<ApplicationPreviewSource & { origin: ApplicationPreviewOrigin }>()
 const emit = defineEmits<{ close: [] }>()
 const language = usePreviewLanguage()
 const copy = computed(() => applicationPreviewCopy[language.value])
@@ -109,7 +110,7 @@ async function move(action: () => boolean | void) {
       <gcds-button v-if="!denied && (index < 2 || current)" type="submit" :lang="language">{{ copy.next }}</gcds-button>
       <gcds-button v-if="index || denied" type="button" :lang="language" button-role="secondary" @gcdsClick="move(back)">{{ denied ? copy.change : copy.back }}</gcds-button>
       <gcds-button type="button" :lang="language" button-role="secondary" @gcdsClick="move(restart)">{{ copy.restart }}</gcds-button>
-      <gcds-button type="button" :lang="language" button-role="secondary" @gcdsClick="emit('close')">{{ fromOverview ? copy.closeOverview : copy.close }}</gcds-button>
+      <gcds-button type="button" :lang="language" button-role="secondary" @gcdsClick="emit('close')">{{ copy.close[origin] }}</gcds-button>
     </div>
   </form>
 </template>

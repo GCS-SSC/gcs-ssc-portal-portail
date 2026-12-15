@@ -6,6 +6,7 @@ import { displayRecordId } from 'portal-portail-record-ids'
 import { agencyBusinessPath, productionId, productionRevision } from '~/domain/production'
 import type { AgencyRecords, sharedOpportunity } from '~/domain/production'
 import { applicationSetup, type ApplicationSetup, type ApplicationSetupCommand } from '~/domain/applicationSetup'
+import type { ApplicationPreviewOrigin } from '~/domain/opportunityNavigation'
 import type { PauseTarget } from '~/domain/applicationBuilder'
 import { applicationDirty, committedQuestionnaire, questionnaireReady, applicationIntake, previewAvailable, resolveQuestionnaires, selectQuestionnaire, workingQuestionnaire } from '~/domain/applicationBuilder'
 import { useOpportunityClock } from '../../../../shared/useOpportunityClock'
@@ -25,7 +26,7 @@ const props = defineProps<{
   records: AgencyRecords
   setup: ApplicationSetup
   preview: boolean
-  fromOverview: boolean
+  previewOrigin: ApplicationPreviewOrigin
 }>()
 const emit = defineEmits<{
   refresh: []
@@ -105,7 +106,7 @@ const status = computed(() => {
   return c.value[state]
 })
 function closePreview() {
-  emit('navigate', props.fromOverview ? 'overview' : 'application')
+  emit('navigate', props.previewOrigin, props.previewOrigin === 'listing' ? 'preview' : undefined)
 }
 const organizationNames = computed(() => {
   const directory = props.records.organizations
@@ -237,10 +238,10 @@ function isChecked(event: Event) {
   <div :inert="busy" :aria-busy="busy" :class="{ outline: panel === 'builder' && !preview }">
     <template v-if="preview">
       <AdminApplicationPreview v-if="complete" :opportunity="previewOpportunity" :application-revision="setup.revision"
-        :forms="forms" :from-overview="fromOverview" @close="closePreview" />
+        :forms="forms" :origin="previewOrigin" @close="closePreview" />
       <template v-else>
         <p>{{ c.ready }}</p>
-        <gcds-button :lang="locale" @gcdsClick="closePreview">{{ fromOverview ? p.closeOverview : c.back }}</gcds-button>
+        <gcds-button :lang="locale" @gcdsClick="closePreview">{{ previewOrigin === 'application' ? c.back : p.close[previewOrigin] }}</gcds-button>
       </template>
     </template>
     <template v-else-if="recovery && editable">

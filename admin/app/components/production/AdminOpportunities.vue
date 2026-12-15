@@ -9,7 +9,7 @@ import type { AgencyRecords } from '~/domain/production'
 import { applicationSetup } from '~/domain/applicationSetup'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
 import { opportunitySummaryWrite, referenceUsed } from '~/domain/opportunitySummary'
-import { opportunityPath, opportunitySelection } from '~/domain/opportunityNavigation'
+import { applicationPreviewOrigin, opportunityPath, opportunitySelection } from '~/domain/opportunityNavigation'
 import type { OpportunitySection } from '~/domain/opportunityNavigation'
 import { opportunityIdentity } from '../../../../shared/opportunitySetup'
 import { fundingCopy } from '~/locales/funding'
@@ -126,8 +126,6 @@ function navigate(view: OpportunitySection, task?: string) {
   if (!current.value) return
   if (section.value === 'listing' && selection.value.tab === 'audience' && view === 'listing' && !task) view = 'overview'
   if (route.query.returnTo === 'application' && section.value === 'listing' && (view === 'overview' || (view === 'listing' && !task))) view = 'application'
-  if (route.query.returnTo === 'listing' && section.value === 'preview' && view === 'application')
-    return router.push(destination(current.value.id, 'listing', 'preview'))
   if (route.query.returnTo === 'destination' && section.value === 'application' && view === 'listing' && !task) task = 'destination'
   return router.push(destination(current.value.id, view, task))
 }
@@ -197,6 +195,10 @@ watch([current, section], async ([item, view], [old, last]) => {
   if (old?.id === item.id && view === 'overview') {
     const tab = activeOverviewTab()
     if (tab) return tab.focus()
+  }
+  if (old?.id === item.id && last === 'preview' && view === 'listing' && selection.value.task === 'preview') {
+    const apply = document.getElementById('listing-apply')
+    if (apply) return requestAnimationFrame(() => apply.shadowRoot?.querySelector('button')?.focus())
   }
   const heading = document.querySelector<HTMLElement>('gcds-heading[tag="h1"]')
   heading?.setAttribute('tabindex', '-1')
@@ -290,7 +292,7 @@ async function save() {
       @edit="open(child.opportunity.id, $event)" @navigate="navigate" @review="reviewAudience" />
     <AdminOpportunityListing v-if="section === 'listing'" v-bind="child" :task="selection.task" @refresh="load" @navigate="navigate" />
     <AdminOpportunityApplication v-if="section === 'application' || section === 'preview'" v-bind="child"
-      :preview="section === 'preview'" :from-overview="route.query.returnTo === 'overview'" @refresh="load" @navigate="navigate" />
+      :preview="section === 'preview'" :preview-origin="applicationPreviewOrigin(route.query)" @refresh="load" @navigate="navigate" />
     <AdminOpportunityAudience v-if="section === 'publish'" v-bind="child" review :initial-choice="reviewOrganization"
       @published="confirmed = $event" @refresh="load" @navigate="navigate" />
     <AdminOpportunityReports v-if="section === 'submissions'" v-bind="child" detail @navigate="navigate" />

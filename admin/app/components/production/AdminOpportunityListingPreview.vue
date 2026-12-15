@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePreviewLanguage } from '~/domain/opportunityWorkspace'
-import type { ListingTaskKey } from '../../../../shared/opportunitySetup'
+import { listingPreviewTabs } from '~/domain/opportunityNavigation'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
 import type { AgencyRecords } from '~/domain/production'
 import { listingValue } from '~/domain/opportunityListing'
@@ -14,12 +14,7 @@ const { locale } = useLocale()
 const route = useRoute()
 const language = usePreviewLanguage()
 const copy = computed(() => listingCopy[language.value])
-const sections: ListingTaskKey[][] = [
-  ['summary', 'description', 'funder', 'totalCents', 'minimumCents', 'maximumCents'],
-  ['eligibility', 'applicants', 'regions'], ['objectives'], ['opensAt', 'closesAt', 'relevantDates'],
-  ['instructions', 'destination'], ['support'],
-]
-const tabs = computed(() => sections.map((fields, index) => ({
+const tabs = computed(() => listingPreviewTabs.map((fields, index) => ({
   id: String(index), label: copy.value.tabs[index] ?? '', fields,
   to: { query: { ...route.query, listingTab: String(index) } },
 })))
@@ -44,7 +39,7 @@ const facts = computed(() => {
       <div>
         <p>{{ listingValue(opportunity, 'summary', language) ?? copy.missing }}</p>
         <p v-for="date in (['opensAt', 'closesAt'] as const)" :key="date"><strong>{{ copy[date] }}</strong> {{ listingValue(opportunity, date, language) ?? copy.missing }}</p>
-        <gcds-button v-if="setup.forms.length" :lang="language" @gcdsClick="emit('apply')">{{ copy.apply }}</gcds-button>
+        <gcds-button v-if="setup.forms.length" id="listing-apply" :lang="language" @gcdsClick="emit('apply')">{{ copy.apply }}</gcds-button>
         <p v-else>{{ copy.destination }} · {{ copy.missing }}</p>
       </div>
       <aside>

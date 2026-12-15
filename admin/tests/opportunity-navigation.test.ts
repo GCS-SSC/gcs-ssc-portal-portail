@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { parseQuery } from 'vue-router'
 import { routeRecordId } from 'portal-portail-record-ids'
-import { opportunityPath, opportunitySelection } from '../app/domain/opportunityNavigation'
+import { applicationPreviewOrigin, opportunityPath, opportunitySelection } from '../app/domain/opportunityNavigation'
 import { browserPathFor } from '../app/locales/common'
 
 const agency = routeRecordId('agency', '12')
@@ -76,4 +77,37 @@ test('report paging and receipt identity are independent of catalogue filters an
   const french = browserPathFor('/en/opportunities?' + new URLSearchParams(detail), 'fr')
   expect(new URLSearchParams(french.split('?')[1]).get('stream')).toBe(stream)
   expect(browserPathFor('/en/opportunities?section=submissions&submission=34', 'fr')).toContain('submission=34')
+})
+
+test('listing rehearsal restores the selected preview tab and its own return without leaking preview state', () => {
+  const filters = { agency, q: 'libraries & schools', stream: ['one', 'two'], page: '3', sort: 'name' }
+  const listing = { ...filters, opportunity, section: 'listing', task: 'preview' }
+  for (const origin of ['review', 'listing']) {
+    const preview = origin === 'review' ? { ...listing, returnTo: 'review' } : listing
+    for (const listingTab of ['0', '1', '2', '3', '4', '5']) {
+      const path = opportunityPath({ ...preview, listingTab }, '25', 'preview')
+      const rehearsal = parseQuery(browserPathFor(path, 'fr').split('?')[1] ?? '')
+      expect(rehearsal).toEqual({ ...filters, opportunity, section: 'preview', returnTo: origin, listingTab })
+      expect(applicationPreviewOrigin(rehearsal)).toBe('listing')
+      const restored = opportunityPath(rehearsal, '25', 'listing', 'preview')
+      expect(parseQuery(restored.split('?')[1] ?? '')).toEqual({ ...preview, listingTab })
+      expect(opportunityPath(rehearsal)).toBe(opportunityPath(filters))
+      expect(opportunityPath(rehearsal, '25', 'listing', 'review')).toBe(opportunityPath(filters, '25', 'listing', 'review'))
+    }
+  }
+})
+
+test('ignore malformed or unrelated listing preview state', () => {
+  const listing = { agency, opportunity, section: 'listing', task: 'preview' }
+  for (const listingTab of [null, '04', '6', ['1', '4']]) {
+    expect(opportunityPath({ ...listing, listingTab }, '25', 'preview')).not.toContain('listingTab')
+  }
+  const preview = { ...listing, listingTab: '4', returnTo: 'review' }
+  expect(applicationPreviewOrigin(preview)).toBe('application')
+  expect(applicationPreviewOrigin({ section: 'preview', returnTo: 'overview' })).toBe('overview')
+  expect(applicationPreviewOrigin({ section: 'preview', returnTo: ['review', 'listing'] })).toBe('application')
+  expect(opportunityPath(preview, '26', 'preview')).toBe(opportunityPath({ agency }, '26', 'preview'))
+  expect(opportunityPath({ ...preview, section: 'application' }, '25', 'preview')).toBe(opportunityPath({ agency }, '25', 'preview'))
+  expect(opportunityPath({ ...preview, section: 'preview', returnTo: ['review', 'listing'] }, '25', 'listing', 'preview'))
+    .toBe(opportunityPath({ agency }, '25', 'listing', 'preview'))
 })

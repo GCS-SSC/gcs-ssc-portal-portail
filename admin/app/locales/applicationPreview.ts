@@ -10,7 +10,8 @@ export const applicationPreviewCopy = {
     metadata: 'Only file details are retained. File contents are not uploaded.',
     next: 'Continue', back: 'Back', change: 'Change answer', end: 'End of application', review: 'Review your answers', restart: 'Restart preview',
     applicationRevision: 'Application revision', listingRevision: 'Listing revision',
-    close: 'Return to application builder', closeOverview: 'Back to Application', revision: 'Revision', hint: 'Preview only. Test answers are never saved or submitted.',
+    close: { application: 'Return to application builder', overview: 'Back to Application', listing: 'Return to listing preview' },
+    revision: 'Revision', hint: 'Preview only. Test answers are never saved or submitted.',
   },
   fr: {
     language: 'Langue de l’aperçu',
@@ -23,6 +24,7 @@ export const applicationPreviewCopy = {
     metadata: 'Seuls les renseignements sur les fichiers sont conservés. Leur contenu n’est pas téléversé.',
     next: 'Continuer', back: 'Retour', change: 'Modifier la réponse', end: 'Fin de la demande', review: 'Vérifiez vos réponses', restart: 'Recommencer l’aperçu',
     applicationRevision: 'Révision de la demande', listingRevision: 'Révision de l’annonce',
-    close: 'Retour à la création de la demande', closeOverview: 'Retour à l’onglet Demande', revision: 'Révision', hint: 'Aperçu seulement. Les réponses d’essai ne sont jamais enregistrées ni envoyées.',
+    close: { application: 'Retour à la création de la demande', overview: 'Retour à l’onglet Demande', listing: 'Retour à l’aperçu de l’annonce' },
+    revision: 'Révision', hint: 'Aperçu seulement. Les réponses d’essai ne sont jamais enregistrées ni envoyées.',
   },
 }
