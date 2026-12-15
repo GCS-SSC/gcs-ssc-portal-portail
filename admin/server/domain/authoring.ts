@@ -32,6 +32,7 @@ const manualContext = z.strictObject({ expectedRevision: sequence, context })
   .refine(({ context }) => context.kind === 'agreement', 'Configure opportunities in the agency catalogue')
 const formRequest = z.strictObject({ expectedRevision: sequence, definition: designerSurveySchema })
 const publishRequest = z.strictObject({
+  expectedHead: id.nullable().optional(),
   applicationRevision: revision.optional(),
   publicationId: id, organizationId: id, contextId: id, contextRevision: revision,
   bundles: z.array(z.strictObject({ subject: subject.extract(['agreement', 'application']), forms: z.array(formPin).min(1).max(12) })).max(2),
@@ -40,8 +41,10 @@ const publishRequest = z.strictObject({
     cadence: z.enum(['monthly', 'quarterly']),
     questions: z.array(formPin.extend({ beforeAmounts: z.boolean().optional() })).max(11),
   })).max(2).optional(),
-}).refine(value => new Set(value.bundles.map(bundle => bundle.subject)).size === value.bundles.length,
-  'Publish at most one bundle per subject')
+}).refine(({ bundles, expectedHead }) => bundles.some(bundle => bundle.subject === 'application')
+  ? expectedHead === undefined : expectedHead !== undefined, { path: ['expectedHead'], message: 'Review the current agreement publication' })
+  .refine(value => new Set(value.bundles.map(bundle => bundle.subject)).size === value.bundles.length,
+    'Publish at most one bundle per subject')
   .refine(value => value.bundles.every(bundle => new Set(bundle.forms.map(form => form.formId)).size === bundle.forms.length),
     'Form IDs must be unique within each bundle')
   .refine(({ financialWorkflows = [] }) => new Set(financialWorkflows.map(item => item.subject)).size === financialWorkflows.length
@@ -235,15 +238,25 @@ export const createPublication = defineEventHandler(async event => {
     if (!source || source.revision !== input.contextRevision) fail(409, 'Context revision changed')
     const workflows = input.financialWorkflows ?? []
     if (input.bundles.some(bundle => (bundle.subject === 'application') !== (source.context.kind === 'opportunity'))
-      || (workflows.length && source.context.kind !== 'agreement') || (!input.bundles.length && !workflows.length))
+      || (workflows.length && source.context.kind !== 'agreement'))
       fail(400, 'Publication must match the selected context')
+    const head = source.context.kind === 'agreement' ? await publicationHead(db, agencyId, input) : undefined
     if (source.context.kind === 'opportunity') {
       const { setup } = await applicationHead(admin, agencyId, contextId)
       if (!listingComplete(source.context, true) || !releaseMatches(setup, {
         revision: input.applicationRevision, forms: input.bundles[0]?.forms ?? [],
         eligibility: source.context.information?.eligibility,
       })) fail(409, 'Review the listing and published application')
-    } else if (input.applicationRevision !== undefined) fail(400, 'Unexpected application revision')
+    } else {
+      if (input.applicationRevision !== undefined) fail(400, 'Unexpected application revision')
+      if (input.expectedHead !== (head?.publicationId ?? null)) fail(409, 'Agreement publication changed')
+    }
+    const distributed = head?.bundles.find(bundle => bundle.subject === 'agreement')?.forms.filter(form => form.otherForm) ?? []
+    if (!input.bundles.length && !workflows.length && !distributed.length)
+      fail(400, 'A publication requires at least one form or financial workflow')
+    const ordinary = input.bundles.find(bundle => bundle.subject === 'agreement')
+    if (ordinary?.forms.some(pin => distributed.some(form => form.formId === pin.formId)))
+      fail(422, 'An Other form cannot also be an ordinary agreement form')
     const application = source.context.kind === 'opportunity'
     async function questionnaire(pin: z.infer<typeof formPin>) {
       const form = (await db.query<{ definition: unknown }>(
@@ -303,17 +316,10 @@ export const createPublication = defineEventHandler(async event => {
         bundles.push({ subject: workflow.subject, forms })
       }
     }
-    if (source.context.kind === 'agreement') {
-      const head = await publicationHead(db, agencyId, input)
-      const distributed = head?.bundles.find(bundle => bundle.subject === 'agreement')?.forms.filter(form => form.otherForm) ?? []
+    if (distributed.length) {
       const agreement = bundles.find(bundle => bundle.subject === 'agreement')
-      const retained = distributed.filter(form => !agreement?.forms.some(pin => pin.formId === form.formId))
-      if (agreement) {
-        agreement.forms = [...agreement.forms.map(form => {
-          const prior = distributed.find(item => item.formId === form.formId)
-          return prior ? { ...form, otherForm: prior.otherForm } : form
-        }), ...retained]
-      } else if (retained.length) bundles.push({ subject: 'agreement', forms: retained })
+      if (agreement) agreement.forms.push(...distributed)
+      else bundles.push({ subject: 'agreement', forms: distributed })
     }
     const record = publication.parse({
       formatVersion: 1, agencyId, publicationId: input.publicationId, contextRevision: input.contextRevision,

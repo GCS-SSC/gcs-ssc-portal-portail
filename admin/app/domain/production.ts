@@ -80,23 +80,42 @@ export const publicationStatus = z.object({
 })
 export type PublicationSubject = z.infer<typeof publicationSubject>
 export type PublicationStatus = z.infer<typeof publicationStatus>
-export type PublicationCommand = {
-  applicationRevision?: number
+type PublicationTarget = {
   publicationId: string; contextId: string; organizationId: string; contextRevision: number
-  bundles: { subject: 'agreement' | 'application'; forms: Pick<FormRevision, 'formId' | 'revision'>[] }[]
+}
+type PublicationBundle<Subject extends 'agreement' | 'application'> = {
+  subject: Subject; forms: Pick<FormRevision, 'formId' | 'revision'>[]
+}
+export type AgreementPublicationCommand = PublicationTarget & {
+  expectedHead: string | null
+  bundles: PublicationBundle<'agreement'>[]
   financialWorkflows?: {
     subject: 'claim' | 'forecast'; fiscalYearId: string; cadence: 'monthly' | 'quarterly'
     questions: (Pick<FormRevision, 'formId' | 'revision'> & { beforeAmounts?: boolean })[]
   }[]
 }
 
+export type OpportunityPublicationCommand = PublicationTarget & {
+  applicationRevision: number
+  bundles: PublicationBundle<'application'>[]
+}
+
+export const otherFormCategory = z.object({ id: productionId, title: bilingualName })
+const publishedForm = formRevision.extend({
+  otherForm: z.object({ maxRuns: productionRevision.nullable(), category: otherFormCategory.optional() }).optional(),
+})
 export const publicationEntry = z.object({
   publicationId: productionId, sequence: productionRevision, publishedAt: z.iso.datetime({ offset: true }),
   payload: z.object({
-    context: z.object({ opensAt: z.iso.datetime(), closesAt: z.iso.datetime() }),
+    context: z.object({
+      opensAt: z.iso.datetime(), closesAt: z.iso.datetime(),
+      financial: z.array(z.object({
+        fiscalYearId: productionId, balance: z.object({ periodStart: financialConfigSchema.shape.periodStart, currency: financialConfigSchema.shape.currency }),
+      })).optional(),
+    }),
     intakePaused: z.boolean().optional(), applicationRevision: productionRevision.optional(),
     contextId: productionId, organizationId: productionId, retired: z.boolean().optional(), contextRevision: productionRevision,
-    bundles: z.array(z.object({ subject: publicationSubject, forms: z.array(formRevision) })),
+    bundles: z.array(z.object({ subject: publicationSubject, forms: z.array(publishedForm) })),
   }),
 })
 export type PublicationEntry = z.infer<typeof publicationEntry>
@@ -122,5 +141,3 @@ export const agencyRecords = z.object({
   publications: z.array(publicationEntry),
 })
 export type AgencyRecords = z.infer<typeof agencyRecords>
-
-export const otherFormCategory = z.object({ id: productionId, title: bilingualName })

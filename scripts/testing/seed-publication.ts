@@ -37,7 +37,7 @@ export async function seedPublication(db: SeedDatabase, { agencyId, publicationI
     bundles: pins,
   }
   const request = {
-    ...(context.kind === 'opportunity' && { applicationRevision: 1 }),
+    ...(context.kind === 'opportunity' ? { applicationRevision: 1 } : { expectedHead: null }),
     publicationId, organizationId, contextId, contextRevision: 1,
     bundles: bundles.map(({ subject, forms }) => ({ subject, forms: forms.map(({ formId, revision }) => ({ formId, revision })) })),
   }

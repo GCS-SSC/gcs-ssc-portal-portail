@@ -99,7 +99,7 @@ function formSaved(saved: FormRevision) {
           <AdminRequestError :code="createFormAction.failure.value" />
           <AdminPublishForms v-if="writable" :key="recordKey(record)"
             :agency-id="agency.id" :record="record" :forms="records.forms" :organizations="records.organizations"
-            :publications="publications" @published="reload" />
+            :publications="publications" :ready="!busy && !failure" @refresh="reload" />
           <AdminPublicationHistory v-if="publications.length" :key="recordKey(record)"
             :entries="publications" :organizations="records.organizations" />
         </template>

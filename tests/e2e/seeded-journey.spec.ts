@@ -48,8 +48,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await expect(page).toHaveURL(url => ['agency', 'context'].every(key =>
     /^[GX]-[ACDEFHJKMNPQRTUVWXY34679]{4}$/.test(url.searchParams.get(key) ?? '')))
   await page.locator('gcds-select #publication-organization').selectOption('1305')
-  await page.locator('gcds-select #publication-form').selectOption('1308')
-  await page.getByRole('button', { name: 'Add form revision', exact: true }).click()
+  await expect(page.locator('form.production-form ol')).toContainText('Project progress report · Revision 1')
   const publish = page.getByRole('button', { name: 'Publish bundle', exact: true })
   await publish.click()
   const dialog = page.getByRole('dialog', { name: 'Publish these form revisions?' })
@@ -58,9 +57,9 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   await expect(dialog).toBeHidden()
   await expect(publish).toBeFocused()
   const endpoint = adminOrigin + '/v1/business/agencies/1301/publications'
-  const attempts: string[] = []
+  const attempts: { publicationId: string; expectedHead: string }[] = []
   await page.route(endpoint, async route => {
-    attempts.push(route.request().postDataJSON().publicationId)
+    attempts.push(route.request().postDataJSON())
     if (attempts.length === 2) expect((await route.fetch()).ok()).toBe(true)
     await route.fulfill({ status: 503, json: {} })
   }, { times: 2 })
@@ -75,10 +74,32 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
   const check = page.getByRole('button', { name: 'Check publication', exact: true })
   await expect(check).toBeEnabled()
   expect(attempts).toHaveLength(2)
-  expect(attempts[1]).toBe(attempts[0])
+  expect(attempts[0]?.expectedHead).toEqual(expect.any(String))
+  expect(attempts[1]).toEqual(attempts[0])
+  const refresh = Promise.withResolvers<void>()
+  const next = page.getByRole('button', { name: 'Prepare another publication', exact: true })
+  await page.route(url => url.pathname === '/v1/business/agencies/1301' && url.searchParams.get('context') === '1304', async route => {
+    await refresh.promise
+    await route.fulfill({ status: 503, json: {} })
+  }, { times: 1 })
   await check.press('Enter')
   await expect(page.getByText('Published in Portal.', { exact: true })).toBeVisible()
   await expect(retry).toHaveCount(0)
+  try {
+    await expect(next).toBeDisabled()
+  } finally {
+    refresh.resolve()
+  }
+  const reload = page.getByRole('button', { name: 'Reload records', exact: true })
+  await expect(reload).toBeVisible()
+  await expect(next).toBeDisabled()
+  await reload.press('Enter')
+  await expect(next).toBeEnabled()
+  await next.press('Enter')
+  expect(attempts).toHaveLength(2)
+  await expect(page.locator('gcds-select #publication-organization')).toHaveValue('')
+  await expect(page.locator('form.production-form ol')).toHaveCount(0)
+  await expect(publish).toBeDisabled()
 
   const portal = await browser.newPage()
   try {
@@ -88,7 +109,7 @@ test('Admin cancels and confirms publication of an exact revision', async ({ pag
       '/v1/business/organizations/1305/agreements/1304/subjects/agreement/publication')
     expect(response.ok()).toBe(true)
     const publication = await response.json()
-    expect(publication.publicationId).toBe(attempts[0])
+    expect(publication.publicationId).toBe(attempts[0]?.publicationId)
     expect(publication.bundles[0].forms[0]).toMatchObject({ formId: '1308', revision: 1 })
   } finally {
     await portal.close()

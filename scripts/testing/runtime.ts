@@ -356,9 +356,16 @@ try {
 }
 await staff.request(staffFormPath, { method: 'PUT', body: { expectedRevision: 1, definition }, status: 403 })
 const publicationCommand = {
+  expectedHead: null,
   publicationId, organizationId: organization.id, contextId, contextRevision: 1,
   bundles: [{ subject: 'agreement', forms: [{ formId, revision: 1 }] }]
 }
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 400, body: {
+  ...publicationCommand, expectedHead: undefined,
+} })
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 400, body: {
+  ...publicationCommand, bundles: [],
+} })
 const directory = await admin.request(agencyPath + '?context=' + contextId)
 assert.ok(directory.organizations.some((row: { id: string; name: string }) => row.id === organization.id && row.name === organization.name))
 assert.equal(directory.links, undefined)
@@ -375,6 +382,9 @@ assert.ok(publicationRequestId)
 assert.equal(published.status, 'published')
 const retry = await admin.request(agencyPath + '/publications', { method: 'POST', body: publicationCommand })
 assert.equal(retry.sequence, published.sequence)
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 409, body: {
+  ...publicationCommand, publicationId: publicationId + '-competing-first',
+} })
 await admin.request(agencyPath + '/publications', { method: 'POST', status: 409, body: {
   ...publicationCommand, contextRevision: 2
 } })
@@ -495,15 +505,25 @@ const forecastPath = subjectPath.replace(/agreement$/, 'forecast')
 const forecastPublicationId = publicationId + '-forecast'
 const forecastWorkflow = { subject: 'forecast', fiscalYearId: budgetYear.fiscalYearId, cadence: 'quarterly', questions: [] }
 const forecastPublication = {
-  ...publicationCommand, publicationId: forecastPublicationId,
+  ...publicationCommand, publicationId: forecastPublicationId, expectedHead: publicationId,
   financialWorkflows: [forecastWorkflow]
 }
 await admin.request(agencyPath + '/publications', { method: 'POST', status: 422, body: {
   ...forecastPublication, publicationId: forecastPublicationId + '-invalid',
   financialWorkflows: [{ ...forecastWorkflow, fiscalYearId: '999' }]
 } })
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 400, body: {
+  ...forecastPublication, expectedHead: undefined, bundles: [],
+} })
 const forecastPublished = await admin.request(agencyPath + '/publications', { method: 'POST', body: forecastPublication })
 assert.equal(forecastPublished.status, 'published')
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 409, body: {
+  ...forecastPublication, publicationId: forecastPublicationId + '-stale',
+} })
+assert.deepEqual(await admin.request(agencyPath + '/publications', { method: 'POST', body: publicationCommand }), published)
+await admin.request(agencyPath + '/publications', { method: 'POST', status: 409, body: {
+  ...publicationCommand, expectedHead: forecastPublicationId,
+} })
 assert.ok(BigInt(forecastPublished.sequence) > BigInt(published.sequence))
 assert.deepEqual(await admin.request(agencyPath + '/publications/' + publicationId), published)
 assert.equal((await applicant.request(subjectPath + '/publication')).publicationId, forecastPublicationId)
@@ -528,7 +548,7 @@ await admin.request(agencyPath + '/contexts/' + contextId, { method: 'PUT', body
 } })
 const refreshedId = forecastPublicationId + '-balance'
 await admin.request(agencyPath + '/publications', { method: 'POST', body: {
-  ...forecastPublication, publicationId: refreshedId, contextRevision: 2,
+  ...forecastPublication, publicationId: refreshedId, expectedHead: forecastPublicationId, contextRevision: 2,
 } })
 assert.equal((await applicant.request(forecastPath + '/publication')).contextRevision, 2)
 await applicant.request(submissionPath(forecast.id, { subject: 'forecast' }), { method: 'POST', status: 409, body: {
@@ -650,7 +670,7 @@ assert.deepEqual(withdrawnForecast.status, reviewStatus)
 const claimForm = 'agreement-claim'
 const claimPublicationId = publicationId + '-claim'
 await admin.request(agencyPath + '/publications', { method: 'POST', body: {
-  ...forecastPublication, publicationId: claimPublicationId, contextRevision: 2,
+  ...forecastPublication, publicationId: claimPublicationId, expectedHead: refreshedId, contextRevision: 2,
   financialWorkflows: [forecastWorkflow, { subject: 'claim', fiscalYearId: budgetYear.fiscalYearId, cadence: 'monthly', questions: [{ formId, revision: 1 }] }]
 } })
 await owner.request(organizationPath + '/grants', { method: 'PUT', body: {
@@ -821,6 +841,7 @@ for (const changes of [
 ]) {
   await admin.request(publicationsPath, { method: 'POST', status: 409, body: { ...listingCommand, ...changes } })
 }
+await admin.request(publicationsPath, { method: 'POST', status: 400, body: { ...listingCommand, expectedHead: null } })
 const listing = await admin.request(publicationsPath, { method: 'POST', body: listingCommand })
 assert.deepEqual(await admin.request(publicationsPath, { method: 'POST', body: listingCommand }), listing)
 await applicant.request(opportunityPath + '/publication', { status: 403 })
@@ -1318,6 +1339,23 @@ for (const [target, targetForm, publishedCount] of [
     ...selection, commandId: 'publish-' + targetForm, reviewToken,
   } }), { published: publishedCount })
 }
+
+const reviewedRecord = await admin.request(agencyPath + '?context=' + contextId)
+const distributedHead = reviewedRecord.publications[0]
+const reviewedAgreement = {
+  ...forecastPublication, publicationId: publicationId + '-retained', expectedHead: distributedHead.publicationId,
+  contextRevision: reviewedRecord.selectedContext.revision,
+}
+await admin.request(publicationsPath, { method: 'POST', status: 422, body: {
+  ...reviewedAgreement, bundles: [{ subject: 'agreement', forms: [publishOtherForm.form] }],
+} })
+assert.equal((await admin.request(agencyPath + '?context=' + contextId)).publications[0].publicationId, distributedHead.publicationId)
+await admin.request(publicationsPath, { method: 'POST', body: reviewedAgreement })
+const retainedHead = (await admin.request(agencyPath + '?context=' + contextId)).publications[0]
+assert.equal(retainedHead.publicationId, reviewedAgreement.publicationId)
+const agreementPins = (entry: { payload: { bundles: { subject: string; forms: unknown[] }[] } }) =>
+  entry.payload.bundles.find(bundle => bundle.subject === 'agreement')?.forms
+assert.deepEqual(agreementPins(retainedHead), agreementPins(distributedHead))
 
 const agreementCatalogue = '/v1/business/organizations/' + organization.id + '/agreements'
 const listOtherFormIds = async () => {

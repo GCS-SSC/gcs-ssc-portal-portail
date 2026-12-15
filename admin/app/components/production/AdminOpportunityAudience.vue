@@ -8,7 +8,7 @@ import type { ApplicationSetup } from '~/domain/applicationSetup'
 import type { OpportunitySection } from '~/domain/opportunityNavigation'
 import { applicationDestination, applicationReady, audienceStatus, currentPublication, reviewedPublication } from '~/domain/opportunityAudience'
 import { agencyBusinessPath, currentPublications, publicationStatus } from '~/domain/production'
-import type { AgencyRecords, PublicationCommand, sharedOpportunity } from '~/domain/production'
+import type { AgencyRecords, OpportunityPublicationCommand, sharedOpportunity } from '~/domain/production'
 import { audienceCopy } from '~/locales/opportunityAudience'
 import { listingCopy } from '~/locales/opportunityListing'
 import { productionCopy } from '~/locales/production'
@@ -36,7 +36,7 @@ const now = useOpportunityClock(() => props.records.publications.map(entry => en
 const scheduled = computed(() => props.opportunity.context.opensAt && props.opportunity.context.closesAt)
 const identity = computed(() => props.agencyId + '/' + props.opportunity.id)
 const choice = ref(props.initialChoice ?? '')
-const attempt = shallowRef<PublicationCommand>()
+const attempt = shallowRef<OpportunityPublicationCommand>()
 const feedback = useTemplateRef<HTMLElement>('feedback')
 let generation = 0
 onBeforeUnmount(() => { generation++ })

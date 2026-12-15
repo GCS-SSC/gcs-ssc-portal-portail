@@ -2,7 +2,7 @@ import { routeRecordId } from 'portal-portail-record-ids'
 import type { z } from 'zod'
 import { listingComplete } from '../../../shared/opportunitySetup'
 import type { ApplicationSetup } from './applicationSetup'
-import type { PublicationCommand, PublicationEntry, sharedOpportunity } from './production'
+import type { OpportunityPublicationCommand, PublicationEntry, sharedOpportunity } from './production'
 
 type Opportunity = z.infer<typeof sharedOpportunity>
 
@@ -32,7 +32,7 @@ export function reviewedPublication(opportunity: Opportunity, setup: Application
     organizationId, contextId: opportunity.id, contextRevision: opportunity.revision,
     applicationRevision: setup.revision,
     bundles: [{ subject: 'application', forms: setup.forms.map(({ formId, revision }) => ({ formId, revision })) }],
-  } satisfies Omit<PublicationCommand, 'publicationId'>
+  } satisfies Omit<OpportunityPublicationCommand, 'publicationId'>
 }
 
 export function applicationDestination(agency: string, opportunity: string, organization: string, locale: 'en' | 'fr') {
