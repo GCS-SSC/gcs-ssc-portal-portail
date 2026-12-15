@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { displayRecordId, routeRecordId } from 'portal-portail-record-ids'
+import { Pool } from 'pg'
 import { z } from 'zod'
+import { withRejectedPauseCommit } from '../../scripts/testing/pause-commit'
+import { portalLayoutFixture } from '../../scripts/testing/portal-layout-fixture'
 import { publishedOpportunity } from './helpers/opportunity-operations'
 import { overviewTab } from './helpers/admin-opportunity'
 import { pageUrl } from './helpers/page-url'
@@ -172,3 +175,142 @@ test('PB-3–4 • cancelling preserves intake and pausing protects the draft an
     await applicant.close()
   }
 })
+
+for (const language of ['en', 'fr'] as const) {
+  test('P5 • retry a committed pause with a second active recipient • ' + language, async ({ page, browser }) => {
+    const connectionString = process.env.ADMIN_MIGRATION_DATABASE_URL
+    if (!connectionString || new URL(connectionString).pathname !== '/gcs_admin_demo')
+      throw new Error('Requires the disposable PostgreSQL browser harness')
+    const fr = language === 'fr'
+    const unpublish = fr ? 'Dépublier pour modifier' : 'Unpublish to edit'
+    const retry = fr ? 'Réessayer de dépublier' : 'Retry unpublishing'
+    const confirm = fr ? 'Confirmer' : 'Confirm'
+    const publish = fr ? 'Confirmer et publier' : 'Confirm and publish'
+    const yes = fr ? 'Oui' : 'Yes'
+    const cancel = fr ? 'Annuler' : 'Cancel'
+    const active = fr ? 'Demandes acceptées' : 'Accepting applications'
+    const paused = fr ? 'Demandes suspendues' : 'Applications paused'
+    const recipient = 'Community Access Society'
+    const other = 'Portal Layout Workshop'
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const applicant = await browser.newPage()
+    const database = new Pool({ connectionString })
+    try {
+      const { overview, review, endpoint, id } = await publishedOpportunity(page, applicant)
+      page.on('console', event => {
+        if (event.type() !== 'error') return
+        if (event.location().url.endsWith('/opportunities/' + id + '/application') && event.text().includes('status of 500')) return
+        errors.push(event.text())
+      })
+      const submitted = await review('Workshops before pause')
+      const original = await submitted.submit()
+      const current = async () => (await applicant.request.get(endpoint + '/publication')).json()
+      const url = pageUrl(overview, language)
+      const publishButton = button(page, publish)
+      const organization = page.getByRole('combobox', { name: fr ? /Sélectionnez une organisation/ : /Select an organization/ })
+      const row = (name: string) => page.getByRole('article', { name, exact: true })
+      if (fr) await page.setViewportSize(narrow)
+      await page.goto(url + '&section=publish')
+      await organization.selectOption(portalLayoutFixture.organization)
+      await expect(publishButton).toBeEnabled()
+      await publishButton.press('Enter')
+      await expect(row(other)).toContainText(active)
+      await page.goto(url + '&section=application')
+      const dialog = page.getByRole('dialog')
+      const approve = async () => {
+        await expect(button(dialog, confirm)).toBeDisabled()
+        await dialog.getByRole('checkbox', { name: yes }).press('Space')
+        await expect(button(dialog, confirm)).toBeEnabled()
+        await button(dialog, confirm).press('Enter')
+      }
+      await button(page, unpublish + ' · ' + recipient).press('Enter')
+      await withRejectedPauseCommit(database, async () => {
+        const failed = page.waitForResponse(response => response.url().endsWith('/application') && response.request().method() === 'PUT')
+        await approve()
+        expect((await failed).status()).toBe(500)
+      })
+      const reload = button(page, fr ? 'Recharger la demande' : 'Reload application')
+      await expect(reload).toBeVisible()
+      const resume = button(page, retry + ' · ' + recipient)
+      if (fr) {
+        await expect(resume).toBeVisible()
+        await reload.press('Enter')
+        await expect(reload).toHaveCount(0)
+      } else {
+        await page.getByRole('link', { name: 'Back to opportunity overview' }).press('Enter')
+        await overviewTab(page, 'Audience and publication')
+        await expect(row(recipient)).toContainText(paused)
+        await expect(row(other)).toContainText(active)
+        await overviewTab(page, 'Application')
+        await button(page, 'Manage form').press('Enter')
+      }
+      await expect(resume).toBeVisible()
+      await page.route(url => url.pathname.endsWith('/agencies/1301') && url.searchParams.get('context') === id, async route => {
+        const response = await route.fetch()
+        const data = await response.json()
+        for (const item of data.organizations) if (item.id === portalLayoutFixture.organization) item.name = recipient
+        await route.fulfill({ response, json: data })
+      }, { times: 1 })
+      await page.reload()
+      const named = button(page, retry + ' · ' + recipient + ' · ' + displayRecordId('organization', '1305'))
+      await expect(named).toBeVisible()
+      await expect(button(page, unpublish + ' · ' + recipient + ' · ' + displayRecordId('organization', portalLayoutFixture.organization))).toBeVisible()
+      await named.press('Enter')
+      await expect(dialog).toContainText(displayRecordId('organization', '1305'))
+      await page.keyboard.press('Escape')
+      await expect(named).toBeFocused()
+      await page.reload()
+      await expect(resume).toBeVisible()
+      await expect(button(page, unpublish + ' · ' + other)).toBeVisible()
+      await expect(button(page, unpublish)).toHaveCount(0)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      for (const exit of [fr ? 'Non' : 'No', cancel, 'Escape']) {
+        await resume.press('Enter')
+        await expect(dialog.getByText(recipient)).toBeVisible()
+        await expect(dialog.getByText(fr ? /déjà suspendue/ : /already paused/)).toBeVisible()
+        await expect(button(dialog, confirm)).toBeDisabled()
+        await dialog.getByRole('checkbox', { name: yes }).press('Space')
+        if (exit === 'Escape') await page.keyboard.press('Escape')
+        else await button(dialog, exit).press('Enter')
+        await expect(resume).toBeFocused()
+      }
+      const interrupted = await current()
+      expect(interrupted).toMatchObject({ intakePaused: true, applicationRevision: 2 })
+      await page.goto(url + '&tab=audience')
+      await expect(row(recipient)).toContainText(paused)
+      await expect(row(other)).toContainText(active)
+      await row(recipient).getByRole('button', { name: /Community Access Society/ }).press('Enter')
+      await expect(organization).toHaveValue('1305')
+      await expect(publishButton).toHaveCount(0)
+      await organization.selectOption(portalLayoutFixture.organization)
+      await expect(publishButton).toBeEnabled()
+      await organization.selectOption('1305')
+      await expect(publishButton).toHaveCount(0)
+      await button(page, fr ? 'Gérer la demande' : 'Manage application').press('Enter')
+      await resume.press('Enter')
+      await approve()
+      const release = button(page, fr ? 'Vérifier la demande' : 'Review application')
+      await expect(release).toBeEnabled()
+      await expect(page.getByText(fr ? 'Demande enregistrée.' : 'Application saved.', { exact: true })).toBeVisible()
+      await expect(resume).toHaveCount(0)
+      expect(await current()).toEqual(interrupted)
+      await release.press('Enter')
+      await button(page, confirm).press('Enter')
+      await expect(button(page, unpublish)).toBeVisible()
+      expect(await current()).toEqual(interrupted)
+      await page.goto(url + '&tab=audience')
+      await row(recipient).getByRole('button', { name: /Community Access Society/ }).press('Enter')
+      await expect(publishButton).toBeEnabled()
+      await publishButton.press('Enter')
+      await expect(row(recipient)).toContainText(active)
+      await expect(row(other)).toContainText(active)
+      expect(await current()).toMatchObject({ intakePaused: false, applicationRevision: 4 })
+      expect(await submitted.submit()).toEqual(original)
+      expect(errors).toEqual([])
+    } finally {
+      await database.end()
+      await applicant.close()
+    }
+  })
+}

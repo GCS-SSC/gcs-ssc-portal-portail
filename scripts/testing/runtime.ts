@@ -6,6 +6,7 @@ import { displayRecordId } from 'portal-portail-record-ids'
 import { addFormField, designerSurveySchema, newActivityRow, newBudgetRow } from '@gcs-ssc-portal-portail/forms'
 import { nanoid } from 'nanoid'
 import { Pool } from 'pg'
+import { withRejectedPauseCommit } from './pause-commit'
 
 const adminOrigin = process.env.TEST_ADMIN_ORIGIN
 const portalOrigin = process.env.TEST_PORTAL_ORIGIN
@@ -1004,7 +1005,7 @@ const reopenedListing = { ...listingCommand, publicationId: applicationPublicati
 await admin.request(publicationsPath, { method: 'POST', status: 409, body: {
   ...reopenedListing, applicationRevision: release.revision,
 } })
-await admin.request(publicationsPath, { method: 'POST', body: reopenedListing })
+const resumed = await admin.request(publicationsPath, { method: 'POST', body: reopenedListing })
 await admin.request(applicationSetupPath, { method: 'PUT', status: 409, body: {
   ...pauseCommand, expectedRevision: reopened.revision, organizationId: outsideOrganization.id, publicationId: applicationPublicationId + '-alternate',
 } })
@@ -1150,23 +1151,9 @@ try {
     assert.deepEqual(resolved.bundles[0].forms[0].definition.title, formTitle)
   }
   assert.deepEqual(await pausedPublications(), [])
-  await adminStorage.query(`
-    CREATE FUNCTION business.reject_setup_commit() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-      RAISE EXCEPTION 'Simulated Admin commit failure';
-    END;
-    $$;
-    CREATE CONSTRAINT TRIGGER reject_setup_commit AFTER INSERT ON business.application_setups
-      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION business.reject_setup_commit();
-  `)
-  try {
+  await withRejectedPauseCommit(adminStorage, async () => {
     await admin.request(applicationSetupPath, { method: 'PUT', body: secondPauseCommand, status: 500 })
-  } finally {
-    await adminStorage.query(`
-      DROP TRIGGER reject_setup_commit ON business.application_setups;
-      DROP FUNCTION business.reject_setup_commit();
-    `)
-  }
+  })
 } finally {
   await adminStorage.end()
 }
@@ -1176,16 +1163,56 @@ const pausedListing = await applicant.request(opportunityPath + '/publication')
 assert.equal(pausedListing.intakePaused, true)
 const pauseHistory = [{ id: pausedListing.publicationId }]
 assert.deepEqual(await pausedPublications(), pauseHistory)
-const secondPause = await admin.request(applicationSetupPath, { method: 'PUT', body: secondPauseCommand })
+await applicant.request(applicationDrafts, { method: 'POST', body: {}, status: 409 })
+assert.deepEqual(await applicant.request(applicationSubmit, { method: 'POST', body: submitApplication }), applicationReceipt)
+assert.deepEqual(await admin.request(publicationsPath, { method: 'POST', body: reopenedListing }), resumed)
+const blocked = { ...reopenedListing, contextRevision: 2, publicationId: applicationPublicationId + '-blocked' }
+await admin.request(publicationsPath, { method: 'POST', body: blocked, status: 409 })
+await admin.request(publicationsPath + '/' + blocked.publicationId, { status: 404 })
+await admin.request(applicationSetupPath, { method: 'PUT', status: 409, body: {
+  ...secondPauseCommand, organizationId: undefined, publicationId: undefined,
+} })
+const otherListing = { ...reopenedListing, organizationId: outsideOrganization.id,
+  publicationId: applicationPublicationId + '-other-resume', contextRevision: 2 }
+await admin.request(publicationsPath, { method: 'POST', body: otherListing })
+await applicant.request('/v1/organizations/' + outsideOrganization.id + '/grants', { method: 'PUT', body: {
+  userId: applicantSession.user.id, agencyId, kind: 'opportunity', subject: 'application', role: 'manager',
+} })
+const otherListingPath = '/v1/business/organizations/' + outsideOrganization.id + '/opportunities/' + opportunityId + '/publication'
+const otherSnapshot = await applicant.request(otherListingPath)
+assert.equal(otherSnapshot.intakePaused, false)
+assert.equal(otherSnapshot.applicationRevision, reopened.revision)
+const afterFailure = await admin.request(agencyPath + '?context=' + opportunityId)
+const interrupted = afterFailure.publications.find((entry: { publicationId: string }) => entry.publicationId === pausedListing.publicationId)
+assert.equal(interrupted.pausedPublicationId, reopenedListing.publicationId)
+const retryPause = { ...secondPauseCommand, publicationId: interrupted.pausedPublicationId }
+await setStaffRole('viewer')
+await staff.request(applicationSetupPath, { method: 'PUT', body: retryPause, status: 403 })
+await setStaffRole(null)
+for (const changes of [
+  { expectedRevision: release.revision }, { contextRevision: 1 }, { publicationId: pausedListing.publicationId },
+  { organizationId: outsideOrganization.id }, { publicationId: otherListing.publicationId },
+]) {
+  await admin.request(applicationSetupPath, { method: 'PUT', body: { ...retryPause, ...changes }, status: 409 })
+}
+assert.deepEqual(await admin.request(applicationSetupPath), reopened)
+assert.deepEqual(await applicant.request(opportunityPath + '/publication'), pausedListing)
+const secondPause = await admin.request(applicationSetupPath, { method: 'PUT', body: retryPause })
+assert.deepEqual(await admin.request(applicationSetupPath, { method: 'PUT', body: retryPause }), secondPause)
 assert.equal(secondPause.revision, reopened.revision + 1)
 assert.equal(secondPause.published, false)
 assert.deepEqual(await admin.request(applicationSetupPath), secondPause)
 assert.deepEqual(await pausedPublications(), pauseHistory)
 assert.deepEqual(await applicant.request(opportunityPath + '/publication'), pausedListing)
 assert.deepEqual(await applicant.request(applicationSubmit, { method: 'POST', body: submitApplication }), applicationReceipt)
+assert.deepEqual(await applicant.request(otherListingPath), otherSnapshot)
+await admin.request(publicationsPath, { method: 'POST', body: blocked, status: 409 })
 const revisedRelease = await admin.request(applicationSetupPath, { method: 'PUT', body: {
   ...setupCommand, expectedRevision: secondPause.revision, contextRevision: 2, forms: [{ formId, revision: 2 }],
 } })
+assert.deepEqual(await applicant.request(opportunityPath + '/publication'), pausedListing)
+await applicant.request(applicationDrafts, { method: 'POST', body: {}, status: 409 })
+await admin.request(applicationSetupPath, { method: 'PUT', body: retryPause, status: 409 })
 const recoveryPublication = {
   applicationRevision: revisedRelease.revision,
   publicationId: recoveryPublicationId, organizationId: organization.id, contextId: opportunityId, contextRevision: 2,
@@ -1213,6 +1240,7 @@ assert.equal(recovered.status, 'published')
 assert.deepEqual(await admin.request(agencyPath + '/publications/' + recoveryPublicationId), recovered)
 const revisedOpportunity = await applicant.request(opportunityPath + '/publication')
 assert.equal(revisedOpportunity.intakePaused, false)
+assert.deepEqual(await applicant.request(otherListingPath), otherSnapshot)
 assert.equal(revisedOpportunity.publicationId, recoveryPublicationId)
 assert.equal(revisedOpportunity.bundles[0].forms[0].revision, 2)
 assert.deepEqual(revisedOpportunity.bundles[0].forms[0].definition.title, { en: 'Changed', fr: 'Modifié' })

@@ -28,15 +28,23 @@ test('empty sections survive working storage but cannot be released', () => {
   expect(questionnaireReady(definition)).toBe(true)
 })
 
-test('only the latest unpaused publication for this release can be selected', () => {
-  const records = { publications: [entry] }
+test('an interrupted pause targets the original publication even without its history or with another active recipient', () => {
+  const paused = { ...entry, sequence: 2, publicationId: 'pause-7', pausedPublicationId: '7',
+    payload: { ...entry.payload, intakePaused: true } }
+  const active = { ...entry, sequence: 3, publicationId: '8', payload: { ...entry.payload, organizationId: '5' } }
+  const { publications } = agencyRecords.parse({
+    contexts: [], selectedContext: null, hasMoreContexts: false, organizations: [], forms: [], publications: [paused, active],
+  })
   const now = Date.parse(entry.payload.context.opensAt)
-  const releasedPublications = (source: typeof records, id: string, revision: number) => applicationIntake(source, id, revision, now).publications
-  expect(releasedPublications(records, '6', 2)).toEqual([entry])
-  expect(releasedPublications(records, '6', 1)).toEqual([])
-  expect(releasedPublications(records, '8', 2)).toEqual([])
-  const paused = { ...entry, sequence: 2, payload: { ...entry.payload, intakePaused: true } }
-  expect(releasedPublications({ ...records, publications: [entry, paused] }, '6', 2)).toEqual([])
+  const retry = { organizationId: '4', publicationId: '7', retry: true }
+  expect(applicationIntake({ publications }, '6', 2, now)).toEqual({
+    status: 'accepting', unavailablePause: false, pauseTargets: [retry, { organizationId: '5', publicationId: '8', retry: false }],
+  })
+  expect(applicationIntake({ publications: [entry, paused] }, '6', 2, now).pauseTargets).toEqual([retry])
+  expect(applicationIntake({ publications }, '6', 3, now).pauseTargets).toEqual([])
+  expect(applicationIntake({ publications }, '8', 2, now).pauseTargets).toEqual([])
+  const retired = { ...paused, sequence: 4, payload: { ...paused.payload, retired: true } }
+  expect(applicationIntake({ publications: [retired, paused] }, '6', 2, now).pauseTargets).toEqual([])
 })
 
 test('application release checks every library question even after a valid question', () => {
@@ -115,7 +123,8 @@ test('the application tab distinguishes publication from availability for the se
     .toEqual(['scheduled', 'accepting', 'closed'])
   expect(applicationIntake(records, '6', 1, start).status).toBe('unpublished')
   const paused = { ...entry, sequence: 2, payload: { ...entry.payload, intakePaused: true } }
-  expect(applicationIntake({ ...records, publications: [entry, paused] }, '6', 2, start)).toEqual({ publications: [], status: 'paused' })
+  expect(applicationIntake({ ...records, publications: [entry, paused] }, '6', 2, start))
+    .toEqual({ pauseTargets: [], status: 'paused', unavailablePause: true })
   const open = { ...entry, payload: { ...entry.payload, organizationId: 'other' } }
   expect(applicationIntake({ publications: [paused, open] }, '6', 2, start).status).toBe('accepting')
 })

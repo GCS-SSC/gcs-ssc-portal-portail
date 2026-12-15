@@ -25,8 +25,14 @@ export function applicationReady(opportunity: Opportunity, setup: ApplicationSet
     && criteria.en === setup.eligibility?.en && criteria.fr === setup.eligibility?.fr
 }
 
-export function reviewedPublication(opportunity: Opportunity, setup: ApplicationSetup, organizationId: string) {
-  if (!organizationId || !applicationReady(opportunity, setup)
+export function pausedRelease(head: Pick<PublicationEntry['payload'], 'intakePaused' | 'applicationRevision'> | undefined,
+  revision: number) {
+  return head?.intakePaused && head.applicationRevision === revision
+}
+
+export function reviewedPublication(opportunity: Opportunity, setup: ApplicationSetup, organizationId: string,
+  head: PublicationEntry | undefined) {
+  if (!organizationId || pausedRelease(head?.payload, setup.revision) || !applicationReady(opportunity, setup)
     || !listingComplete(opportunity.context, true)) return
   return {
     organizationId, contextId: opportunity.id, contextRevision: opportunity.revision,

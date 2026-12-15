@@ -4,8 +4,9 @@ import { createFormDefinition } from '@gcs-ssc-portal-portail/forms'
 import type { SurveyDefinition } from '@gcs-ssc-portal-portail/forms'
 import { displayRecordId } from 'portal-portail-record-ids'
 import { agencyBusinessPath, productionId, productionRevision } from '~/domain/production'
-import type { AgencyRecords, PublicationEntry, sharedOpportunity } from '~/domain/production'
+import type { AgencyRecords, sharedOpportunity } from '~/domain/production'
 import { applicationSetup, type ApplicationSetup, type ApplicationSetupCommand } from '~/domain/applicationSetup'
+import type { PauseTarget } from '~/domain/applicationBuilder'
 import { applicationDirty, committedQuestionnaire, questionnaireReady, applicationIntake, previewAvailable, resolveQuestionnaires, selectQuestionnaire, workingQuestionnaire } from '~/domain/applicationBuilder'
 import { useOpportunityClock } from '../../../../shared/useOpportunityClock'
 import { useApplicationDiscard } from '~/composables/useApplicationDiscard'
@@ -39,7 +40,7 @@ const editable = computed(() => props.writable && !props.setup.published)
 const panel = ref<'builder' | 'eligibility' | 'checks' | 'review' | 'create' | 'editor'>('builder')
 const heading = useTemplateRef<HTMLElement>('heading')
 const pauseDialog = useTemplateRef<HTMLDialogElement>('pauseDialog')
-const target = shallowRef<PublicationEntry>()
+const target = shallowRef<PauseTarget>()
 const yes = ref(false)
 const checked = ref(false)
 const selected = ref('')
@@ -97,7 +98,6 @@ const complete = computed(() => previewAvailable(props.setup, resolved.value))
 const ready = computed(() => complete.value && criteria.value && props.setup.acknowledged)
 const now = useOpportunityClock(() => props.records.publications.map(entry => entry.payload))
 const intake = computed(() => applicationIntake(props.records, props.opportunity.id, props.setup.revision, now.value))
-const audience = computed(() => intake.value.publications)
 const status = computed(() => {
   const state = intake.value.status
   if (state === 'accepting') return c.value.live
@@ -107,8 +107,15 @@ const status = computed(() => {
 function closePreview() {
   emit('navigate', props.fromOverview ? 'overview' : 'application')
 }
-function organization(entry: PublicationEntry) {
-  return props.records.organizations.find(item => item.id === entry.payload.organizationId)?.name ?? displayRecordId('organization', entry.payload.organizationId)
+const organizationNames = computed(() => {
+  const directory = props.records.organizations
+  const matches = Map.groupBy(directory, item => item.name)
+  return new Map(directory.map(({ id, name }) => [
+    id, matches.get(name)?.length === 1 ? name : name + ' · ' + displayRecordId('organization', id),
+  ]))
+})
+function organization({ organizationId }: PauseTarget) {
+  return organizationNames.value.get(organizationId) ?? displayRecordId('organization', organizationId)
 }
 function show(next: typeof panel.value, revision?: number) {
   panel.value = next
@@ -188,7 +195,9 @@ type Changes = Partial<Pick<ApplicationSetupCommand, 'forms' | 'acknowledged' | 
 async function persist(changes: Changes, action: ApplicationSetupCommand['action'] = 'save') {
   if (busy.value || !props.writable || props.setup.published !== (action === 'unpublish')) return
   if (action === 'publish' && (panel.value !== 'review' || !ready.value)) return
-  if (action === 'unpublish' && audience.value.length && (!yes.value || !target.value || target.value.publicationId !== changes.publicationId)) return
+  if (action === 'unpublish' && intake.value.status !== 'unpublished'
+    && (!yes.value || !target.value || target.value.publicationId !== changes.publicationId
+      || target.value.organizationId !== changes.organizationId)) return
   if (selected.value && !changes.forms?.some(pin => pin.formId === selected.value) && !await guard()) return
   const url = path.value
   const body: ApplicationSetupCommand = {
@@ -204,11 +213,13 @@ async function persist(changes: Changes, action: ApplicationSetupCommand['action
     selected.value = ''
     show('builder', result.revision)
     emit('refresh')
+  } else if (action === 'unpublish' && (failure.value === 'unavailable' || failure.value === 'conflict')) {
+    emit('refresh')
   }
   await nextTick()
   heading.value?.focus()
 }
-function requestPause(entry: PublicationEntry) {
+function requestPause(entry: PauseTarget) {
   target.value = entry
   yes.value = false
   pauseDialog.value?.showModal()
@@ -329,10 +340,15 @@ function isChecked(event: Event) {
             <gcds-button v-if="complete" :lang="locale" button-role="secondary" @gcdsClick="emit('navigate', 'preview')">{{ c.preview }}</gcds-button>
             <gcds-button :lang="locale" button-role="secondary" @gcdsClick="emit('navigate', 'listing')">{{ c.listing }}</gcds-button>
           </div>
-          <template v-if="setup.published && writable">
-            <gcds-button v-if="!audience.length" :lang="locale" button-role="secondary" @gcdsClick="persist({}, 'unpublish')">{{ c.unpublish }}</gcds-button>
-            <gcds-button v-for="entry in audience" :key="entry.publicationId" :lang="locale" button-role="secondary" @gcdsClick="requestPause(entry)">{{ c.unpublish }} · {{ organization(entry) }}</gcds-button>
-          </template>
+          <div v-if="setup.published && writable" class="dialog-actions">
+            <template v-if="intake.unavailablePause">
+              <p role="alert">{{ c.pauseUnavailable }}</p>
+              <gcds-button v-if="!failure" :lang="locale" button-role="secondary" @gcdsClick="reload">{{ c.reload }}</gcds-button>
+            </template>
+            <gcds-button v-if="intake.status === 'unpublished'" :lang="locale" button-role="secondary" @gcdsClick="persist({}, 'unpublish')">{{ c.unpublish }}</gcds-button>
+            <gcds-button v-for="entry in intake.pauseTargets" :key="entry.publicationId" :lang="locale" button-role="secondary"
+              @gcdsClick="requestPause(entry)">{{ entry.retry ? c.retryPause : c.unpublish }} · {{ organization(entry) }}</gcds-button>
+          </div>
         </template>
       </template>
     </template>
@@ -345,16 +361,16 @@ function isChecked(event: Event) {
     </div>
   </dialog>
   <dialog ref="pauseDialog" aria-labelledby="pause-title" @cancel="yes = false">
-    <h2 id="pause-title">{{ c.unpublish }} · {{ opportunity.context.title[locale] }}</h2>
+    <h2 id="pause-title">{{ target?.retry ? c.retryPause : c.unpublish }} · {{ opportunity.context.title[locale] }}</h2>
     <template v-if="target">
       <p>{{ organization(target) }}</p>
-      <p>{{ c.warning }}</p>
-      <gcds-checkboxes :lang="locale" name="pause" :legend="c.pause" :options="JSON.stringify([{ id: 'pause-yes', value: 'yes', label: p.yes }])"
+      <p>{{ target.retry ? c.interrupted : c.warning }}</p>
+      <gcds-checkboxes :lang="locale" name="pause" :legend="target.retry ? c.finish : c.pause" :options="JSON.stringify([{ id: 'pause-yes', value: 'yes', label: p.yes }])"
         :value.prop="yes ? ['yes'] : []" validate-on="other" @gcdsChange="yes = isChecked($event)" />
       <div class="dialog-actions">
         <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="pauseDialog?.close()">{{ p.no }}</gcds-button>
         <gcds-button :lang="locale" button-role="secondary" :disabled="busy" @gcdsClick="pauseDialog?.close()">{{ c.cancel }}</gcds-button>
-        <gcds-button :lang="locale" button-role="danger" :disabled="!yes || busy" @gcdsClick="persist({ organizationId: target.payload.organizationId, publicationId: target.publicationId }, 'unpublish')">{{ c.confirm }}</gcds-button>
+        <gcds-button :lang="locale" button-role="danger" :disabled="!yes || busy" @gcdsClick="persist({ organizationId: target.organizationId, publicationId: target.publicationId }, 'unpublish')">{{ c.confirm }}</gcds-button>
       </div>
     </template>
   </dialog>

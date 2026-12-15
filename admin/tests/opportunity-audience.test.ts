@@ -40,16 +40,23 @@ test('audience uses the published window and most recent publication for each or
 })
 
 test('confirmation freezes only the selected organization and ordered release', () => {
-  const command = reviewedPublication(opportunity, setup, '5')
+  const command = reviewedPublication(opportunity, setup, '5', undefined)
   expect(command).toEqual({
     contextId: '4', organizationId: '5', contextRevision: 9, applicationRevision: 8,
     bundles: [{ subject: 'application', forms: setup.forms }],
   })
   expect(command?.bundles[0]?.forms[0]).not.toBe(setup.forms[0])
   for (const changes of [{ published: false }, { acknowledged: false }, { forms: [] }, { eligibility: { ...title, fr: 'Autre' } }])
-    expect(reviewedPublication(opportunity, { ...setup, ...changes }, '5')).toBeUndefined()
-  expect(reviewedPublication(opportunity, setup, '')).toBeUndefined()
-  expect(reviewedPublication({ ...opportunity, context: { ...opportunity.context, information: {} } }, setup, '5')).toBeUndefined()
+    expect(reviewedPublication(opportunity, { ...setup, ...changes }, '5', undefined)).toBeUndefined()
+  expect(reviewedPublication(opportunity, setup, '', undefined)).toBeUndefined()
+  expect(reviewedPublication({ ...opportunity, context: { ...opportunity.context, information: {} } }, setup, '5', undefined)).toBeUndefined()
+})
+
+test('changing the listing cannot reopen a paused application release for the selected recipient', () => {
+  const paused = { ...entry, payload: { ...entry.payload, intakePaused: true, applicationRevision: setup.revision } }
+  expect(reviewedPublication(opportunity, setup, '5', paused)).toBeUndefined()
+  expect(reviewedPublication(opportunity, { ...setup, revision: 10 }, '5', paused)?.applicationRevision).toBe(10)
+  expect(reviewedPublication(opportunity, setup, '5', entry)?.organizationId).toBe('5')
 })
 
 test('localized destination keeps the selected agency and organization', () => {

@@ -38,14 +38,20 @@ export function previewAvailable(setup: Pick<ApplicationSetup, 'forms' | 'workin
     && forms.every(form => form && questionnaireReady(form.definition))
 }
 
+export type PauseTarget = { organizationId: string; publicationId: string; retry: boolean }
+
 export function applicationIntake(records: Pick<AgencyRecords, 'publications'>, opportunityId: string, revision: number, now: number) {
   const releases = currentPublications(records.publications, opportunityId)
     .filter(entry => entry.payload.applicationRevision === revision)
-  const publications = releases.filter(entry => !entry.payload.intakePaused)
+  const pauseTargets = releases.flatMap<PauseTarget>(entry => {
+    const { organizationId, intakePaused } = entry.payload
+    const publicationId = intakePaused ? entry.pausedPublicationId : entry.publicationId
+    return publicationId ? [{ organizationId, publicationId, retry: !!intakePaused }] : []
+  })
   const states = new Set(releases.map(entry => audienceStatus(entry, now)))
   const priority = ['accepting', 'scheduled', 'paused', 'closed'] as const
   const status = priority.find(state => states.has(state)) ?? 'unpublished'
-  return { publications, status } as const
+  return { pauseTargets, status, unavailablePause: pauseTargets.length !== releases.length } as const
 }
 
 export function questionnaireSuccessor(formId: string, pins: ApplicationSetup['forms']) {

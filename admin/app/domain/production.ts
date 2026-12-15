@@ -105,6 +105,7 @@ const publishedForm = formRevision.extend({
   otherForm: z.object({ maxRuns: productionRevision.nullable(), category: otherFormCategory.optional() }).optional(),
 })
 export const publicationEntry = z.object({
+  pausedPublicationId: productionId.nullish(),
   publicationId: productionId, sequence: productionRevision, publishedAt: z.iso.datetime({ offset: true }),
   payload: z.object({
     context: z.object({

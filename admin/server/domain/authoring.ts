@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { sql } from 'kysely'
 import { agreementBudgetYear, budgetInCents } from '../../app/domain/agreement-budget'
 import { questionnaireReady, questionnaireSuccessor } from '../../app/domain/applicationBuilder'
+import { pausedRelease } from '../../app/domain/opportunityAudience'
 import { getAuthDb } from '../auth/runtime'
 import { listingComplete } from '../../../shared/opportunitySetup'
 import { applicationHead } from './application-store'
@@ -194,9 +195,8 @@ export async function pauseApplication(db: PoolClient, input: {
   const audience = await db.query(`SELECT 1 FROM (
       SELECT DISTINCT ON (organization_id) payload FROM business.publications
       WHERE agency_id=$1 AND context_id=$2 ORDER BY organization_id, sequence DESC
-    ) heads WHERE payload->>'applicationRevision'=$3 AND NOT (payload @> '{"retired":true}')
-      AND NOT (payload @> '{"intakePaused":true}') LIMIT 1`, [agencyId, opportunityId, String(released)])
-  if (audience.rowCount) fail(409, 'Select an active publication for this application')
+    ) heads WHERE payload->>'applicationRevision'=$3 AND NOT (payload @> '{"retired":true}') LIMIT 1`, [agencyId, opportunityId, String(released)])
+  if (audience.rowCount) fail(409, 'Select a publication for this application')
 }
 
 export async function distributeOtherForm(event: H3Event, agencyId: string) {
@@ -251,13 +251,14 @@ export const createPublication = defineEventHandler(async event => {
     if (input.bundles.some(bundle => (bundle.subject === 'application') !== (source.context.kind === 'opportunity'))
       || (workflows.length && source.context.kind !== 'agreement'))
       fail(400, 'Publication must match the selected context')
-    const head = source.context.kind === 'agreement' ? await publicationHead(db, agencyId, input) : undefined
+    const head = await publicationHead(db, agencyId, input)
     if (source.context.kind === 'opportunity') {
       const { setup } = await applicationHead(admin, agencyId, contextId)
       if (!listingComplete(source.context, true) || !releaseMatches(setup, {
         revision: input.applicationRevision, forms: input.bundles[0]?.forms ?? [],
         eligibility: source.context.information?.eligibility,
       })) fail(409, 'Review the listing and published application')
+      if (pausedRelease(head, setup.revision)) fail(409, 'Release the application again before reopening intake')
     } else {
       if (input.applicationRevision !== undefined) fail(400, 'Unexpected application revision')
       if (input.expectedHead !== (head?.publicationId ?? null)) fail(409, 'Agreement publication changed')
@@ -398,7 +399,8 @@ export const readAgency = defineEventHandler(async event => {
         UNION
         (SELECT DISTINCT ON (organization_id) id FROM scoped ORDER BY organization_id, sequence DESC)
       )
-      SELECT p.id AS "publicationId", p.sequence, p.payload, p.published_at AS "publishedAt"
+      SELECT p.id AS "publicationId", p.sequence, p.payload, p.published_at AS "publishedAt",
+        CASE WHEN p.request->>'kind'='application.pause' THEN p.request->>'publicationId' END AS "pausedPublicationId"
       FROM business.resolved_publications p JOIN selected ON selected.id=p.id
       WHERE p.agency_id=${agencyId} ORDER BY p.sequence DESC`.execute(portalPublicationReader()),
     selectedId ? applicationQuestionnaires(agencyId, selectedId) : undefined,

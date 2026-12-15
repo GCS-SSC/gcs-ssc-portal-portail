@@ -11,6 +11,9 @@ const en = {
   ready: 'Complete eligibility and required checks and save at least one questionnaire before publication.',
   published: 'Form published, listing not live', live: 'Accepting applications', paused: 'Applications paused', scheduled: 'Applications scheduled', closed: 'Applications closed',
   unpublish: 'Unpublish to edit', warning: 'Applicants from this organization will be unable to submit until you publish the form and listing again. Other organizations keep their versions.',
+  retryPause: 'Retry unpublishing', finish: 'Finish unpublishing the form?',
+  pauseUnavailable: 'The original publication for a paused organization is unavailable. Reload the application to check again.',
+  interrupted: 'Applications are already paused for this organization. Confirm to edit the form. Other organizations keep their versions.',
   pause: 'Pause applications for this organization?', saved: 'Application saved.', changed: 'The listing eligibility has changed. Unpublish and review the new criteria before publishing again.',
   limit: 'You can select up to 12 forms.', retry: 'Retry saving the selected revision', draft: 'Save and return to application',
 }
@@ -27,6 +30,9 @@ const fr: typeof en = {
   ready: 'Terminez l’admissibilité et les vérifications obligatoires et enregistrez au moins un questionnaire avant la publication.',
   published: 'Formulaire publié, annonce hors ligne', live: 'Réception des demandes en cours', paused: 'Demandes suspendues', scheduled: 'Réception des demandes prévue', closed: 'Réception des demandes terminée',
   unpublish: 'Dépublier pour modifier', warning: 'Les demandeurs de cet organisme ne pourront pas présenter de demande avant la republication du formulaire et de l’annonce. Les autres organismes conservent leur version.',
+  retryPause: 'Réessayer de dépublier', finish: 'Terminer la dépublication du formulaire?',
+  pauseUnavailable: 'La publication initiale pour un organisme dont la réception des demandes est suspendue est inaccessible. Rechargez la demande pour vérifier de nouveau.',
+  interrupted: 'La réception des demandes est déjà suspendue pour cet organisme. Confirmez pour modifier le formulaire. Les autres organismes conservent leur version.',
   pause: 'Suspendre les demandes pour cet organisme?', saved: 'Demande enregistrée.', changed: 'L’admissibilité a changé dans l’annonce. Dépubliez et vérifiez les nouveaux critères avant de publier de nouveau.',
   limit: 'Vous pouvez sélectionner jusqu’à 12 formulaires.', retry: 'Réessayer d’enregistrer la version sélectionnée', draft: 'Enregistrer et retourner à la demande',
 }

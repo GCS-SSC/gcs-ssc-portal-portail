@@ -6,7 +6,7 @@ import { useOpportunityClock } from '../../../../shared/useOpportunityClock'
 import { listingTasks } from '../../../../shared/opportunitySetup'
 import type { ApplicationSetup } from '~/domain/applicationSetup'
 import type { OpportunitySection } from '~/domain/opportunityNavigation'
-import { applicationDestination, applicationReady, audienceStatus, currentPublication, reviewedPublication } from '~/domain/opportunityAudience'
+import { applicationDestination, applicationReady, audienceStatus, currentPublication, pausedRelease, reviewedPublication } from '~/domain/opportunityAudience'
 import { agencyBusinessPath, currentPublications, publicationStatus } from '~/domain/production'
 import type { AgencyRecords, OpportunityPublicationCommand, sharedOpportunity } from '~/domain/production'
 import { audienceCopy } from '~/locales/opportunityAudience'
@@ -59,10 +59,11 @@ const rows = computed(() => currentPublications(props.records.publications, prop
   }
 }))
 const selected = computed(() => organizations.value.get(choice.value))
-const alreadyPublished = computed(() => rows.value.some(row => row.id === choice.value && row.current))
+const recipient = computed(() => rows.value.find(row => row.id === choice.value))
+const interrupted = computed(() => pausedRelease(recipient.value?.entry.payload, props.setup.revision))
 const missing = computed(() => listingTasks(props.opportunity.context, true).filter(task => task.status !== 'complete'))
 const ready = computed(() => applicationReady(props.opportunity, props.setup))
-const command = computed(() => selected.value && reviewedPublication(props.opportunity, props.setup, selected.value.id))
+const command = computed(() => selected.value && reviewedPublication(props.opportunity, props.setup, selected.value.id, recipient.value?.entry))
 function leave(section: 'listing' | 'overview') {
   choice.value = ''
   attempt.value = undefined
@@ -154,7 +155,7 @@ async function submit(action: 'confirm' | 'check' | 'retry') {
     <template v-if="review">
       <AdminPublicationRecipient v-if="scheduled && writable && records.organizations.length" v-model="choice"
         :organizations="records.organizations" :disabled="busy || !!attempt" />
-      <p v-if="alreadyPublished">{{ copy.current }}</p>
+      <p v-if="recipient?.current">{{ copy.current }}</p>
       <p>{{ opportunity.context.title[locale] }} · {{ copy.listing }} · {{ listing.revision }} {{ opportunity.revision }}</p>
       <template v-if="missing.length">
         <p>{{ listing.blockers }}</p>
@@ -163,8 +164,8 @@ async function submit(action: 'confirm' | 'check' | 'retry') {
             @gcdsClick="emit('navigate', 'listing', task.key)">{{ listing[task.key] }}</gcds-button>
         </div>
       </template>
-      <template v-if="!ready">
-        <p>{{ copy.release }}</p>
+      <template v-if="interrupted || !ready">
+        <p>{{ interrupted ? copy.interrupted : copy.release }}</p>
         <gcds-button type="button" button-role="secondary" :lang="locale" @gcdsClick="emit('navigate', 'application')">{{ listing.application }}</gcds-button>
       </template>
       <template v-if="selected && command">
