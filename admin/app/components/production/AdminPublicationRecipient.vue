@@ -13,6 +13,13 @@ const options = computed(() => {
   return props.organizations.filter(item => !query || item.name.toLowerCase().includes(query)
     || displayRecordId('organization', item.id).toLowerCase().includes(query))
 })
+function organizationLabel(item: PortalOrganization) {
+  return item.name + ' · ' + displayRecordId('organization', item.id)
+}
+const selectedLabel = computed(() => {
+  const option = options.value.find(item => item.id === selected.value)
+  return option && organizationLabel(option)
+})
 function filter(event: Event) {
   search.value = adminInput(event)
   if (!options.value.some(item => item.id === selected.value)) selected.value = ''
@@ -26,10 +33,10 @@ function filter(event: Event) {
         :label="copy.searchOrganizations" :lang="locale" :value="search" :disabled="disabled" @gcdsInput="filter" />
     </form>
     <gcds-select :key="search" select-id="publication-organization" name="publication-organization" :required="!disabled && options.length > 0"
-      :label="copy.selectOrganization" :lang="locale" :value="selected" :disabled="disabled || !options.length"
+      :label="copy.selectOrganization" :hint="selectedLabel" :lang="locale" :value="selected" :disabled="disabled || !options.length"
       validate-on="other" @gcdsChange="selected = adminInput($event)">
       <option value="">{{ copy.choose }}</option>
-      <option v-for="item in options" :key="item.id" :value="item.id">{{ item.name }} · {{ displayRecordId('organization', item.id) }}</option>
+      <option v-for="item in options" :key="item.id" :value="item.id">{{ organizationLabel(item) }}</option>
     </gcds-select>
     <p v-if="!options.length" role="status">{{ copy.noMatches }}</p>
   </div>
