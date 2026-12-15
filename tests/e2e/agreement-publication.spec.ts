@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
+import { z } from 'zod'
 import { Pool } from 'pg'
 import { routeRecordId } from 'portal-portail-record-ids'
 import { withRejectedPublicationCommit } from '../../scripts/testing/publication-commit'
@@ -75,7 +76,7 @@ for (const locale of ['en', 'fr'] as const) {
     const french = locale === 'fr'
     const endpoint = origin + '/v1/business/agencies/' + agencyId + '/publications'
     const errors: string[] = []
-    const expectedError = (url: string, status: string) => url === endpoint && /409|500/.test(status)
+    const expectedError = (url: string, status: string) => url === endpoint && /409|500|503/.test(status)
       || url.startsWith(endpoint + '/') && status.includes('503')
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => {
@@ -263,9 +264,34 @@ for (const locale of ['en', 'fr'] as const) {
       await expect(form.locator('ol')).toHaveCount(0)
       await expect(year).toHaveValue('disabled')
       await expect(form.getByRole('button', { name: ordinaryName, exact: true })).toBeDisabled()
+      await search.fill('Orchard 02')
+      await recipient.press('ArrowDown')
+      await expect(recipient).toHaveValue('977802')
+      await activate(form.getByRole('button', { name: ordinaryName, exact: true }))
+      await page.route(endpoint, async route => {
+        const request = route.request().postDataJSON()
+        const { publicationId: id, organizationId, contextRevision } = z.object({
+          publicationId: z.string(), organizationId: z.string(), contextRevision: z.number(),
+        }).parse(request)
+        await db.query(`INSERT INTO business.publications (agency_id,id,organization_id,context_id,request,payload)
+          VALUES ($1,$2,$3,$4,$5,$6)`, [agencyId, id, organizationId, contextId, request,
+          { formatVersion: 1, agencyId, publicationId: id, contextKind: 'agreement', contextRevision, bundles: second }])
+        await route.continue()
+      }, { times: 1 })
+      const missing = page.waitForResponse(endpoint)
+      await activate(dialog.getByRole('button', { name: ordinaryName, exact: true }))
+      const denied = await missing
+      expect(denied.status()).toBe(503)
+      expect.soft((await denied.json()).data.code).toBe('PUBLICATION_AUDIT_REVIEW_REQUIRED')
+      await expect(page.locator('gcds-error-message')).toContainText(french ? 'Communiquez avec un administrateur' : 'Contact an administrator')
+      await expect(page.getByRole('button', { name: french ? 'Réessayer la publication' : 'Retry publication' })).toHaveCount(0)
       await page.getByRole('link', { name: french ? 'Retour aux formulaires de l’entente' : 'Back to agreement forms' }).press('Enter')
       await expect(page).toHaveURL(url => url.searchParams.get('section') === 'forms')
-      expect(await history()).toEqual(removed)
+      const unresolved = await history()
+      expect(unresolved).toHaveLength(removed.length + 1)
+      expect(unresolved.slice(0, -1)).toEqual(removed)
+      expect((await admin.query('SELECT 1 FROM admin_access_audit WHERE agency_id=$1 AND target_id=$2',
+        [agencyId, unresolved.at(-1)?.payload.publicationId])).rowCount).toBe(0)
       expect(errors).toEqual([])
     } finally {
       await db.query('DELETE FROM business.publications WHERE agency_id=$1 AND context_id=$2', [agencyId, contextId])

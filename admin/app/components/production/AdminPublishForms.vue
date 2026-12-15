@@ -131,7 +131,7 @@ function recordResult(next: PublicationStatus | undefined) {
   if (next) {
     result.value = next
     emit('refresh')
-  } else if (failure.value !== 'unavailable' && failure.value !== 'conflict') {
+  } else if (failure.value !== 'unavailable' && failure.value !== 'conflict' && failure.value !== 'publicationReviewRequired') {
     attempt.value = undefined
   }
 }
@@ -260,10 +260,10 @@ watch(() => props.publications, () => {
   <AdminRequestError :code="failure" />
   <gcds-button v-if="failure === 'conflict' && ready" button-role="secondary" :lang="locale" @gcdsClick="emit('refresh')">{{ copy.reload }}</gcds-button>
   <div v-else-if="attempt" :aria-busy="busy">
-    <p v-if="!result && !busy && ready" role="status">{{ copy.publicationUncertain }}</p>
+    <p v-if="!result && !busy && ready && failure !== 'publicationReviewRequired'" role="status">{{ copy.publicationUncertain }}</p>
     <p v-if="result" role="status">{{ copy.publicationConfirmed }}</p>
     <p>{{ displayRecordId('publication', attempt.publicationId) }}</p>
-    <div v-if="result || ready" class="production-actions">
+    <div v-if="(result || ready) && failure !== 'publicationReviewRequired'" class="production-actions">
       <gcds-button v-if="!result" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover('check')">{{ copy.checkPublication }}</gcds-button>
       <gcds-button v-if="!result" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="recover('retry')">{{ copy.retryPublication }}</gcds-button>
       <gcds-button button-role="secondary" :lang="locale" :disabled="busy || !ready" @gcdsClick="startAnother">{{ copy.newPublication }}</gcds-button>

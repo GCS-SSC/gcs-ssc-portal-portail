@@ -19,7 +19,9 @@ export async function adminRequest<T>(path: string, schema: z.ZodType<T>, option
 }
 
 export function adminFailure(error: unknown) {
-  switch (readApiError(error).status) {
+  const { status, data } = readApiError(error)
+  if (status === 503 && data?.code === 'PUBLICATION_AUDIT_REVIEW_REQUIRED') return 'publicationReviewRequired'
+  switch (status) {
     case 400: case 422: return 'invalid'
     case 401: return 'expired'
     case 403: return 'forbidden'

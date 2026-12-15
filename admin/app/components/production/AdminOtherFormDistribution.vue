@@ -89,7 +89,7 @@ function chooseScope(event: Event) {
 
 async function prepare() {
   const form = selection.value
-  if (!form || busy.value) return
+  if (!form || busy.value || failure.value === 'publicationReviewRequired') return
   checked.value = true
   if (runCountError.value) return limitControl.value?.focus()
   const body = request.value
@@ -208,7 +208,7 @@ async function confirm() {
       <AdminRequestError v-else :code="failure" />
     </div>
     <p v-if="uncertain && !pending" role="status">{{ copy.uncertain }}</p>
-    <gcds-button ref="opener" type="submit" :lang="locale" :disabled="busy || !selection || (scope !== 'all' && !scopeInput.trim())">
+    <gcds-button ref="opener" type="submit" :lang="locale" :disabled="busy || failure === 'publicationReviewRequired' || !selection || (scope !== 'all' && !scopeInput.trim())">
       {{ uncertain ? common.retryPublication : copy.publish }}
     </gcds-button>
     <p v-if="published !== undefined" ref="confirmation" tabindex="-1" role="status">{{ copy.publications }} · {{ published }}</p>

@@ -45,8 +45,8 @@ async function readPublicationOrigin(agencyId: string, publications: PublishedRo
 export async function recoverPublicationAction(admin: PoolClient, staffAction: PublicationAction, publications: PublishedRow[]) {
   if (await hasPublicationAction(admin, staffAction)) return
   const { agencyId, action, targetId } = staffAction
-  const origin = await readPublicationOrigin(agencyId, publications).catch(() => undefined)
-  if (!origin) fail(503, 'Publication audit unavailable')
+  const origin = await readPublicationOrigin(agencyId, publications).catch(() => fail(503, 'Publication audit unavailable'))
+  if (!origin) fail(503, 'Publication audit requires administrator review', { code: 'PUBLICATION_AUDIT_REVIEW_REQUIRED' })
   const insert = actionStore().insertInto('public.admin_access_audit').values({
     agency_id: agencyId, action, target_id: targetId, actor_id: origin.actorId,
     occurred_at: origin.occurredAt, recovered_from_request: origin.requestId,

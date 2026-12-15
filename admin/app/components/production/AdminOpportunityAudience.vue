@@ -97,7 +97,7 @@ async function submit(action: 'confirm' | 'check' | 'retry') {
     emit('refresh')
     return
   }
-  if (action !== 'check' && failure.value !== 'unavailable') attempt.value = undefined
+  if (action !== 'check' && failure.value !== 'unavailable' && failure.value !== 'publicationReviewRequired') attempt.value = undefined
   await nextTick()
   feedback.value?.focus()
 }
@@ -187,15 +187,16 @@ async function submit(action: 'confirm' | 'check' | 'retry') {
       <div ref="feedback" tabindex="-1" role="status">
         <AdminRequestError :code="failure" />
         <p v-if="failure === 'conflict'">{{ copy.stale }}</p>
+        <p v-else-if="attempt && failure === 'publicationReviewRequired'">{{ displayRecordId('publication', attempt.publicationId) }}</p>
         <p v-else-if="attempt && !busy">{{ common.publicationUncertain }} · {{ displayRecordId('publication', attempt.publicationId) }}</p>
       </div>
       <div class="production-actions">
         <gcds-button v-if="failure === 'conflict'" type="button" :lang="locale" @gcdsClick="emit('refresh')">{{ common.reload }}</gcds-button>
-        <template v-else-if="attempt">
+        <template v-else-if="attempt && failure !== 'publicationReviewRequired'">
           <gcds-button type="button" :lang="locale" :disabled="busy" @gcdsClick="submit('check')">{{ common.checkPublication }}</gcds-button>
           <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="submit('retry')">{{ common.retryPublication }}</gcds-button>
         </template>
-        <gcds-button v-else-if="writable && command" type="button" :lang="locale" :disabled="busy" @gcdsClick="submit('confirm')">{{ copy.confirm }}</gcds-button>
+        <gcds-button v-else-if="writable && command && !attempt" type="button" :lang="locale" :disabled="busy" @gcdsClick="submit('confirm')">{{ copy.confirm }}</gcds-button>
         <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="leave('listing')">{{ listing.back }}</gcds-button>
         <gcds-button type="button" button-role="secondary" :lang="locale" :disabled="busy" @gcdsClick="leave('overview')">{{ t('cancel') }}</gcds-button>
       </div>
