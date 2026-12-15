@@ -307,41 +307,48 @@ async function save() {
   </template>
   <dialog v-if="writable" ref="dialog" aria-labelledby="opportunity-heading" @cancel="write.busy.value && $event.preventDefault()">
     <h2 id="opportunity-heading">{{ selected ? copy.editOpportunity : copy.addOpportunity }}</h2>
-    <form :key="session" class="production-form" novalidate :aria-busy="write.busy.value" @submit.prevent.stop="save">
+    <div :key="session" class="production-form" :aria-busy="write.busy.value">
       <p v-if="write.failure.value === 'conflict'" role="alert">{{ funding.reloadConflict }}</p>
       <AdminRequestError v-else :code="write.failure.value" />
       <gcds-button v-if="write.failure.value === 'conflict'" type="button" :lang="locale" button-role="secondary"
         @gcdsClick="dialog?.close(); load()">{{ funding.reloadCatalogue }}</gcds-button>
-      <gcds-input v-for="key in titles" :key="key" :name="key" :input-id="'opportunity-' + key" :lang="locale"
-        :label="key === 'en' ? funding.english : funding.french" required maxlength="120" validate-on="other" :disabled="write.busy.value"
-        :error-message="invalidTitle(key) ? funding.required : ''" :value="draft[key]" @gcdsInput="updateField($event, key)" />
+      <form novalidate @submit.prevent.stop="save">
+        <gcds-input v-for="key in titles" :key="key" :name="key" :input-id="'opportunity-' + key" :lang="locale"
+          :label="key === 'en' ? funding.english : funding.french" required maxlength="120" validate-on="other" :disabled="write.busy.value"
+          :error-message="invalidTitle(key) ? funding.required : ''" :value="draft[key]" @gcdsInput="updateField($event, key)" />
+      </form>
       <p>{{ copy.opportunityStreams }} · {{ copy.chooseStreams }}</p>
       <p v-if="missingStreams">{{ copy.reassignStreams }}</p>
-      <gcds-input v-if="streams.length > 10" input-id="stream-search" name="stream-search" :label="copy.searchProgramsAndStreams"
-        :lang="locale" validate-on="other" :value="streamSearch" :disabled="write.busy.value"
-        :error-message="attempted && !draft.streamIds.length && !groups.length ? copy.chooseStreams : ''" @gcdsInput="updateField($event, 'stream-search')" />
-      <gcds-error-message v-if="attempted && !draft.streamIds.length && groups.length" role="alert"
-        message-id="opportunity-streams" :lang="locale">{{ copy.chooseStreams }}</gcds-error-message>
-      <gcds-checkboxes v-for="group in groups" :key="group.program.id + streamSearch" :name="'streams-' + group.program.id"
-        :lang="locale" :legend="group.program.title[locale]" :options="JSON.stringify(group.options)" :value.prop="group.checked"
-        validate-on="other" :disabled="write.busy.value" :aria-invalid="attempted && !draft.streamIds.length"
-        @gcdsChange="selectStreams($event, group.ids)" />
-      <p v-if="!groups.length" role="status">{{ copy.noFundingMatches }}</p>
-      <gcds-input v-for="key in identityFields" :key="key" :input-id="'opportunity-' + key" :name="key"
-        :type="key === 'supportEmail' ? 'email' : 'text'" :label="labels[key]" :lang="locale" required
-        :hint="key === 'supportEmail' ? labels.emailHint : undefined" :value="draft[key]" validate-on="other"
-        :disabled="write.busy.value" @gcdsInput="updateField($event, key)"
-        :error-message="!attempted ? '' : key === 'businessReference' && duplicate ? labels.duplicate
-          : opportunityIdentity[key].safeParse(draft[key]).success ? '' : key === 'supportEmail' ? labels.emailError : funding.required" />
-      <div class="dialog-actions">
-        <gcds-button type="submit" :disabled="write.busy.value" :lang="locale">{{ copy.saveOpportunity }}</gcds-button>
-        <gcds-button type="button" button-role="secondary" :disabled="write.busy.value" :lang="locale" @gcdsClick="dialog?.close()">{{ t('cancel') }}</gcds-button>
-      </div>
-    </form>
+      <form v-if="streams.length > 10" role="search" :aria-label="copy.searchProgramsAndStreams" novalidate @submit.prevent.stop>
+        <gcds-input input-id="stream-search" name="stream-search" :label="copy.searchProgramsAndStreams"
+          :lang="locale" validate-on="other" :value="streamSearch" :disabled="write.busy.value"
+          :error-message="attempted && !draft.streamIds.length && !groups.length ? copy.chooseStreams : ''" @gcdsInput="updateField($event, 'stream-search')" />
+      </form>
+      <form novalidate @submit.prevent.stop="save">
+        <gcds-error-message v-if="attempted && !draft.streamIds.length && groups.length" role="alert"
+          message-id="opportunity-streams" :lang="locale">{{ copy.chooseStreams }}</gcds-error-message>
+        <gcds-checkboxes v-for="group in groups" :key="group.program.id + streamSearch" :name="'streams-' + group.program.id"
+          :lang="locale" :legend="group.program.title[locale]" :options="JSON.stringify(group.options)" :value.prop="group.checked"
+          validate-on="other" :disabled="write.busy.value" :aria-invalid="attempted && !draft.streamIds.length"
+          @gcdsChange="selectStreams($event, group.ids)" />
+        <p v-if="!groups.length" role="status">{{ copy.noFundingMatches }}</p>
+        <gcds-input v-for="key in identityFields" :key="key" :input-id="'opportunity-' + key" :name="key"
+          :type="key === 'supportEmail' ? 'email' : 'text'" :label="labels[key]" :lang="locale" required
+          :hint="key === 'supportEmail' ? labels.emailHint : undefined" :value="draft[key]" validate-on="other"
+          :disabled="write.busy.value" @gcdsInput="updateField($event, key)"
+          :error-message="!attempted ? '' : key === 'businessReference' && duplicate ? labels.duplicate
+            : opportunityIdentity[key].safeParse(draft[key]).success ? '' : key === 'supportEmail' ? labels.emailError : funding.required" />
+        <div class="dialog-actions">
+          <gcds-button type="submit" :disabled="write.busy.value" :lang="locale">{{ copy.saveOpportunity }}</gcds-button>
+          <gcds-button type="button" button-role="secondary" :disabled="write.busy.value" :lang="locale" @gcdsClick="dialog?.close()">{{ t('cancel') }}</gcds-button>
+        </div>
+      </form>
+    </div>
   </dialog>
 </template>
 
 <style scoped>
+form { display: grid; grid-template-columns: inherit; gap: inherit; }
 .opportunity-controls { display: contents; }
 gcds-checkboxes { display: block; max-block-size: 20rem; overflow: auto; padding: .25rem; }
 </style>

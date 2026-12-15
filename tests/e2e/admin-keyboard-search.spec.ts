@@ -96,3 +96,91 @@ test.describe('Publication recipient search', () => {
     })
   }
 })
+
+test.describe('Opportunity summary stream search', () => {
+  let db: Pool
+  test.beforeAll(async () => {
+    db = portalDatabase()
+    await db.query(`INSERT INTO business.funding_records (agency_id,id,revision,record)
+      SELECT '1301', (978100+i)::text, 1, jsonb_build_object('id', (978100+i)::text, 'parentId', '1309',
+        'kind', 'stream', 'amountCents', null, 'title', jsonb_build_object('en', 'Arts ' || i, 'fr', 'Arts ' || i))
+      FROM generate_series(1,4) AS i`)
+  })
+  test.afterAll(async () => {
+    await db.query(`DELETE FROM business.funding_records WHERE agency_id='1301'
+      AND id IN (SELECT (978100+i)::text FROM generate_series(1,4) AS i)`)
+    await db.end()
+  })
+
+  for (const locale of locales) {
+    test('Enter in stream search leaves a new opportunity unvalidated in ' + locale, async ({ page }) => {
+      const errors = await signIn(page, locale)
+      const french = locale === 'fr'
+      await page.goto(pageUrl(origin + '/opportunities?agency=' + agency, locale))
+      const add = page.getByRole('button', { name: french ? 'Ajouter un appel de propositions' : 'Add opportunity', exact: true })
+      await add.press('Enter')
+      const dialog = page.getByRole('dialog')
+      const search = dialog.locator('input#stream-search')
+      await expect(dialog.locator('input#opportunity-en')).toBeFocused()
+      await search.fill('Arts 1')
+      await search.press('Enter')
+      await expect(search).toBeFocused()
+      await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(0)
+      await search.press('Tab')
+      await expect(dialog.getByRole('checkbox', { name: 'Arts 1', exact: true })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(add).toBeFocused()
+      expect(errors).toEqual([])
+    })
+
+    test('Enter filters streams without saving in ' + locale, async ({ page }) => {
+      const errors = await signIn(page, locale)
+      const french = locale === 'fr'
+      const url = pageUrl(origin + '/opportunities?' + new URLSearchParams({ agency, opportunity }), locale)
+      await page.goto(url)
+      const change = french ? 'Modifier · Nom de l’appel' : 'Change · Opportunity name'
+      const opener = page.locator('gcds-button[aria-label="' + change + '"]').getByRole('button')
+      await opener.press('Enter')
+      const dialog = page.getByRole('dialog')
+      const title = dialog.locator('input#opportunity-en')
+      const search = dialog.locator('input#stream-search')
+      const stream = dialog.getByRole('checkbox', { name: french ? 'Accès communautaire' : 'Community access', exact: true })
+      await expect(title).toBeFocused()
+      const original = await title.inputValue()
+      await title.fill('Revised community projects')
+      await search.fill('No matching streams')
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+      await search.press('Enter')
+      await expect(search).toBeFocused()
+      await expect(title).toHaveValue('Revised community projects')
+      await search.fill(french ? 'Accès communautaire' : 'Community access')
+      await expect(stream).toBeChecked()
+      await search.press('Enter')
+      await expect(search).toBeFocused()
+      await search.press('Tab')
+      await expect(stream).toBeFocused()
+      await stream.press('Space')
+      await expect(stream).not.toBeChecked()
+      await stream.press('Space')
+      await expect(stream).toBeChecked()
+      expect(errors).toEqual([])
+      await title.fill('')
+      await title.press('Enter')
+      await expect(title).toHaveAttribute('aria-invalid', 'true')
+      await page.keyboard.press('Escape')
+      await expect(opener).toBeFocused()
+      await expect(page).toHaveURL(url)
+      await page.reload()
+      await expect(page.getByRole('heading', { level: 1, name: french ? 'Financement de projets communautaires' : original })).toBeVisible()
+      await opener.press('Enter')
+      await expect(title).toHaveValue(original)
+      const email = dialog.locator('input#opportunity-supportEmail')
+      await email.fill('invalid')
+      await email.press('Enter')
+      await expect(email).toHaveAttribute('aria-invalid', 'true')
+      await dialog.getByRole('button', { name: french ? 'Annuler' : 'Cancel' }).press('Enter')
+      await expect(opener).toBeFocused()
+      expect(errors).toEqual([])
+    })
+  }
+})
